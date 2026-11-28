@@ -132,6 +132,14 @@ typedef struct {
 
 extern void port_GlLightsLocate(u32 program, PortGlLightsAt *at);
 extern void port_GlLightsBind(const PortGlLightsAt *at);
+/* The same after the picture's end (port_GlShadowFinish has begun the next
+ * one): the lists and maps of the picture just finished, as they still are
+ * on the card, for what is drawn over it last (gl_dressing.h,
+ * port_GlDressingDrawLate: the lamps in the mist). */
+extern void port_GlLightsBindLast(const PortGlLightsAt *at);
+/* ... and how many lights it has there (0 where none or the lights are
+ * off). */
+extern s32 port_GlLightsLastCount(void);
 
 /* What the run had: the most lights a picture had, and those of the last
  * with shadows. */
@@ -232,14 +240,16 @@ extern s32 port_GlLightsShadowed(void);
     "    return lights_add_wrapped(world, n, 0.0);\n"                               \
     "}\n"
 
-/* `lights_add_lifted(world, normal, lift)`, after PORT_GL_LIGHTS_SHADER: the
- * same light as `lights_add`, each light's shadow looked up `lift` units
- * nearer to it than the point. For the dressing's blades of grass, which
+/* `lights_add_lifted(world, normal, lift, through)`, after
+ * PORT_GL_LIGHTS_SHADER: the same light as `lights_add`, each light's shadow
+ * looked up `lift` units nearer to it than the point, and `through` (0 to 1)
+ * of a light behind the face let through it, as a blade of grass lit from
+ * behind glows. For the dressing's blades of grass, which
  * cast into the lights' maps themselves (gl_dressing.h,
  * port_GlDressingDrawLightCasters): read where it stands, a blade lies in
  * its own shadow and its neighbours', as it does in the sun's maps. */
 #define PORT_GL_LIGHTS_LIFTED_SHADER                                                \
-    "vec3 lights_add_lifted(vec3 world, vec3 n, float lift) {\n"                    \
+    "vec3 lights_add_lifted(vec3 world, vec3 n, float lift, float through) {\n"     \
     "    if (u_lights_count == 0) { return vec3(0.0); }\n"                          \
     "    ivec2 cell = ivec2(floor((world.xz - grid_origin.xy)\n"                    \
     "                             / grid_origin.z));\n"                             \
@@ -259,7 +269,8 @@ extern s32 port_GlLightsShadowed(void);
     "        float d = length(to_light);\n"                                         \
     "        if (d >= l.place.w || d < 1e-3) { continue; }\n"                       \
     "        vec3 dir = to_light / d;\n"                                            \
-    "        float turn = dot(n, dir);\n"                                           \
+    "        float facing = dot(n, dir);\n"                                         \
+    "        float turn = facing > 0.0 ? facing : -facing * through;\n"             \
     "        if (turn <= 0.0) { continue; }\n"                                      \
     "        float near = d / l.place.w;\n"                                         \
     "        float fall = clamp(1.0 - near * near, 0.0, 1.0);\n"                    \
@@ -271,7 +282,7 @@ extern s32 port_GlLightsShadowed(void);
     "        if (l.extra.y >= 0.0 && fall * turn > 0.02) {\n"                       \
     "            vec3 lifted = world + dir * min(lift, 0.5 * d);\n"                 \
     "            fall *= light_shadow(int(l.extra.y), lifted - l.place.xyz,\n"      \
-    "                                 lifted, n);\n"                                \
+    "                                 lifted, facing > 0.0 ? n : -n);\n"            \
     "        }\n"                                                                   \
     "        sum += l.color.rgb * (turn * fall);\n"                                 \
     "    }\n"                                                                       \

@@ -144,6 +144,7 @@ static struct {
     s32 made_up;
     s32 phase;
     s32 is_prepared;
+    s32 was_prepared; /* the last picture prepared has ended (BindLast) */
     GLuint light_buffer;
     GLuint grid_buffer;
     GLuint list_buffer;
@@ -317,7 +318,14 @@ float port_GlLightsClock(void) {
                                 : 0.0f);
 }
 
-void port_GlLightsNewPicture(void) { g_lights.is_prepared = FALSE; }
+void port_GlLightsNewPicture(void) {
+    /* called more than once as a picture ends: the last prepared is kept
+     * until another is prepared */
+    if (g_lights.is_prepared) {
+        g_lights.was_prepared = TRUE;
+    }
+    g_lights.is_prepared = FALSE;
+}
 
 const void *port_GlLightsCard(s32 *count) {
     *count = g_lights.is_started && port_GlLightsIsOn() && g_lights.is_prepared
@@ -595,6 +603,7 @@ void port_GlLightsPrepare(void) {
         return;
     }
     g_lights.is_prepared = TRUE;
+    g_lights.was_prepared = FALSE;
     g_lights.card_count = 0;
     g_lights.shadowed = 0;
     view = port_GlStageViewNow(&is_between);
@@ -852,7 +861,9 @@ void port_GlLightsLocate(u32 program, PortGlLightsAt *at) {
     at->grid = -1;
 }
 
-void port_GlLightsBind(const PortGlLightsAt *at) {
+/* The lists and maps given to a program, where `is_prepared`: this
+ * picture's, or the one just finished. */
+static void port_LightsBindIf(const PortGlLightsAt *at, s32 is_prepared) {
     /* the map's sampler on its own unit whether the lights are on or not
      * (port_GlSunBind) */
     glUniform1i(at->map, PORT_GL_LIGHTS_MAP_UNIT);
@@ -860,8 +871,7 @@ void port_GlLightsBind(const PortGlLightsAt *at) {
         glUniform1i(at->count, 0);
         return;
     }
-    if (!g_lights.is_prepared || g_lights.card_count == 0 ||
-        !port_GlLightsIsOn()) {
+    if (!is_prepared || g_lights.card_count == 0 || !port_GlLightsIsOn()) {
         glUniform1i(at->count, 0);
         return;
     }
@@ -879,4 +889,19 @@ void port_GlLightsBind(const PortGlLightsAt *at) {
     glBindTexture(GL_TEXTURE_2D_ARRAY, g_lights.map);
     glActiveTexture(GL_TEXTURE0);
     glUniform1i(at->map, PORT_GL_LIGHTS_MAP_UNIT);
+}
+
+void port_GlLightsBind(const PortGlLightsAt *at) {
+    port_LightsBindIf(at, g_lights.is_prepared);
+}
+
+s32 port_GlLightsLastCount(void) {
+    return g_lights.is_started && port_GlLightsIsOn() &&
+                   (g_lights.is_prepared || g_lights.was_prepared)
+               ? g_lights.card_count
+               : 0;
+}
+
+void port_GlLightsBindLast(const PortGlLightsAt *at) {
+    port_LightsBindIf(at, g_lights.is_prepared || g_lights.was_prepared);
 }
