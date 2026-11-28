@@ -32,7 +32,8 @@
 #define ESCAPE_BYTES 3
 #define ESCAPE_ROOM 4
 
-/* An entrant's line's numbers, before its name. */
+/* An entrant's line's numbers, before its name (a partner's line has the
+ * first four). */
 enum {
     KEPT_PAD,
     KEPT_CPU,
@@ -56,12 +57,17 @@ enum {
     KEY_RESULT,
     KEY_ENTRANT,
     KEY_DATE,
+    KEY_TEAMS,
+    KEY_PARTNER,
     KEYS
 };
 
+/* (teams= and partner= only in a file of two on two: one of one on one is
+ * as it was) */
 static const char * const g_kept_keys[KEYS] = {
-    "count=", "double=", "seeding=", "rule=",    "rule_count=", "seed=",
-    "dice=",  "judged=", "result=",  "entrant=", "date=",
+    "count=", "double=", "seeding=", "rule=",   "rule_count=",
+    "seed=",  "dice=",   "judged=",  "result=", "entrant=",
+    "date=",  "teams=",  "partner=",
 };
 
 /* The fighters a CPU entrant may be given, and their names as
@@ -200,10 +206,25 @@ const char *port_TournamentDate(void) {
 
 void port_TournamentName(
     const PortTournamentEntrant *entrant, s32 index, char *out, u32 room) {
+    port_TournamentTeamName(entrant, index, FALSE, out, room);
+}
+
+/* An entrant's name, or a team's (port_tournament.h). */
+void port_TournamentTeamName(const PortTournamentEntrant *entrant, s32 index,
+                             s32 teams, char *out, u32 room) {
     if (entrant->name[0] != 0) {
         port_AskText(out, room, "%s", entrant->name);
+    } else if (entrant->pad < PORT_TOURNAMENT_PADS && teams &&
+               entrant->partner_pad < PORT_TOURNAMENT_PADS) {
+        port_AskText(out, room, "Player %d and %d", entrant->pad + 1,
+                     entrant->partner_pad + 1);
+    } else if (entrant->pad < PORT_TOURNAMENT_PADS && teams) {
+        port_AskText(out, room, "Player %d and CPU", entrant->pad + 1);
     } else if (entrant->pad < PORT_TOURNAMENT_PADS) {
         port_AskText(out, room, "Player %d", entrant->pad + 1);
+    } else if (teams && entrant->partner_pad < PORT_TOURNAMENT_PADS) {
+        /* (a team's player is its first once it is begun) */
+        port_AskText(out, room, "Player %d and CPU", entrant->partner_pad + 1);
     } else {
         port_AskText(out, room, "CPU %d", index + 1);
     }
@@ -259,37 +280,20 @@ static const char *port_TournamentField(
     return stop != end && *stop == ':' ? stop + 1 : stop;
 }
 
-/* One entrant's word: `pN` (the PC's pad N, 1 to 4) or `cpu:LEVEL`,
- * `cpu:LEVEL:FIGHTER` or `cpu:LEVEL:FIGHTER:WEAPON`, each perhaps with
- * `/Name` after it (a `_` of the name is a space). */
-static s32 port_TournamentEntrantWord(
-    const char *word, const char *end, PortTournamentEntrant *out) {
+/* Who plays one of an entrant's team, from `word` to `slash`: `pN` (the
+ * PC's pad N, 1 to 4) or `cpu:LEVEL`, `cpu:LEVEL:FIGHTER` or
+ * `cpu:LEVEL:FIGHTER:WEAPON`. */
+static s32 port_TournamentWhoWord(const char *word, const char *slash, u8 *pad,
+                                  u8 *cpu, u8 *fighter, u8 *weapon) {
     char key[WORD_BYTES];
     const char *field_end;
     const char *at;
-    const char *slash = word;
-    u32 length = 0;
     s32 value;
 
-    out->name[0] = 0;
-    out->pad = PORT_TOURNAMENT_CPU;
-    out->cpu = PORT_CPU_ADEPT;
-    out->fighter = PORT_TOURNAMENT_RANDOM;
-    out->weapon = PORT_TOURNAMENT_RANDOM;
-    while (slash != end && *slash != '/') {
-        slash++;
-    }
-    if (slash != end) {
-        for (at = slash + 1; at != end && length + 1 < sizeof(out->name);
-             at++) {
-            out->name[length++] = *at == '_' ? ' ' : *at;
-        }
-        out->name[length] = 0;
-    }
     at = port_TournamentField(word, slash, &field_end);
     port_TournamentKey(word, field_end, key);
     if (key[0] == 'p' && key[1] >= '1' && key[1] <= '4' && key[2] == 0) {
-        out->pad = (u8)(key[1] - '1');
+        *pad = (u8)(key[1] - '1');
         return at == slash;
     }
     if (!port_TextsEqual(key, "cpu")) {
@@ -305,7 +309,7 @@ static s32 port_TournamentEntrantWord(
         if (value < 0) {
             return FALSE;
         }
-        out->cpu = (u8)value;
+        *cpu = (u8)value;
     }
     if (at != slash) {
         const char *field = at;
@@ -319,7 +323,7 @@ static s32 port_TournamentEntrantWord(
             if (value < 0) {
                 return FALSE;
             }
-            out->fighter = g_port_tournament_choosable[value];
+            *fighter = g_port_tournament_choosable[value];
         }
     }
     if (at != slash) {
@@ -334,15 +338,59 @@ static s32 port_TournamentEntrantWord(
             if (value < 0) {
                 return FALSE;
             }
-            out->weapon = (u8)value;
+            *weapon = (u8)value;
         }
     }
     return at == slash;
 }
 
+/* One entrant's word: who plays it (port_TournamentWhoWord), perhaps a
+ * `+` and who plays its partner in two on two (by default the CPU, at
+ * the first's level where the first is the CPU), perhaps `/Name` after
+ * (a `_` of the name is a space). */
+static s32 port_TournamentEntrantWord(
+    const char *word, const char *end, PortTournamentEntrant *out) {
+    const char *at;
+    const char *slash = word;
+    const char *plus;
+    u32 length = 0;
+
+    out->name[0] = 0;
+    out->pad = PORT_TOURNAMENT_CPU;
+    out->cpu = PORT_CPU_ADEPT;
+    out->fighter = PORT_TOURNAMENT_RANDOM;
+    out->weapon = PORT_TOURNAMENT_RANDOM;
+    out->partner_pad = PORT_TOURNAMENT_CPU;
+    out->partner_fighter = PORT_TOURNAMENT_RANDOM;
+    out->partner_weapon = PORT_TOURNAMENT_RANDOM;
+    while (slash != end && *slash != '/') {
+        slash++;
+    }
+    if (slash != end) {
+        for (at = slash + 1; at != end && length + 1 < sizeof(out->name);
+             at++) {
+            out->name[length++] = *at == '_' ? ' ' : *at;
+        }
+        out->name[length] = 0;
+    }
+    for (plus = word; plus != slash && *plus != '+'; plus++) {
+    }
+    if (!port_TournamentWhoWord(
+            word, plus, &out->pad, &out->cpu, &out->fighter, &out->weapon)) {
+        return FALSE;
+    }
+    out->partner_cpu =
+        out->pad < PORT_TOURNAMENT_PADS ? (u8)PORT_CPU_ADEPT : out->cpu;
+    return plus == slash ||
+           port_TournamentWhoWord(
+               plus + 1, slash, &out->partner_pad, &out->partner_cpu,
+               &out->partner_fighter, &out->partner_weapon);
+}
+
 /* The words of a setup, split by commas: `single` or `double`, `random`
  * or `order` (the seeding), `first_to:N`, `stock:N` or `crew:N` (`one`:
- * one fight), `seed:N`, and two to eight entrants' words. */
+ * one fight), `teams` (two on two; not with Crew), `seed:N`, and two to
+ * eight entrants' words. */
 s32 port_TournamentParse(const char *spec, PortTournamentSetup *out) {
     const char *at = spec;
     u32 i;
@@ -401,6 +449,9 @@ s32 port_TournamentParse(const char *spec, PortTournamentSetup *out) {
             out->rule_count = 1;
         } else if (port_TextsEqual(key, "seed")) {
             out->seed = (u32)number;
+        } else if (
+            port_TextsEqual(key, "teams") || port_TextsEqual(key, "2v2")) {
+            out->teams = TRUE;
         } else {
             if (out->count >= PORT_BRACKET_MOST ||
                 !port_TournamentEntrantWord(
@@ -411,7 +462,8 @@ s32 port_TournamentParse(const char *spec, PortTournamentSetup *out) {
         }
         at = *end == ',' ? end + 1 : end;
     }
-    return out->count >= PORT_BRACKET_LEAST;
+    return out->count >= PORT_BRACKET_LEAST &&
+           !(out->teams && out->rule == PORT_MATCH_CREW);
 }
 
 /* --tournament's words begun at the first boundary, or said wrong. */
@@ -421,9 +473,9 @@ s32 port_AskTournamentWords(const char *spec) {
     if (!port_TournamentParse(spec, &setup)) {
         port_Log("--tournament: %s is not a tournament: single or double, "
                  "random or order, one, first_to:N, stock:N or crew:N, "
-                 "seed:N, and "
+                 "teams (not with crew), seed:N, and "
                  "two to eight of pN or cpu:LEVEL[:FIGHTER[:WEAPON]], each "
-                 "perhaps /Name\n",
+                 "perhaps +its partner's (teams) and /Name\n",
                  spec);
         return FALSE;
     }
@@ -484,6 +536,9 @@ static void port_TournamentKeep(void) {
         KEPT_VERSION, g_port_tournament_ask.date, setup->count,
         setup->is_double, setup->seeding, setup->rule, setup->rule_count,
         setup->seed, tournament->dice_kept, tournament->judged);
+    if (setup->teams) {
+        at += port_AskText(text + at, sizeof(text) - at, "teams=1\n");
+    }
     for (i = 0; i < setup->count && at < sizeof(text) - KEPT_LINE_BYTES; i++) {
         const PortTournamentEntrant *entrant = &setup->entrant[i];
         char name[3 * PORT_TOURNAMENT_NAME_BYTES + 1];
@@ -493,6 +548,13 @@ static void port_TournamentKeep(void) {
             text + at, sizeof(text) - at, "entrant=%d:%d:%d:%d:%d:%d:%s\n",
             entrant->pad, entrant->cpu, entrant->fighter, entrant->weapon,
             tournament->last_fighter[i], tournament->last_weapon[i], name);
+        if (setup->teams) {
+            /* its partner, after it */
+            at += port_AskText(
+                text + at, sizeof(text) - at, "partner=%d:%d:%d:%d\n",
+                entrant->partner_pad, entrant->partner_cpu,
+                entrant->partner_fighter, entrant->partner_weapon);
+        }
     }
     for (order = 1; order <= bracket->played; order++) {
         for (i = 0; i < bracket->match_count; i++) {
@@ -598,6 +660,40 @@ static s32 port_KeptEntrant(const char *at, PortTournamentKept *kept) {
     return TRUE;
 }
 
+/* A partner's line, pad:cpu:fighter:weapon, of the entrant before it. */
+static s32 port_KeptPartner(const char *at, PortTournamentKept *kept) {
+    PortTournamentEntrant *entrant;
+    u32 field[KEPT_LAST_FIGHTER];
+    s32 i;
+
+    if (kept->setup.count == 0) {
+        return FALSE;
+    }
+    for (i = 0; i < KEPT_LAST_FIGHTER; i++) {
+        at = port_KeptNumber(at, &field[i]);
+        if (field[i] > BYTE_MOST) {
+            return FALSE;
+        }
+        if (i + 1 < KEPT_LAST_FIGHTER) {
+            if (*at != ':') {
+                return FALSE;
+            }
+            at++;
+        }
+    }
+    if (*at != 0 && *at != '\n') {
+        return FALSE;
+    }
+    entrant = &kept->setup.entrant[kept->setup.count - 1];
+    entrant->partner_pad = (u8)field[KEPT_PAD];
+    entrant->partner_cpu = (u8)field[KEPT_CPU];
+    entrant->partner_fighter = (u8)field[KEPT_FIGHTER];
+    entrant->partner_weapon = (u8)field[KEPT_WEAPON];
+    return (entrant->partner_pad < PORT_TOURNAMENT_PADS ||
+            entrant->partner_pad == PORT_TOURNAMENT_CPU) &&
+           entrant->partner_cpu <= PORT_CPU_LEVELS;
+}
+
 /* One line of the file into `kept`: FALSE where it is not one. */
 static s32 port_KeptLine(const char *line, PortTournamentKept *kept) {
     s32 key;
@@ -619,6 +715,9 @@ static s32 port_KeptLine(const char *line, PortTournamentKept *kept) {
     }
     if (key == KEY_ENTRANT) {
         return port_KeptEntrant(at, kept);
+    }
+    if (key == KEY_PARTNER) {
+        return port_KeptPartner(at, kept);
     }
     if (key == KEY_DATE) {
         u32 length = 0;
@@ -654,6 +753,8 @@ static s32 port_KeptLine(const char *line, PortTournamentKept *kept) {
         kept->setup.seed = value;
     } else if (key == KEY_DICE) {
         kept->dice = value;
+    } else if (key == KEY_TEAMS) {
+        kept->setup.teams = (u8)(value != 0);
     } else {
         kept->judged = (u16)value;
     }
@@ -735,8 +836,8 @@ static void port_TournamentNameOf(s32 entrant, char *out, u32 room) {
         port_AskText(out, room, "nobody");
         return;
     }
-    port_TournamentName(
-        &tournament->setup.entrant[entrant], entrant, out, room);
+    port_TournamentTeamName(&tournament->setup.entrant[entrant], entrant,
+                            tournament->setup.teams, out, room);
 }
 
 /* The matches decided since the log last said, said. */
@@ -792,7 +893,7 @@ static void port_TournamentPickText(
 }
 
 /* A match begun, in its fight: who plays each side with what (a crew's
- * every place). */
+ * every place, a team's two). */
 static void port_TournamentSaySides(void) {
     const PortTournament *tournament = &g_port_tournament;
     const PortMatch *match = &g_port_match;
@@ -802,8 +903,12 @@ static void port_TournamentSaySides(void) {
     for (side = 0; side < 2; side++) {
         char name[PORT_STATS_NAME_BYTES];
         char pick[WORD_BYTES];
-        s32 places = match->rule == PORT_MATCH_CREW ? match->count : 1;
+        s32 places = match->rule == PORT_MATCH_CREW   ? match->count
+                     : match->teams != PORT_TEAMS_ONE ? 2
+                                                      : 1;
         s32 place;
+        s32 fighter;
+        s32 weapon;
 
         port_TournamentNameOf(
             tournament->side_entrant[side], name, sizeof(name));
@@ -814,6 +919,9 @@ static void port_TournamentSaySides(void) {
                 port_TournamentPickText(
                     match->crew[side][place].fighter,
                     match->crew[side][place].weapon, pick, sizeof(pick));
+            } else if (
+                place == 1 && port_MatchPartner(side, &fighter, &weapon)) {
+                port_TournamentPickText(fighter, weapon, pick, sizeof(pick));
             } else {
                 port_TournamentPickText(
                     tournament->fighter[side], tournament->weapon[side], pick,
@@ -852,6 +960,7 @@ static void port_TournamentRecord(void) {
     line.seeding = tournament->setup.seeding;
     line.rule = tournament->setup.rule;
     line.rule_count = tournament->setup.rule_count;
+    line.teams = tournament->setup.teams;
     line.champion = bracket->champion;
     for (i = 0; i < tournament->setup.count; i++) {
         const PortTournamentEntrant *entrant = &tournament->setup.entrant[i];
@@ -863,6 +972,11 @@ static void port_TournamentRecord(void) {
             (s8)(entrant->pad < PORT_TOURNAMENT_PADS ? PORT_STATS_PERSON
                                                      : entrant->cpu);
         line.entrant[i].pad = entrant->pad;
+        line.entrant[i].partner_cpu =
+            (s8)(entrant->partner_pad < PORT_TOURNAMENT_PADS
+                     ? PORT_STATS_PERSON
+                     : entrant->partner_cpu);
+        line.entrant[i].partner_pad = entrant->partner_pad;
         line.entrant[i].place = (u8)port_BracketPlace(bracket, i);
         line.entrant[i].losses = (u8)port_BracketLosses(bracket, i);
         for (seed = 0; seed < bracket->count; seed++) {
@@ -918,13 +1032,14 @@ static void port_TournamentBegun(void) {
     g_port_tournament_ask.recorded = FALSE;
     g_port_tournament_ask.top_seen = FALSE;
     g_port_tournament_ask.auto_asked = FALSE;
-    port_Log("tournament: %s, %d entrants, %s elimination, %s %d, seeds:",
+    port_Log("tournament: %s, %d entrants, %s elimination, %s %d,%s seeds:",
              tournament->resumed ? "resumed" : "begun", tournament->setup.count,
              tournament->setup.is_double ? "double" : "single",
              tournament->setup.rule == PORT_MATCH_STOCK  ? "stock"
              : tournament->setup.rule == PORT_MATCH_CREW ? "crew"
                                                          : "first_to",
-             tournament->setup.rule_count);
+             tournament->setup.rule_count,
+             tournament->setup.teams ? " two on two," : "");
     for (seed = 0; seed < tournament->bracket.count; seed++) {
         char name[PORT_STATS_NAME_BYTES];
 

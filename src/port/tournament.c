@@ -51,6 +51,14 @@ static s32 port_TournamentIsCpu(const PortTournament *tournament, s32 entrant) {
            tournament->setup.entrant[entrant].pad >= PORT_TOURNAMENT_PADS;
 }
 
+/* Two on two: the second of an entrant's team is the CPU's. */
+static s32 port_TournamentPartnerCpu(
+    const PortTournament *tournament, s32 entrant) {
+    return entrant < 0 || entrant >= PORT_BRACKET_MOST ||
+           tournament->setup.entrant[entrant].partner_pad >=
+               PORT_TOURNAMENT_PADS;
+}
+
 s32 port_TournamentIsOn(void) {
     return g_port_tournament.phase != PORT_TOURNAMENT_OFF;
 }
@@ -142,6 +150,39 @@ static void port_TournamentDrawCrews(PortTournament *tournament) {
     }
 }
 
+/* Two on two: each side's partner, set or drawn (from the six of a new
+ * save, his first's character left out; a blade). Drawn for a player's
+ * partner too, whose own pick at the select screen is used instead. */
+static void port_TournamentDrawPartners(PortTournament *tournament) {
+    u32 fighters = COUNT_OF(g_port_tournament_fighters);
+    s32 side;
+
+    if (!tournament->setup.teams) {
+        return;
+    }
+    for (side = 0; side < 2; side++) {
+        const PortTournamentEntrant *entrant =
+            &tournament->setup.entrant[tournament->side_entrant[side]];
+
+        if (entrant->partner_fighter != PORT_TOURNAMENT_RANDOM) {
+            tournament->partner_fighter[side] = entrant->partner_fighter;
+        } else {
+            u32 pick = port_TournamentDie(tournament, fighters - 1);
+
+            if (g_port_tournament_fighters[pick] == tournament->fighter[side]) {
+                pick = fighters - 1;
+            }
+            tournament->partner_fighter[side] =
+                g_port_tournament_fighters[pick];
+        }
+        tournament->partner_weapon[side] =
+            entrant->partner_weapon != PORT_TOURNAMENT_RANDOM
+                ? entrant->partner_weapon
+                : g_port_tournament_weapons[port_TournamentDie(
+                      tournament, COUNT_OF(g_port_tournament_weapons))];
+    }
+}
+
 /* The match the bracket says is next, its sides seated (a player first
  * where the other is the CPU), each CPU's draw and the stage made: FALSE
  * where the bracket has none. */
@@ -166,6 +207,7 @@ static s32 port_TournamentSeat(PortTournament *tournament) {
         port_TournamentDraw(tournament, side);
     }
     port_TournamentDrawCrews(tournament);
+    port_TournamentDrawPartners(tournament);
     tournament->stage = g_port_tournament_stages[port_TournamentDie(
         tournament, COUNT_OF(g_port_tournament_stages))];
     tournament->began = FALSE;
@@ -250,7 +292,16 @@ s32 port_TournamentRule(s32 *rule, s32 *count) {
     return TRUE;
 }
 
-/* A CPU entrant's level for its place. */
+s32 port_TournamentTeams(void) {
+    const PortTournament *tournament = &g_port_tournament;
+
+    return (tournament->phase == PORT_TOURNAMENT_PLAYING ||
+            tournament->phase == PORT_TOURNAMENT_STARTING) &&
+           tournament->setup.teams;
+}
+
+/* A CPU entrant's level for its place (two on two: of its first, or of
+ * its second where he is in the place). */
 s32 port_TournamentCpuLevel(s32 place, s32 *level) {
     const PortTournament *tournament = &g_port_tournament;
     s32 entrant;
@@ -260,6 +311,14 @@ s32 port_TournamentCpuLevel(s32 place, s32 *level) {
         return FALSE;
     }
     entrant = tournament->side_entrant[place];
+    if (tournament->setup.teams && port_DuoInSlot(place) >= 2) {
+        if (port_TournamentPartnerCpu(tournament, entrant) &&
+            entrant < PORT_BRACKET_MOST) {
+            *level = tournament->setup.entrant[entrant].partner_cpu;
+            return TRUE;
+        }
+        return FALSE;
+    }
     if (!port_TournamentIsCpu(tournament, entrant) ||
         entrant >= PORT_BRACKET_MOST) {
         return FALSE;
@@ -269,10 +328,28 @@ s32 port_TournamentCpuLevel(s32 place, s32 *level) {
 }
 
 /* The CPU's side's pick at the select screen (port_tournament.h): its
- * fighter and weapon, or a crew's place being picked. */
+ * fighter and weapon, or a crew's place being picked, or two on two's
+ * second place where the team's second is the CPU's. */
 s32 port_TournamentCpuPick(s32 side, s32 *fighter, s32 *weapon) {
     const PortTournament *tournament = &g_port_tournament;
 
+    if (tournament->phase == PORT_TOURNAMENT_PLAYING &&
+        tournament->setup.teams && side >= 0 && side <= 1) {
+        s32 entrant = tournament->side_entrant[side];
+        s32 place = port_MatchCrewPlace();
+
+        if (place == 0 && port_TournamentIsCpu(tournament, entrant)) {
+            *fighter = tournament->fighter[side];
+            *weapon = tournament->weapon[side];
+            return TRUE;
+        }
+        if (place == 1 && port_TournamentPartnerCpu(tournament, entrant)) {
+            *fighter = tournament->partner_fighter[side];
+            *weapon = tournament->partner_weapon[side];
+            return TRUE;
+        }
+        return FALSE;
+    }
     if (tournament->phase != PORT_TOURNAMENT_PLAYING || side < 0 || side > 1 ||
         !port_TournamentIsCpu(tournament, tournament->side_entrant[side])) {
         return FALSE;
@@ -309,6 +386,35 @@ s32 port_TournamentGivesCrews(void) {
            tournament->setup.rule == PORT_MATCH_CREW &&
            port_TournamentIsCpu(tournament, tournament->side_entrant[0]) &&
            port_TournamentIsCpu(tournament, tournament->side_entrant[1]);
+}
+
+/* Two on two, two CPU teams: a side's partner as drawn (port_tournament.h). */
+s32 port_TournamentGivesPartner(s32 side, s32 *fighter, s32 *weapon) {
+    const PortTournament *tournament = &g_port_tournament;
+
+    if (tournament->phase != PORT_TOURNAMENT_PLAYING ||
+        !tournament->setup.teams || side < 0 || side > 1 ||
+        !port_TournamentIsCpu(tournament, tournament->side_entrant[0]) ||
+        !port_TournamentIsCpu(tournament, tournament->side_entrant[1])) {
+        return FALSE;
+    }
+    *fighter = tournament->partner_fighter[side];
+    *weapon = tournament->partner_weapon[side];
+    return TRUE;
+}
+
+/* Two on two: whether a slot's second is the CPU's (port_tournament.h). */
+s32 port_TournamentPartnerIsCpu(s32 slot, s32 *is_cpu) {
+    const PortTournament *tournament = &g_port_tournament;
+
+    if (tournament->phase != PORT_TOURNAMENT_PLAYING ||
+        !tournament->setup.teams || tournament->online || slot < 0 ||
+        slot > 1) {
+        return FALSE;
+    }
+    *is_cpu =
+        port_TournamentPartnerCpu(tournament, tournament->side_entrant[slot]);
+    return TRUE;
 }
 
 /* A tournament's fight: the game's dice and rand() from the tournament's
@@ -380,8 +486,36 @@ static s32 port_TournamentWounds(const Fighter *fighter) {
            (fighter->off_arm_ok == 0);
 }
 
+/* A team's fallen fighter counts more than any wounds. */
+#define JUDGE_FALLEN 0x100
+
+/* Two on two's judges: TRUE where the fight of four has gone the judges'
+ * time with neither team out, each team's wounds (a fallen fighter more
+ * than any) in `first` and `second`. */
+static s32 port_TournamentJudgeFour(s32 *first, s32 *second) {
+    s32 frames = 0;
+    s32 who;
+
+    if (port_DuoIsDecided()) {
+        return FALSE;
+    }
+    *first = *second = 0;
+    for (who = 0; who < PORT_DUO_FIGHTERS; who++) {
+        const Fighter *fighter = port_DuoFighterOf(who);
+        s32 *wounds = PORT_DUO_SLOT(who) == 0 ? first : second;
+
+        if (fighter->frames_alive > frames) {
+            frames = fighter->frames_alive;
+        }
+        *wounds += fighter->is_defeated ? JUDGE_FALLEN
+                                        : port_TournamentWounds(fighter);
+    }
+    return frames >= PORT_TOURNAMENT_JUDGE_FRAMES;
+}
+
 /* Two CPUs past PORT_TOURNAMENT_JUDGE_FRAMES: the one less wounded
- * wins (the dice where they are alike), and out of the fight. */
+ * wins (the dice where they are alike), and out of the fight; in two on
+ * two the team less wounded. */
 s32 port_TournamentJudge(void) {
     PortTournament *tournament = &g_port_tournament;
     s32 first;
@@ -395,14 +529,21 @@ s32 port_TournamentJudge(void) {
      * too: the CPU circles him as it can circle another for ever, and the
      * whole room waits on the match */
     if (tournament->phase != PORT_TOURNAMENT_PLAYING ||
-        cpus < (tournament->online ? 1 : 2) || g_fighters[0].is_defeated ||
-        g_fighters[1].is_defeated ||
-        (g_fighters[0].frames_alive < PORT_TOURNAMENT_JUDGE_FRAMES &&
-         g_fighters[1].frames_alive < PORT_TOURNAMENT_JUDGE_FRAMES)) {
+        cpus < (tournament->online ? 1 : 2)) {
         return FALSE;
     }
-    first = port_TournamentWounds(&g_fighters[0]);
-    second = port_TournamentWounds(&g_fighters[1]);
+    if (port_DuoIsOn()) {
+        if (!port_TournamentJudgeFour(&first, &second)) {
+            return FALSE;
+        }
+    } else if (g_fighters[0].is_defeated || g_fighters[1].is_defeated ||
+               (g_fighters[0].frames_alive < PORT_TOURNAMENT_JUDGE_FRAMES &&
+                g_fighters[1].frames_alive < PORT_TOURNAMENT_JUDGE_FRAMES)) {
+        return FALSE;
+    } else {
+        first = port_TournamentWounds(&g_fighters[0]);
+        second = port_TournamentWounds(&g_fighters[1]);
+    }
     winner = first < second   ? 0
              : second < first ? 1
                               : (s32)port_TournamentDie(tournament, 2);
@@ -454,6 +595,31 @@ void port_TournamentBegin(const PortTournamentSetup *setup) {
         tournament->taken[i] = taken[i];
     }
     tournament->setup = *setup;
+    if (setup->rule == PORT_MATCH_CREW) {
+        /* (Crew is one on one: its fighters change between fights) */
+        tournament->setup.teams = FALSE;
+    }
+    for (i = 0; i < setup->count && tournament->setup.teams; i++) {
+        PortTournamentEntrant *team = &tournament->setup.entrant[i];
+
+        if (team->pad >= PORT_TOURNAMENT_PADS &&
+            team->partner_pad < PORT_TOURNAMENT_PADS) {
+            /* a team's player is its first, the CPU his partner */
+            u8 pad = team->pad;
+            u8 cpu = team->cpu;
+            u8 fighter = team->fighter;
+            u8 weapon = team->weapon;
+
+            team->pad = team->partner_pad;
+            team->cpu = team->partner_cpu;
+            team->fighter = team->partner_fighter;
+            team->weapon = team->partner_weapon;
+            team->partner_pad = pad;
+            team->partner_cpu = cpu;
+            team->partner_fighter = fighter;
+            team->partner_weapon = weapon;
+        }
+    }
     tournament->number = number;
     tournament->dice = setup->seed;
     port_BracketShuffle(seeds, setup->count, setup->seed);
@@ -567,11 +733,29 @@ void port_TournamentTakeInput(struct PortInput *input) {
     }
     for (side = 0; side < 2; side++) {
         s32 entrant = tournament->side_entrant[side];
+        const PortTournamentEntrant *team =
+            &tournament->setup.entrant[entrant & (PORT_BRACKET_MOST - 1)];
 
         if (!port_TournamentIsCpu(tournament, entrant)) {
-            input->buttons[side] =
-                buttons[tournament->setup.entrant[entrant].pad];
+            input->buttons[side] = buttons[team->pad];
             people++;
+        }
+        if (!tournament->setup.teams) {
+            continue;
+        }
+        /* two on two: a player partner's pad is the third (the first
+         * side's) or the fourth, which the fight reads for him; at the
+         * select screen's second place the side's own pad is his, or none
+         * where the CPU picks for its partner */
+        if (!port_TournamentPartnerCpu(tournament, entrant)) {
+            input->buttons[2 + side] = buttons[team->partner_pad];
+        }
+        if (g_sys_screen == SCREEN_MENU_UPDATE && !tournament->began &&
+            port_MatchCrewPlace() == 1) {
+            input->buttons[side] =
+                port_TournamentPartnerCpu(tournament, entrant)
+                    ? 0
+                    : buttons[team->partner_pad];
         }
     }
     if (people == 0) {

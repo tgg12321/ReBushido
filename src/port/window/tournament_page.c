@@ -37,7 +37,10 @@ enum {
     ITEM_PLAY = 7, /* the bracket's page */
     ITEM_LEAVE = 8,
     ITEM_DONE = 9,
-    ITEM_RESUME = 10, /* the tournament's page: the one kept, again */
+    ITEM_RESUME = 10,  /* the tournament's page: the one kept, again */
+    ITEM_PARTNER = 11, /* an entrant's page, two on two: its partner */
+    ITEM_PARTNER_FIGHTER = 12,
+    ITEM_PARTNER_WEAPON = 13,
 };
 
 #define ITEM(kind, index) ((kind) << ITEM_SHIFT | (index))
@@ -79,31 +82,64 @@ static void port_TourEntrants(void) {
             (u8)(PORT_CPU_NOVICE + (i + PORT_CPU_LEVELS - 2) % PORT_CPU_LEVELS);
         entrant->fighter = PORT_TOURNAMENT_RANDOM;
         entrant->weapon = PORT_TOURNAMENT_RANDOM;
+        /* two on two's partner: the CPU at the entrant's level */
+        entrant->partner_pad = PORT_TOURNAMENT_CPU;
+        entrant->partner_cpu = entrant->cpu;
+        entrant->partner_fighter = PORT_TOURNAMENT_RANDOM;
+        entrant->partner_weapon = PORT_TOURNAMENT_RANDOM;
     }
 }
 
-static s32 port_TourWho(const PortTournamentEntrant *entrant) {
-    return entrant->pad < PORT_TOURNAMENT_PADS
-               ? entrant->pad
-               : PORT_TOURNAMENT_PADS + entrant->cpu;
+/* Each match's rules as the setting has them: the rule, its number, and
+ * two on two. */
+static const u8 g_tour_rules[][3] = {
+    {PORT_MATCH_FIRST_TO, 1, 0}, {PORT_MATCH_FIRST_TO, 2, 0},
+    {PORT_MATCH_FIRST_TO, 3, 0}, {PORT_MATCH_STOCK, 2, 0},
+    {PORT_MATCH_STOCK, 3, 0},    {PORT_MATCH_CREW, 2, 0},
+    {PORT_MATCH_CREW, 3, 0},     {PORT_MATCH_CREW, 5, 0},
+    {PORT_MATCH_FIRST_TO, 1, 1}, {PORT_MATCH_FIRST_TO, 2, 1},
+    {PORT_MATCH_FIRST_TO, 3, 1}, {PORT_MATCH_STOCK, 2, 1},
+    {PORT_MATCH_STOCK, 3, 1}};
+
+static s32 port_TourRule(void) {
+    s32 rule = g_port_settings.tournament_match;
+
+    return rule < 0                         ? 0
+           : rule >= COUNT_OF(g_tour_rules) ? COUNT_OF(g_tour_rules) - 1
+                                            : rule;
 }
 
-static void port_TourSetWho(PortTournamentEntrant *entrant, s32 who) {
+/* The setting's match is two on two. */
+static s32 port_TourTeams(void) { return g_tour_rules[port_TourRule()][2]; }
+
+static s32 port_TourWho(s32 pad, s32 cpu) {
+    return pad < PORT_TOURNAMENT_PADS ? pad : PORT_TOURNAMENT_PADS + cpu;
+}
+
+static void port_TourSetWho(u8 *pad, u8 *cpu, s32 who) {
     if (who < PORT_TOURNAMENT_PADS) {
-        entrant->pad = (u8)who;
+        *pad = (u8)who;
     } else {
-        entrant->pad = PORT_TOURNAMENT_CPU;
-        entrant->cpu = (u8)(who - PORT_TOURNAMENT_PADS);
+        *pad = PORT_TOURNAMENT_CPU;
+        *cpu = (u8)(who - PORT_TOURNAMENT_PADS);
     }
 }
 
-static void port_TourWhoText(
-    const PortTournamentEntrant *entrant, char *out, u32 room) {
-    if (entrant->pad < PORT_TOURNAMENT_PADS) {
-        snprintf(out, room, "Player %d's pad", entrant->pad + 1);
+static void port_TourWhoText(s32 pad, s32 cpu, char *out, u32 room) {
+    if (pad < PORT_TOURNAMENT_PADS) {
+        snprintf(out, room, "Player %d's pad", pad + 1);
     } else {
-        snprintf(out, room, "CPU, %s", g_cpu_names[entrant->cpu]);
+        snprintf(out, room, "CPU, %s", g_cpu_names[cpu]);
     }
+}
+
+/* A fighter and a weapon of the CPU's, as an entrant's row says them. */
+static void port_TourPickText(s32 fighter, s32 weapon, char *out, u32 room) {
+    snprintf(out, room, "%s, %s",
+             fighter == PORT_TOURNAMENT_RANDOM ? "any fighter"
+                                               : port_NameCharacter(fighter),
+             weapon == PORT_TOURNAMENT_RANDOM ? "any blade"
+                                              : port_NameWeapon(weapon));
 }
 
 static s32 port_TourSetting(s32 value, s32 least, s32 most) {
@@ -142,6 +178,14 @@ s32 port_TournamentPageItems(s32 page, s32 *items, s32 most) {
             items[count++] = ITEM(ITEM_FIGHTER, g_tour.editing);
             items[count++] = ITEM(ITEM_WEAPON, g_tour.editing);
         }
+        if (port_TourTeams()) {
+            items[count++] = ITEM(ITEM_PARTNER, g_tour.editing);
+            if (g_tour.entrant[g_tour.editing].partner_pad >=
+                PORT_TOURNAMENT_PADS) {
+                items[count++] = ITEM(ITEM_PARTNER_FIGHTER, g_tour.editing);
+                items[count++] = ITEM(ITEM_PARTNER_WEAPON, g_tour.editing);
+            }
+        }
     } else if (tournament->phase == PORT_TOURNAMENT_DONE) {
         items[count++] = ITEM(ITEM_DONE, 0);
     } else if (tournament->phase != PORT_TOURNAMENT_OFF) {
@@ -176,8 +220,8 @@ static void port_TourName(s32 entrant, char *out, u32 room) {
     } else if (entrant >= tournament->setup.count) {
         snprintf(out, room, "-");
     } else {
-        port_TournamentName(
-            &tournament->setup.entrant[entrant], entrant, out, room);
+        port_TournamentTeamName(&tournament->setup.entrant[entrant], entrant,
+                                tournament->setup.teams, out, room);
     }
 }
 
@@ -206,25 +250,30 @@ void port_TournamentPageDescribe(
         &g_tour.entrant[index < PORT_BRACKET_MOST ? index : 0];
     char who[TEXT_BYTES];
     char name[TEXT_BYTES];
+    char pick[TEXT_BYTES];
 
     port_TourEntrants();
     *is_arrows = FALSE;
     value[0] = 0;
     switch (ITEM_KIND(item)) {
     case ITEM_ENTRANT:
-        port_TournamentName(entrant, index, name, sizeof(name));
-        port_TourWhoText(entrant, who, sizeof(who));
+        port_TournamentTeamName(
+            entrant, index, port_TourTeams(), name, sizeof(name));
+        port_TourWhoText(entrant->pad, entrant->cpu, who, sizeof(who));
         snprintf(label, label_room, "%d. %s", index + 1, name);
-        if (entrant->pad < PORT_TOURNAMENT_PADS) {
+        if (port_TourTeams()) {
+            /* a team: who plays each (the CPU's picks on its own page) */
+            char partner[TEXT_BYTES];
+
+            port_TourWhoText(entrant->partner_pad, entrant->partner_cpu,
+                             partner, sizeof(partner));
+            snprintf(value, value_room, "%s + %s", who, partner);
+        } else if (entrant->pad < PORT_TOURNAMENT_PADS) {
             snprintf(value, value_room, "%s", who);
         } else {
-            snprintf(value, value_room, "%s, %s, %s", who,
-                     entrant->fighter == PORT_TOURNAMENT_RANDOM
-                         ? "any fighter"
-                         : port_NameCharacter(entrant->fighter),
-                     entrant->weapon == PORT_TOURNAMENT_RANDOM
-                         ? "any blade"
-                         : port_NameWeapon(entrant->weapon));
+            port_TourPickText(
+                entrant->fighter, entrant->weapon, pick, sizeof(pick));
+            snprintf(value, value_room, "%s, %s", who, pick);
         }
         *is_arrows = TRUE;
         break;
@@ -243,12 +292,36 @@ void port_TournamentPageDescribe(
         if (typed != NULL) {
             snprintf(value, value_room, "%s_", typed);
         } else {
-            port_TournamentName(entrant, index, value, value_room);
+            port_TournamentTeamName(
+                entrant, index, port_TourTeams(), value, value_room);
         }
         break;
     case ITEM_WHO:
-        snprintf(label, label_room, "Played by");
-        port_TourWhoText(entrant, value, value_room);
+        snprintf(label, label_room,
+                 port_TourTeams() ? "First, played by" : "Played by");
+        port_TourWhoText(entrant->pad, entrant->cpu, value, value_room);
+        *is_arrows = TRUE;
+        break;
+    case ITEM_PARTNER:
+        snprintf(label, label_room, "Partner, played by");
+        port_TourWhoText(
+            entrant->partner_pad, entrant->partner_cpu, value, value_room);
+        *is_arrows = TRUE;
+        break;
+    case ITEM_PARTNER_FIGHTER:
+        snprintf(label, label_room, "Partner's fighter");
+        snprintf(value, value_room, "%s",
+                 entrant->partner_fighter == PORT_TOURNAMENT_RANDOM
+                     ? "Any (drawn for each match)"
+                     : port_NameCharacter(entrant->partner_fighter));
+        *is_arrows = TRUE;
+        break;
+    case ITEM_PARTNER_WEAPON:
+        snprintf(label, label_room, "Partner's weapon");
+        snprintf(value, value_room, "%s",
+                 entrant->partner_weapon == PORT_TOURNAMENT_RANDOM
+                     ? "Any blade (drawn for each match)"
+                     : port_NameWeapon(entrant->partner_weapon));
         *is_arrows = TRUE;
         break;
     case ITEM_FIGHTER:
@@ -300,6 +373,13 @@ const char *port_TournamentPageHelp(s32 item, s32 is_typing) {
     case ITEM_WHO:
         return "A player picks his fighter at the select screen with his "
                "own pad; the CPU plays at its level";
+    case ITEM_PARTNER:
+        return "Two on two: the team's second, a player's pad (the third "
+               "or fourth in the fight) or the CPU, picked for at the grid";
+    case ITEM_PARTNER_FIGHTER:
+        return "Set, or drawn for each match from the six of a new save";
+    case ITEM_PARTNER_WEAPON:
+        return "Set, or a blade drawn for each match";
     case ITEM_FIGHTER:
         return "Set, or drawn for each match from the six of a new save";
     case ITEM_WEAPON:
@@ -317,15 +397,10 @@ const char *port_TournamentPageHelp(s32 item, s32 is_typing) {
 }
 
 /* The setup the page has, as the game takes it: FALSE, with why in
- * `note`, where two entrants are played by the same pad. */
+ * `note`, where two entrants (or two of the four of two on two) are
+ * played by the same pad. */
 static s32 port_TourSetup(PortTournamentSetup *setup, char *note, u32 room) {
-    static const u8 g_rules[][2] = {
-        {PORT_MATCH_FIRST_TO, 1}, {PORT_MATCH_FIRST_TO, 2},
-        {PORT_MATCH_FIRST_TO, 3}, {PORT_MATCH_STOCK, 2},
-        {PORT_MATCH_STOCK, 3},    {PORT_MATCH_CREW, 2},
-        {PORT_MATCH_CREW, 3},     {PORT_MATCH_CREW, 5}};
-    s32 rule = port_TourSetting(
-        g_port_settings.tournament_match, 0, COUNT_OF(g_rules) - 1);
+    s32 rule = port_TourRule();
     s32 used[PORT_TOURNAMENT_PADS];
     s32 i;
 
@@ -336,8 +411,9 @@ static s32 port_TourSetup(PortTournamentSetup *setup, char *note, u32 room) {
     setup->seeding = (u8)(g_port_settings.tournament_seeding != 0
                               ? PORT_TOURNAMENT_SEED_ORDER
                               : PORT_TOURNAMENT_SEED_RANDOM);
-    setup->rule = g_rules[rule][0];
-    setup->rule_count = g_rules[rule][1];
+    setup->rule = g_tour_rules[rule][0];
+    setup->rule_count = g_tour_rules[rule][1];
+    setup->teams = g_tour_rules[rule][2];
     /* the dice: the PC's clock, never the game's */
     setup->seed =
         (u32)SDL_GetPerformanceCounter() * SEED_SPREAD ^ SDL_GetTicks();
@@ -349,6 +425,14 @@ static s32 port_TourSetup(PortTournamentSetup *setup, char *note, u32 room) {
                      "Player %d's pad plays two entrants: give one another "
                      "pad, or the CPU",
                      entrant->pad + 1);
+            return FALSE;
+        }
+        if (setup->teams && entrant->partner_pad < PORT_TOURNAMENT_PADS &&
+            used[entrant->partner_pad]++) {
+            snprintf(note, room,
+                     "Player %d's pad plays two of the fighters: give one "
+                     "another pad, or the CPU",
+                     entrant->partner_pad + 1);
             return FALSE;
         }
         setup->entrant[i] = *entrant;
@@ -389,6 +473,9 @@ s32 port_TournamentPageAccept(
     case ITEM_WHO:
     case ITEM_FIGHTER:
     case ITEM_WEAPON:
+    case ITEM_PARTNER:
+    case ITEM_PARTNER_FIGHTER:
+    case ITEM_PARTNER_WEAPON:
         return port_TournamentPageStep(item, 1);
     case ITEM_PLAY:
         g_tour.leave_asked = FALSE;
@@ -421,10 +508,39 @@ s32 port_TournamentPageStep(s32 item, s32 step) {
     case ITEM_ENTRANT:
     case ITEM_WHO:
         port_TourSetWho(
-            entrant, (port_TourWho(entrant) + step + WHO_COUNT) % WHO_COUNT);
+            &entrant->pad, &entrant->cpu,
+            (port_TourWho(entrant->pad, entrant->cpu) + step + WHO_COUNT) %
+                WHO_COUNT);
         port_PageSound(PORT_PAGE_SOUND_CURSOR);
         return ITEM_KIND(item) == ITEM_WHO ? PORT_TOUR_REBUILD
                                            : PORT_TOUR_NOTHING;
+    case ITEM_PARTNER:
+        port_TourSetWho(
+            &entrant->partner_pad, &entrant->partner_cpu,
+            (port_TourWho(entrant->partner_pad, entrant->partner_cpu) + step +
+             WHO_COUNT) %
+                WHO_COUNT);
+        port_PageSound(PORT_PAGE_SOUND_CURSOR);
+        return PORT_TOUR_REBUILD;
+    case ITEM_PARTNER_FIGHTER:
+        for (at = 0; at < fighters && list[at] != entrant->partner_fighter;
+             at++) {
+        }
+        at = entrant->partner_fighter == PORT_TOURNAMENT_RANDOM ? fighters : at;
+        at = (at + step + fighters + 1) % (fighters + 1);
+        entrant->partner_fighter =
+            at == fighters ? PORT_TOURNAMENT_RANDOM : list[at];
+        port_PageSound(PORT_PAGE_SOUND_CURSOR);
+        return PORT_TOUR_NOTHING;
+    case ITEM_PARTNER_WEAPON:
+        at = entrant->partner_weapon == PORT_TOURNAMENT_RANDOM
+                 ? BLADES
+                 : entrant->partner_weapon;
+        at = (at + step + BLADES + 1) % (BLADES + 1);
+        entrant->partner_weapon =
+            at == BLADES ? PORT_TOURNAMENT_RANDOM : (u8)at;
+        port_PageSound(PORT_PAGE_SOUND_CURSOR);
+        return PORT_TOUR_NOTHING;
     case ITEM_FIGHTER:
         /* any, then each of the list */
         for (at = 0; at < fighters && list[at] != entrant->fighter; at++) {
@@ -470,8 +586,8 @@ const char *port_TournamentPageTitle(s32 page) {
     if (page == PORT_TOUR_PAGE_ENTRANT) {
         char name[TEXT_BYTES];
 
-        port_TournamentName(&g_tour.entrant[g_tour.editing], g_tour.editing,
-                            name, sizeof(name));
+        port_TournamentTeamName(&g_tour.entrant[g_tour.editing], g_tour.editing,
+                                port_TourTeams(), name, sizeof(name));
         snprintf(
             title, sizeof(title), "Entrant %d: %s", g_tour.editing + 1, name);
         return title;
@@ -748,8 +864,22 @@ static void port_TourStatusText(char *out, u32 room) {
         s32 slot;
 
         for (slot = 0; slot < 2; slot++) {
-            port_TourWhoText(&tournament->setup.entrant[match->who[slot]],
-                             who[slot], sizeof(who[slot]));
+            const PortTournamentEntrant *entrant =
+                &tournament->setup.entrant[match->who[slot]];
+
+            port_TourWhoText(
+                entrant->pad, entrant->cpu, who[slot], sizeof(who[slot]));
+            if (tournament->setup.teams) {
+                /* a team: its partner's too */
+                char partner[TEXT_BYTES];
+                char first[TEXT_BYTES];
+
+                port_TourWhoText(entrant->partner_pad, entrant->partner_cpu,
+                                 partner, sizeof(partner));
+                snprintf(first, sizeof(first), "%s", who[slot]);
+                snprintf(
+                    who[slot], sizeof(who[slot]), "%s + %s", first, partner);
+            }
         }
         snprintf(out, room, "Match %d of up to %d, %s: %s against %s",
                  bracket->played + 1, port_BracketMost(bracket),
@@ -776,8 +906,9 @@ void port_TournamentDrawBracket(PortLook *look, const s32 *items, s32 count,
             PORT_LOOK_CENTRE);
         return;
     }
-    snprintf(text, sizeof(text), "%s Elimination, %d Entrants",
-             bracket->is_double ? "Double" : "Single", bracket->count);
+    snprintf(text, sizeof(text), "%s Elimination, %d %s",
+             bracket->is_double ? "Double" : "Single", bracket->count,
+             tournament->setup.teams ? "Teams of Two" : "Entrants");
     port_LookTitle(look, text);
     memset(g_tour_boxes, 0, sizeof(g_tour_boxes));
     if (bracket->is_double && bracket->rounds > 1) {

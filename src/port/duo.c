@@ -265,6 +265,12 @@ static Fighter *port_DuoNow(s32 who) {
 
 static s32 port_DuoAlive(s32 who) { return !port_DuoNow(who)->is_defeated; }
 
+const Fighter *port_DuoFighterOf(s32 who) {
+    return port_DuoNow(who & (PORT_DUO_FIGHTERS - 1));
+}
+
+s32 port_DuoIsDecided(void) { return g_port_duo.decided; }
+
 void port_DuoPlace(s32 who, Vec3 *at) { *at = port_DuoNow(who)->world_pos; }
 
 /* ---- the slots ---- */
@@ -410,7 +416,16 @@ static void port_DuoMotionsHome(void) {
         return;
     }
     for (slot = 0; slot < 2; slot++) {
+        /* a room the game has forgotten since (the main menu's
+         * motion_ForgetFiles, as a local tournament's next match comes
+         * from it) stays forgotten: its file is read again, not taken
+         * as the set it last held */
+        s32 forgotten = g_motion_loaded_sets[slot] == 0;
+
         port_DuoMotionTake(slot, &duo->motion_home[slot]);
+        if (forgotten) {
+            g_motion_loaded_sets[slot] = 0;
+        }
     }
     duo->motions_out = FALSE;
 }
@@ -680,6 +695,12 @@ static void port_DuoStand(
  * a machine (docs/NETPLAY.md, section 18); a session of four players has
  * a player for every fighter. */
 static s32 port_DuoPartnerIsCpu(s32 slot) {
+    s32 is_cpu;
+
+    /* a local tournament's team: its own second, a pad's or the CPU's */
+    if (port_TournamentPartnerIsCpu(slot, &is_cpu)) {
+        return is_cpu;
+    }
     return g_port_duo.teams != PORT_TEAMS_TWO_PADS ||
            g_fight_config.is_cpu[slot] ||
            (port_SessionGamePads() != 0 &&

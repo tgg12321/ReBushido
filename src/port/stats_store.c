@@ -569,6 +569,21 @@ u32 port_StatsFormatTournament(
                 : port_WordOf(g_cpu_words, CPU_WORDS, entrant->cpu + 1),
             entrant->place, entrant->losses, entrant->seed, name);
     }
+    for (i = 0; tournament->teams && i < tournament->count &&
+                i < PORT_STATS_TOURNAMENT_ENTRANTS;
+         i++) {
+        const PortStatsTournamentEntrant *entrant = &tournament->entrant[i];
+
+        if (at + 1 >= room) {
+            return 0;
+        }
+        at += port_StoreText(
+            out + at, room - at, "%s p%d=%s", i == 0 ? " teams=two" : "", i + 1,
+            entrant->partner_cpu == PORT_STATS_PERSON
+                ? port_WordOf(g_pad_words, PAD_WORDS, entrant->partner_pad)
+                : port_WordOf(
+                      g_cpu_words, CPU_WORDS, entrant->partner_cpu + 1));
+    }
     for (i = 0; i < tournament->played && i < PORT_STATS_TOURNAMENT_MATCHES;
          i++) {
         const PortStatsTournamentMatch *match = &tournament->match[i];
@@ -758,6 +773,25 @@ static s32 port_GetTournamentValue(
     index = port_KeyIndex(key, key_length, 'm', PORT_STATS_TOURNAMENT_MATCHES);
     if (index >= 0) {
         return port_GetMatch(&tournament->match[index], value, length);
+    }
+    if (KEY_IS("teams")) {
+        tournament->teams = port_IsWord(value, length, "two");
+        return tournament->teams || port_IsWord(value, length, "one");
+    }
+    index = port_KeyIndex(key, key_length, 'p', PORT_STATS_TOURNAMENT_ENTRANTS);
+    if (index >= 0) {
+        PortStatsTournamentEntrant *entrant = &tournament->entrant[index];
+
+        word = port_WordNumber(g_pad_words, PAD_WORDS, value, length);
+        if (word >= 0) {
+            entrant->partner_cpu = PORT_STATS_PERSON;
+            entrant->partner_pad = (u8)word;
+            return TRUE;
+        }
+        word = port_WordNumber(g_cpu_words, CPU_WORDS, value, length);
+        entrant->partner_cpu = (s8)(word - 1);
+        entrant->partner_pad = 0xFF;
+        return word >= 1;
     }
     if (!KEY_IS("count") && !KEY_IS("entrants") && !KEY_IS("champion") &&
         !KEY_IS("played")) {

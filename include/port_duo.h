@@ -168,6 +168,10 @@ extern void port_DuoFightSet(void);
 extern void port_DuoPrimBuffers(void);
 /* This fight is two on two: fight_Update hands its frame to the duo's. */
 extern s32 port_DuoIsOn(void);
+/* One of the four (0 to 3) as he is now, in his slot or kept; and
+ * whether a team is out (a local tournament's judges: port_tournament.h). */
+extern const struct Fighter *port_DuoFighterOf(s32 who);
+extern s32 port_DuoIsDecided(void);
 /* Who of the four (0 to 3) is in the game's place `slot` now (the port's
  * CPU keeps a memory for each: port_cpu.h). */
 extern s32 port_DuoInSlot(s32 slot);

@@ -70,6 +70,29 @@ The cases:
             the grid with his pad, the CPU's crew picked for it place by
             place (Gengoro and the yari first, a different character
             second), a stage, and the fights.
+  teams     four teams of two CPUs, two on two (teams), single elimination,
+            in order, on both sizes alike: each match straight to its fight
+            of four (two on two on), each side's two picks said, the team
+            set to Kannuki with the katana and Jo with the yari so in each
+            of its matches; the record's line with teams=two and each
+            team's partner; to the champion.
+  teamsperson  Player 1 with a CPU partner (Master, Jo and the yari)
+            against a team of two CPUs (Gengoro and the yari, Kaun and the
+            katana), one fight: at versus mode's select screen the
+            player's place at the grid with his pad, then the grid of the
+            second place, where the CPU picks for his partner and for both
+            of the other team; a stage; a fight of four, the player's side
+            his and his partner the CPU's. His fight in the record.
+  teamsresume  resume's run for two on two: four CPU teams, double
+            elimination, stopped in the fourth match's fight and resumed
+            from the file (which keeps teams=1 and each partner): the same
+            matches, sides, champion and record as the run not stopped.
+  teamswindow  the window's program begun as a player begins one: Each
+            match made two on two (one fight), the first entrant made the
+            CPU Master and its partner given Kannuki on its own page (the
+            Partner rows), four teams, Begin, Play; four teams of CPUs to
+            the champion. The pages and the bracket pictured into --shots'
+            teams/ (tmp/tournament-2v2/ for the owner: --teams-shots).
 
 In WSL, with the programs `make port` (and for `window`, `make port-sdl`)
 builds and the player's disc (REBUSHIDO_RETAIL, or the .cue at the
@@ -87,7 +110,8 @@ sys.path.insert(0, os.path.join(REPO, 'tools'))
 from port_match import RB_OPENING, RB_START  # noqa: E402
 from port_stage_select import HEAD  # noqa: E402
 
-CASES = ['window', 'cpu8', 'byes', 'person', 'rollback', 'resume', 'windowresume', 'crew', 'crewdraw', 'crewperson']
+CASES = ['window', 'cpu8', 'byes', 'person', 'rollback', 'resume', 'windowresume', 'crew', 'crewdraw', 'crewperson',
+         'teams', 'teamsperson', 'teamsresume', 'teamswindow']
 PROGRAMS = {64: 'build/port/rebushido', 32: 'build/port32/rebushido'}
 WINDOW = 'build/port-sdl/linux/rebushido'
 SECONDS = 2400
@@ -101,8 +125,14 @@ RESUME_QUIT_IN = 3
 CREW = 'single,order,crew:3,seed:12,cpu:4:kannuki:katana/Kenshin,cpu:3/Musashi,cpu:2/Kojiro,cpu:1/Bokuden'
 CREW_DRAW = 'single,order,crew:2,seed:4,cpu:4/Kenshin,cpu:3/Musashi'
 CREW_PERSON = 'single,order,crew:2,seed:9,p1/Trial,cpu:4:gengoro:yari/Shainto'
+# two on two: each entrant a team, `+` its partner (the CPU at the first's
+# level where none is said)
+TEAMS = 'single,order,one,teams,seed:21,cpu:4/Kenshin,cpu:3+cpu:1/Musashi,' \
+        'cpu:2:kannuki:katana+cpu:4:jo:yari/Kojiro,cpu:1/Bokuden'
+TEAMS_PERSON = 'single,order,one,teams,seed:9,p1+cpu:4:jo:yari/Trial,cpu:4:gengoro:yari+cpu:2:kaun:katana/Shainto'
+TEAMS_RESUME = 'double,random,one,teams,seed:31,cpu:4/Kenshin,cpu:3/Musashi,cpu:2/Kojiro,cpu:1/Bokuden'
 SPECS = {'cpu8': EIGHT, 'byes': BYES, 'person': PERSON, 'rollback': BYES, 'crew': CREW, 'crewdraw': CREW_DRAW,
-         'crewperson': CREW_PERSON}
+         'crewperson': CREW_PERSON, 'teams': TEAMS, 'teamsperson': TEAMS_PERSON}
 # the CPUs' words in the record, by the names above
 PERSON_LEVELS = {'Shainto': 'master', 'Adept': 'adept'}
 AUTO = 40
@@ -250,6 +280,55 @@ expect = ["mode == FIGHT_MODE_VS", "p1_cpu == 0", "p2_cpu == 1", "port_match_rul
 ''' % {'roster': ROSTER_GENGORO, 'weapon': WEAPON_YARI, 'gengoro': 12}
 CREW_PERSON_PRESSES = ['"select+300 CROSS"', '"select+520 CROSS"', '"crew2+60 DOWN"', '"crew2+100 CROSS"',
                        '"crew2+320 CROSS"', '"stages+60 CROSS"']
+# Two on two of CPUs: each match's fight of four.
+TEAMS_PLAN = '''
+[[checkpoint]]
+name = "fight"
+when = "screen == SCREEN_FIGHT_UPDATE && port_tournament_phase == 3"
+within = 200000
+shot = false
+expect = ["port_duo_on == 1", "port_match_teams == 1", "p1_cpu == 1", "p2_cpu == 1"]
+'''
+# Two on two, the player's match: his place at the grid (fighter, weapon);
+# the second place's grid, where the CPU picks for his partner (Jo and the
+# yari) and for the other team's two (Gengoro, the yari; Kaun, the
+# katana); a stage; the fight of four.
+TEAMS_PERSON_PLAN = PERSON_PLAN.split('[[checkpoint]]\nname = "stages"')[0].replace(
+    '"port_tournament_decided == 1", ', '"port_tournament_decided == 0", ') + '''[[checkpoint]]
+name = "partners"
+when = "port_match_crew_picked == 1"
+within = 3000
+shot = false
+expect = ["menu_page == MENU_PAGE_SELECT", "port_match_crew_size == 2", "port_crew_p2_1 == %(gengoro)d"]
+
+[[checkpoint]]
+name = "stages"
+when = "port_on_stages == 1"
+within = 3000
+shot = false
+expect = ["port_match_crew_picked == 2", "port_crew_p1_2 == %(jo)d", "port_crew_p2_1 == %(gengoro)d",
+          "port_crew_p2_2 == %(kaun)d"]
+
+[[checkpoint]]
+name = "fight"
+when = "screen == SCREEN_FIGHT_UPDATE"
+within = 3000
+at_frame = true
+shot = false
+expect = ["mode == FIGHT_MODE_VS", "port_duo_on == 1", "port_match_teams == 1", "p1_cpu == 0", "p2_cpu == 1",
+          "p2_roster == %(roster)d", "p2_weapon == %(weapon)d"]
+''' % {'roster': ROSTER_GENGORO, 'weapon': WEAPON_YARI, 'gengoro': 12, 'jo': 14, 'kaun': 13}
+TEAMS_PERSON_PRESSES = ['"select+300 CROSS"', '"select+520 CROSS"', '"stages+60 CROSS"']
+# The window's presses for teamswindow: Each match (the fourth row) eight
+# along to two on two's one fight; the first entrant the CPU Master (Left
+# from Player 1's pad), its page: down to its partner's fighter (Name,
+# played by, fighter, weapon, the partner played by, his fighter), Right
+# to Kannuki; back, down past the four entrants to Begin; Play.
+TEAMS_WINDOW_KEYS = ','.join(['wait:12', 'shot', 'down', 'down', 'down'] + ['right'] * 8 +
+                             ['down', 'left', 'wait:4', 'shot', 'accept', 'wait:12', 'shot'] + ['down'] * 5 +
+                             ['right', 'wait:4', 'shot', 'back', 'wait:12', 'shot'] + ['down'] * 4 +
+                             ['accept', 'wait:20', 'accept'])
+TEAMS_WINDOW_ENTRANTS = 4
 # the sides of a match as the log says them at its fight
 SIDES_LINE = re.compile(r"tournament: match (\d+)'s fight: (.+) \((.*)\) against (.+) \((.*)\)$")
 
@@ -474,13 +553,19 @@ def check_checkpoints(report, case, test, order, trace, playtest):
             report.check(playtest.evaluate(claim, values), '%s: at `%s`, %s' % (case, cp.name, claim))
 
 
-def run_resume(playtest, report, folder):
+def entrants_of(spec):
+    """The entrants of --tournament's words."""
+    return len([w for w in spec.split(',') if re.match(r'(p[1-4]|cpu)\b', w)])
+
+
+def run_resume(playtest, report, folder, spec_whole=RESUME, case='resume'):
     """The resume case: a run not stopped, a run stopped in a match, and a
     run resumed from its file."""
     program = os.path.join(REPO, PROGRAMS[64])
-    if not report.check(os.path.exists(program), 'resume: the 64-bit port is built'):
+    if not report.check(os.path.exists(program), '%s: the 64-bit port is built' % case):
         return
-    entrants = len(RESUME.split(',')) - 4
+    entrants = entrants_of(spec_whole)
+    teams = ',teams,' in spec_whole
     runs = {}
     for part in ('whole', 'stopped', 'resumed'):
         sub = os.path.join(folder, part)
@@ -488,7 +573,7 @@ def run_resume(playtest, report, folder):
         kept = os.path.join(folder, 'tournament-%s.txt' % ('whole' if part == 'whole' else 'kept'))
         text = toml_text([], '')
         extra = ['--tournament-file', kept]
-        spec = RESUME
+        spec = spec_whole
         if part == 'stopped':
             extra += ['--tournament-quit-in', str(RESUME_QUIT_IN)]
         elif part == 'resumed':
@@ -497,49 +582,56 @@ def run_resume(playtest, report, folder):
             extra += ['--tournament-resume']
             spec = None
         plan, test, order = write_plan(playtest, folder, 'resume-' + part, text, program)
-        code, log, trace, stats = run(playtest, program, 'resume ' + part, sub, plan, spec, extra)
+        code, log, trace, stats = run(playtest, program, '%s %s' % (case, part), sub, plan, spec, extra)
         runs[part] = (code, log, trace, stats, kept)
         if part == 'stopped':
             report.check('the program ends in match %d\'s fight' % (RESUME_QUIT_IN + 1) in log,
-                         'resume: the stopped run ended in the fight of match %d' % (RESUME_QUIT_IN + 1))
-            report.check(os.path.exists(kept), 'resume: the tournament is kept in its file (%s)' % kept)
+                         '%s: the stopped run ended in the fight of match %d' % (case, RESUME_QUIT_IN + 1))
+            report.check(os.path.exists(kept), '%s: the tournament is kept in its file (%s)' % (case, kept))
             if os.path.exists(kept):
                 with open(kept, encoding='utf-8') as f:
                     kept_text = f.read()
                 shutil.copy(kept, os.path.join(sub, 'kept-as-stopped.txt'))
                 results = [line for line in kept_text.splitlines() if line.startswith('result=')]
                 report.check(kept_text.startswith('rebushido-tournament 1\n') and len(results) == RESUME_QUIT_IN,
-                             'resume: the file has the %d matches decided (%d), not the one stopped'
-                             % (RESUME_QUIT_IN, len(results)))
+                             '%s: the file has the %d matches decided (%d), not the one stopped'
+                             % (case, RESUME_QUIT_IN, len(results)))
+                partners = [line for line in kept_text.splitlines() if line.startswith('partner=')]
+                report.check(('teams=1' in kept_text.splitlines()) == teams and
+                             len(partners) == (entrants if teams else 0),
+                             '%s: the file keeps the teams (%s) and each partner (%d)' % (case, teams, len(partners)))
             report.check(len(tournament_of(log)[0]) == RESUME_QUIT_IN,
-                         'resume: the stopped run decided %d matches' % RESUME_QUIT_IN)
+                         '%s: the stopped run decided %d matches' % (case, RESUME_QUIT_IN))
             continue
-        report.check(code == 0, 'resume %s: the port ran its plan to the end (exit %d)' % (part, code))
-        check_checkpoints(report, 'resume ' + part, test, order, trace, playtest)
+        report.check(code == 0, '%s %s: the port ran its plan to the end (exit %d)' % (case, part, code))
+        check_checkpoints(report, '%s %s' % (case, part), test, order, trace, playtest)
         matches, places, champion, played = tournament_of(log)
-        check_bracket(report, 'resume ' + part, entrants, True, matches, places, champion, played)
-        check_record(report, 'resume ' + part, stats, matches, places, champion, 0)
-        report.check(not os.path.exists(kept), 'resume %s: the file taken away when it was over' % part)
+        check_bracket(report, '%s %s' % (case, part), entrants, True, matches, places, champion, played)
+        check_record(report, '%s %s' % (case, part), stats, matches, places, champion, 0)
+        report.check(not os.path.exists(kept), '%s %s: the file taken away when it was over' % (case, part))
         if part == 'resumed':
             report.check('tournament: resumed, %d entrants' % entrants in log,
-                         'resume: the third run resumed the tournament kept')
+                         '%s: the third run resumed the tournament kept' % case)
+            if teams:
+                report.check(all(len(s[2]) == 2 and len(s[4]) == 2 for s in sides_of(log)),
+                             '%s: the resumed matches two on two (each side two picks)' % case)
     if len(runs) != 3:
         return
     whole, resumed = runs['whole'][1], runs['resumed'][1]
     report.check(tournament_of(whole)[:3] == tournament_of(resumed)[:3],
-                 'resume: the same matches, places and champion as the run not stopped (%s)'
-                 % tournament_of(resumed)[2])
+                 '%s: the same matches, places and champion as the run not stopped (%s)'
+                 % (case, tournament_of(resumed)[2]))
     stopped_sides = sides_of(runs['stopped'][1])
     report.check(sides_of(whole)[RESUME_QUIT_IN:] == sides_of(resumed) and
                  len(sides_of(whole)) == len(tournament_of(whole)[0]),
-                 'resume: each match after the resume with the sides of the run not stopped')
+                 '%s: each match after the resume with the sides of the run not stopped' % case)
     report.check(stopped_sides and stopped_sides[-1][0] == RESUME_QUIT_IN + 1 and
                  stopped_sides[-1] in sides_of(resumed),
-                 'resume: the match stopped (%d) played again from its start, as it began'
-                 % (RESUME_QUIT_IN + 1))
+                 '%s: the match stopped (%d) played again from its start, as it began'
+                 % (case, RESUME_QUIT_IN + 1))
     if os.path.exists(runs['whole'][3]) and os.path.exists(runs['resumed'][3]):
         report.check(strip_dates(open(runs['whole'][3]).read()) == strip_dates(open(runs['resumed'][3]).read()),
-                     'resume: the record\'s tournament the same as the run not stopped\'s (but the dates)')
+                     '%s: the record\'s tournament the same as the run not stopped\'s (but the dates)' % case)
 
 
 # The window's presses to resume: the Tournament page's four settings,
@@ -588,6 +680,48 @@ def run_window_resume(playtest, report, folder, shots):
                  % (len(pages), shots))
 
 
+def run_teams_window(playtest, report, folder, shots):
+    """teamswindow: two on two begun from the window's page."""
+    program = os.path.join(REPO, WINDOW)
+    if not report.check(os.path.exists(program), 'teamswindow: the window\'s program is built (%s)' % program):
+        return
+    plan, test, order = write_plan(playtest, folder, 'teamswindow', toml_text(WINDOW_PRESSES, start=RB_START),
+                                   program)
+    os.makedirs(shots, exist_ok=True)
+    for old in os.listdir(shots):
+        if re.fullmatch(r'(bracket|menu)-\d+\.png', old):
+            os.remove(os.path.join(shots, old))
+    code, log, trace, stats = run(playtest, program, 'teamswindow', folder, plan, None,
+                                  ['--menu-shots', shots, '--menu-keys', TEAMS_WINDOW_KEYS], window=True)
+    report.check(code == 0, 'teamswindow: the program ran its plan to the end (exit %d)' % code)
+    check_checkpoints(report, 'teamswindow', test, order, trace, playtest)
+    report.check('tournament page: begun, %d entrants' % TEAMS_WINDOW_ENTRANTS in log,
+                 'teamswindow: its Begin began a tournament of %d' % TEAMS_WINDOW_ENTRANTS)
+    report.check(re.search(r'tournament: begun, 4 entrants, single elimination, first_to 1, two on two,', log)
+                 is not None, 'teamswindow: the tournament begun two on two, one fight a match')
+    matches, places, champion, played = tournament_of(log)
+    check_bracket(report, 'teamswindow', TEAMS_WINDOW_ENTRANTS, False, matches, places, champion, played)
+    got = check_record(report, 'teamswindow', stats, matches, places, champion, 0)
+    if got:
+        t = got[0]
+        report.check(t.get('teams') == 'two' and t['e1'].split(':')[0] == 'master' and
+                     t.get('p1') in ('novice', 'adept', 'veteran', 'master'),
+                     'teamswindow: the record two on two, the first team the CPU Master and its partner the '
+                     'CPU (%s, %s, %s)' % (t.get('teams'), t['e1'].split(':')[0], t.get('p1')))
+    sides = sides_of(log)
+    report.check(sides and all(len(s[2]) == 2 and len(s[4]) == 2 for s in sides),
+                 'teamswindow: each match two on two (each side two picks): %d' % len(sides))
+    first = [s for s in sides if 'CPU 1' in (s[1], s[3])]
+    report.check(first and all((s[2] if s[1] == 'CPU 1' else s[4])[1].startswith('kannuki/') for s in first),
+                 'teamswindow: the first team\'s partner Kannuki in each of its matches, as its page set him')
+    pictures = sorted(p for p in os.listdir(shots) if re.fullmatch(r'bracket-\d+\.png', p))
+    report.check(len(pictures) == (played or 0) + 1,
+                 'teamswindow: a picture of the bracket each time it came up (%d): %s' % (len(pictures), shots))
+    pages = sorted(p for p in os.listdir(shots) if re.fullmatch(r'menu-\d+\.png', p))
+    report.check(len(pages) == 5, "teamswindow: five pictures of the tournament's and the entrant's pages (%d)"
+                 % len(pages))
+
+
 def strip_dates(text):
     return re.sub(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d', 'DATE', text)
 
@@ -597,6 +731,8 @@ def main(argv):
     parser.add_argument('--out', default=os.path.join(REPO, 'build', 'tests', 'port_tournament'))
     parser.add_argument('--shots', default=os.path.join(REPO, 'tmp', 'tournament'),
                         help="where the window's pictures of the bracket go")
+    parser.add_argument('--teams-shots', default=None,
+                        help="where teamswindow's pictures go (--shots' teams/ if not said)")
     parser.add_argument('--only', nargs='*', choices=CASES)
     args = parser.parse_args(argv[1:])
     import playtest
@@ -652,11 +788,20 @@ def main(argv):
         if case == 'windowresume':
             run_window_resume(playtest, report, folder, os.path.join(os.path.abspath(args.shots), 'resume'))
             continue
+        if case == 'teamsresume':
+            run_resume(playtest, report, folder, TEAMS_RESUME, case)
+            continue
+        if case == 'teamswindow':
+            run_teams_window(playtest, report, folder,
+                             os.path.abspath(args.teams_shots or os.path.join(args.shots, 'teams')))
+            continue
         spec = SPECS[case]
-        presses = {'person': PERSON_PRESSES, 'crewperson': CREW_PERSON_PRESSES}.get(case, [])
-        middle = {'person': PERSON_PLAN, 'crewperson': CREW_PERSON_PLAN, 'crewdraw': CREW_DRAW_PLAN}.get(case, '')
+        presses = {'person': PERSON_PRESSES, 'crewperson': CREW_PERSON_PRESSES,
+                   'teamsperson': TEAMS_PERSON_PRESSES}.get(case, [])
+        middle = {'person': PERSON_PLAN, 'crewperson': CREW_PERSON_PLAN, 'crewdraw': CREW_DRAW_PLAN,
+                  'teams': TEAMS_PLAN, 'teamsperson': TEAMS_PERSON_PLAN}.get(case, '')
         extra = ['--rollback-test', '8', '--rollback-every', '24', '--run-ahead', '2'] if case == 'rollback' else []
-        sizes = (64, 32) if case in ('cpu8', 'byes', 'crew') else (64,)
+        sizes = (64, 32) if case in ('cpu8', 'byes', 'crew', 'teams') else (64,)
         logs = {}
         for bits in sizes:
             program = os.path.join(REPO, PROGRAMS[bits])
@@ -676,11 +821,41 @@ def main(argv):
             report.check(code == 0, '%s: the %d-bit port ran its plan to the end (exit %d)' % (case, bits, code))
             check_checkpoints(report, '%s %d-bit' % (case, bits), test, order, trace, playtest)
             matches, places, champion, played = tournament_of(log)
-            entrants = len(spec.split(',')) - 4
+            entrants = entrants_of(spec)
             check_bracket(report, '%s %d-bit' % (case, bits), entrants, spec.startswith('double'), matches,
                           places, champion, played)
             got = check_record(report, '%s %d-bit' % (case, bits), stats, matches, places, champion,
-                               {'person': 1}.get(case, 0) if case != 'crewperson' else None)
+                               {'person': 1}.get(case, 0) if case not in ('crewperson', 'teamsperson') else None)
+            if case in ('teams', 'teamsperson'):
+                sides = sides_of(log)
+                report.check(len(sides) == len(matches) and all(len(s[2]) == 2 and len(s[4]) == 2 for s in sides),
+                             '%s %d-bit: each match two on two, each side\'s two picks said (%d of %d)'
+                             % (case, bits, len(sides), len(matches)))
+                if got:
+                    t = got[0]
+                    report.check(t.get('teams') == 'two' and all('p%d' % i in t for i in range(1, entrants + 1)),
+                                 '%s %d-bit: the record\'s tournament two on two, each team\'s partner (%s)'
+                                 % (case, bits, ' '.join('%s' % t.get('p%d' % i) for i in range(1, entrants + 1))))
+            if case == 'teams' and bits == 64:
+                kojiro = [s for s in sides_of(log) if 'Kojiro' in (s[1], s[3])]
+                report.check(kojiro and all((s[2] if s[1] == 'Kojiro' else s[4]) == ['kannuki/katana', 'jo/yari']
+                                            for s in kojiro),
+                             'teams: Kojiro\'s team Kannuki with the katana and Jo with the yari in each of its '
+                             'matches: %s' % [s[2] if s[1] == 'Kojiro' else s[4] for s in kojiro])
+                report.check(got and got[0].get('p2') == 'novice' and got[0].get('p3') == 'master' and
+                             got[0].get('p1') == 'master',
+                             'teams: the partners\' levels as said (Musashi\'s novice, Kojiro\'s master, Kenshin\'s '
+                             'his own master)')
+            if case == 'teamsperson' and got:
+                t, fights = got
+                report.check(len(fights) == 1 and fights[0]['mode'] == 'vs' and fights[0].get('teams') == '2',
+                             'teamsperson: the player\'s fight of four in the record, versus, two on two (%s)'
+                             % ({k: fights[0].get(k) for k in ('mode', 'teams', 'result', 'cpu')} if fights else None))
+                cpu = [s for s in sides_of(log) if s[3] == 'Shainto']
+                report.check(cpu and cpu[0][4] == ['gengoro/yari', 'kaun/katana'] and
+                             cpu[0][2][1] == 'jo/yari',
+                             'teamsperson: the CPU\'s picks at the grid, its partner Jo and the yari, the other team '
+                             'Gengoro and Kaun: %s' % (cpu[0] if cpu else None,))
             if case in ('crew', 'crewdraw', 'crewperson'):
                 sides = sides_of(log)
                 check_crews(report, '%s %d-bit' % (case, bits), sides, int(spec.split('crew:')[1].split(',')[0]))
