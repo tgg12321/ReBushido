@@ -9729,10 +9729,93 @@ thinning the tufts to five blades from 4,500 units (not 6,000) shows
 in the middle distance (13% of the pixels, the meadow sparser) and was
 left out.
 
-**What is left.** The shipped stages' lamps stand where the grass's shadows
-from them are small in the fight's pictures; a mist lies at one height
-over its ground, without the light of a lamp shafting through it. The
-coast's backdrop sparkle over its near sand is the stage's own.
+**The lamps in the mist** (2026-11-28). The stage's own lights (the light
+files', `src/port/lights.c`; and a fight's flashes) now light the mist,
+their cubes' shadows cut through it, and a lamp glows in the air about it.
+Pictures, before (main) and after, from the fight's camera at 2,560 by
+1,440 through the window's own pixels, with close-ups about the lamps:
+the main checkout's `tmp/lamp-mist/` (6, 8 and 31 at night).
+
+- **Gathered in the mist's first pass** (`m_lamps`, MIST_FRAGMENT_BODY),
+  at its sixteenth of the pixels, after the mist's own six steps: each
+  of the frame's lights (the first sixteen of the list) whose reach the
+  line of sight passes through is gathered along the part of the line
+  within its reach, sixteen steps spaced by the angle seen from the light
+  (equiangular: closest together where the line passes nearest the
+  light, where most of its light is), shifted by the pixel as the mist's
+  are. At each step: the mist's thickness there, and a thin air of the
+  lamp's own that falls off as the fourth power of the distance from it
+  (its halo, `LAMP_AIR` about `LAMP_CORE`, 300 units: a lamp over the
+  mist's top still glows); the light as the ground's shader has it (its
+  reach, a spot's cone), brighter within its core (`LAMP_HALO`), thrown
+  forward as a mist throws it (a phase of Henyey and Greenstein's, g of
+  one half, mixed with an even one), times the light's cube shadow
+  (`light_shadow`: the stage, the foliage, the fighters), and dimmed by
+  half the mist the line passed before it (the six steps' thickness
+  summed to there). Within a core's width of the light the shadow is let
+  go: the fire basket's own rim barred each glow with a dark line across
+  the stage. It is added over the mist's own colour, so a lamp's glow
+  shows where no mist is seen, and the second pass keeps a pixel that has
+  light and no mist.
+- **The air over the mist.** Where the picture has lights
+  (`port_GlLightsLastCount`), the mist's box reaches `MIST_AIR` (1,400)
+  higher for the lamps' halo; the mist's own steps stay in its slab
+  (`u_mist_top`), so without lights, or where no lamp is near, the mist is
+  as it was, pixel for pixel.
+- **The lights after the picture's end.** The mist is drawn after
+  `port_GlShadowFinish`, which begins the next picture
+  (`port_GlLightsNewPicture`, called twice there): `port_GlLightsBindLast`
+  binds the lists and cubes of the last picture prepared, as they still
+  are on the card.
+- **The grass in a lamp's light.** `lights_add_lifted` takes `through`: a
+  blade lit from behind lets that much (0.7, `FOLIAGE_THROUGH`) of a
+  lamp's light through it, as a thin blade does; the fight's camera
+  mostly looks towards the shipped lamps, at the blades' backs, which
+  took none. And a blade takes twice the lamp's light the ground under it
+  does (`FOLIAGE_LAMP_GAIN`): the lit blades about a fire basket stand out
+  from those its neighbours shade.
+- **A night mist on the Meikyokan's lawn** (stage 8, `times = night`,
+  `heights = -400 400`: without them the dojo's roof, 4,277 up, was ground
+  to the mist's map, which rose up the wall's face in a sheet and drew a
+  bright line down the building's edge), which the fire baskets light.
+
+The state is the picture's alone, as before: nothing of this is the
+game's, and Classic or `dressing off` draws none of it (the mist, the
+foliage and their programs are the dressing's).
+
+*Measured* (the bench, the RTX 3090 at 2,560 by 1,440, main's program
+built from the same commit beside, `--program`, run in turns, two rounds;
+the machine loaded by other agents' work, 45 to 52% of the processors
+busy, so the bench's warning stands and the numbers are a guide, not a
+verdict). The bench draws with `lights = off`, so its own cases draw no
+lamp; `--set lights=on` draws them:
+
+| case | `dress` median, main / now | `dress` 95%, main / now |
+|---|---|---|
+| `ra1-dressed` (8), the bench's own (no lamps; now its night mist) | -- / 0.63 | 0.75 (stored) / 1.10 |
+| `ra1-dressed --set lights=on` (8: the baskets in the new mist) | 0.30-0.31 / 0.63-0.64 | 0.58 / 1.20 |
+| `ra1-dressed --dressed-stage 31 --set lights=on` (the candles) | 1.20-1.24 / 1.22 | 1.77 / 1.94 |
+
+The lamps' light in a mist already there costs nothing the bench can
+tell from its runs' spread (31: 1.22 against 1.20 to 1.24 at the median);
+on the Meikyokan's lawn the third of a millisecond is its new mist. The
+card's whole frame stayed within a millisecond of main's in every pair.
+The card provers (`port_gl_prove`, `port_fps_prove`, `port_stage_prove`,
+`--against main`, all drawn with the dressing off) differ from main's
+stored numbers only by the 66 polygons of the version's text (the
+commit's name); `tools/port_dressing.py check` holds every stage.
+
+**What is left.** The grass's own shadows on the ground from the shipped
+lamps stay small in the fight's pictures: the lamps stand behind the
+fight from its camera (the Meikyokan's baskets by the door, the
+cemetery's candles among the graves), so a blade's shadow falls towards
+the camera, foreshortened, and an orange fire's light on a green lawn is
+dim; a lamp of a light file nearer the fight and to the side (a lantern
+on the lawn) would show them, and is the owner's to place. The mist's
+glow carries the grain of its sixteenth of the pixels where a lamp is
+bright (the shifted steps, smoothed only by the four the second pass
+takes). The coast's backdrop sparkle over its near sand is the stage's
+own.
 
 ## Every stage in every mode, and every unlock
 
