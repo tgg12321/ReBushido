@@ -1282,8 +1282,10 @@ counts as night, as the light files'), `solid`.
   place (the ground's own faces, within `heights` where it says) and
   thinning up to about `top` over it, in banks of `size` that drift with
   the wind, seen through from the fight's camera, held by the ground and
-  the fighters, lit by the time of day (`glow` how thick, `color` its
-  own); `gulls`
+  the fighters, lit by the time of day and by the stage's lights in it
+  (a lamp glows in it, and what stands in a lamp's light -- a fighter, a
+  stone, the lamp's own stand -- cuts its shadow through the glow), `glow`
+  how thick, `color` its own; `gulls`
   circle places of the area, each at its own height up to `top` over the
   ground and its own pace, banked into the turn, flapping a few seconds
   and gliding the rest, `size` half a wing's span (a gull is a body, a
@@ -1372,7 +1374,7 @@ written by hand from the stages' maps, walks and pictures:
 | 5 Lost bridge | the river far below, leaves into the gorge, mist in the gorge at dawn and at night |
 | 6 Tatara shrine path | moss and grass along the path, flowers, shrubs on the hillsides, embers from the stone lanterns, fireflies, a ground mist at night and at dawn |
 | 7 Bamboo thicket | bamboo leaves falling, dust off the earth; the clumps' seventeen culms round and ridged at their nodes, each at its piece's own column (`culms`), and the cut culm by the path cut on the slant |
-| 8 Outside Meikyokan | the dojo's lawn, clover, fireflies |
+| 8 Outside Meikyokan | the dojo's lawn, clover, fireflies, a thin ground mist at night that the fire baskets light |
 | 9 Future dump site | rough grass, dust |
 | 10 Snake cliff | grass in a strong wind |
 | 11 Kimigaura coast | the sea, deep and shallow, foam along the shore and on the waves, mirroring the fighters; rocks in the shallows, sand kicked up |

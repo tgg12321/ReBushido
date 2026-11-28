@@ -226,6 +226,12 @@ PORT_GL_DRESSING_FUNCTIONS
 /* ... and how far towards the sun a blade reads the maps: a blade of grass
  * lies in its own shadow there, which only darkened it in specks */
 #define FOLIAGE_SUN_LIFT 45.0f
+/* ... and how much of a lamp behind a blade comes through it (a blade of
+ * grass is thin: lit from behind it glows), and how much more of a lamp's
+ * light a blade takes than the ground under it, so that a lamp's pool on a
+ * lawn and the blades' shadows across it read at the fight's distance */
+#define FOLIAGE_THROUGH 0.7f
+#define FOLIAGE_LAMP_GAIN 1.0f
 /* How far a tuft's blades reach from its root, about. */
 #define TUFT_REACH 60.0f
 /* What pushes the foliage, at most: the fighters, where they were a few
@@ -309,6 +315,19 @@ PORT_GL_DRESSING_FUNCTIONS
 #define MIST_END_UNIT 7
 #define MIST_SHRINK 4
 #define MIST_SHRINK_TEXT "4"
+/* The frame's lights in the mist (m_lamps): the most of the list looked at;
+ * the steps taken through each one's reach; the radius of a lamp's bright
+ * core in the air, how much brighter its light is there, and how thick the
+ * air about a lamp is (its halo, over the mist too); the light's gain in
+ * the mist; and how far the mist's box reaches over its slab for that air,
+ * where the picture has lights */
+#define MIST_LAMPS_MOST_TEXT "16"
+#define MIST_LAMP_STEPS_TEXT "16"
+#define MIST_LAMP_CORE_TEXT "300.0"
+#define MIST_LAMP_HALO_TEXT "2.0"
+#define MIST_LAMP_AIR_TEXT "1.0"
+#define MIST_LAMP_GAIN_TEXT "8.0"
+#define MIST_AIR 1400.0f
 #define NOISE_SIDE 256
 #define SHAFT_MOTE_GAIN 2.0f
 /* the particles' program's own kinds, past PORT_PARTICLES_...: the rain's
@@ -452,6 +471,7 @@ typedef struct {
     GLint push_count;
     GLint thin;
     GLint lift;
+    GLint through;
     /* the particles' */
     GLint area;
     GLint size;
@@ -494,6 +514,7 @@ typedef struct {
     GLint fighter_a_b;
     /* the mist's */
     GLint slab;
+    GLint mist_top;
     GLint scene;
     GLint noise;
     GLint low;
@@ -803,6 +824,7 @@ static u32 port_DressSeedOf(const char *name, s32 stage, s32 kind) {
     "}\n" /* the same, the sun's maps read at `sun_place` and the lights' at         \
            * `place`, each light's `lift` units nearer to it (the foliage:           \
            * port_GlDressingDrawLightCasters) */                                     \
+    "uniform vec2 u_through;\n"                                                      \
     "vec3 dress_light_lifted(vec3 sun_place, vec3 place, vec3 n, float lift,\n"      \
     "                        out vec3 base) {\n"                                     \
     "    vec3 ir = max(u_light * n, vec3(0.0)) * 4096.0;\n"                          \
@@ -816,7 +838,10 @@ static u32 port_DressSeedOf(const char *name, s32 stage, s32 kind) {
     "        }\n"                                                                    \
     "    }\n"                                                                        \
     "    base = color;\n"                                                            \
-    "    if (u_lights_count != 0) { color += lights_add_lifted(place, n, lift); }\n" \
+    "    if (u_lights_count != 0) {\n"                                               \
+    "        color += lights_add_lifted(place, n, lift, u_through.x)\n"              \
+    "               * (1.0 + u_through.y);\n"                                        \
+    "    }\n"                                                                        \
     "    return color;\n"                                                            \
     "}\n" /* a colour of 0 to 1 lit, in bytes: the texel times the light over        \
            * sixteen, as the mesh (a texel being five bits) */                       \
@@ -1860,9 +1885,27 @@ static const char g_dress_mist_vertex[] =
  * along it: v_depth at this face, t of 1), and not right at the eye; six
  * steps along it, the first shifted by the pixel so that the steps' bands
  * become a fine grain; its light the stage's from above, the sun's through
- * it brighter looking towards the sun (not the lamps': a quarter of a
- * millisecond for the cemetery's two candles), far off the colour of the
- * time's horizon. */
+ * it brighter looking towards the sun, far off the colour of the time's
+ * horizon. Those steps are within the mist's own slab (u_mist_top down);
+ * where the picture has lights the box reaches MIST_AIR higher (u_slab.x),
+ * for the air about a lamp.
+ *
+ * The lamps (m_lamps, the first pass alone, at a sixteenth of the pixels):
+ * each of the frame's lights whose reach the line of sight passes through
+ * is gathered along the part of the line within its reach in LAMP_STEPS
+ * steps spaced by the angle seen from the light (equiangular: closest
+ * together where the line passes nearest it, where its light is the most),
+ * shifted by the pixel; at each the mist's thickness and, about the light,
+ * a thin air of its own that falls off as the fourth power of the distance
+ * (its halo, over the mist's top too), times the light as the ground's
+ * shader has it (its reach, its cone) brighter towards its core, times
+ * how much of it is thrown towards the eye (forward, as a mist does), times
+ * its shadow in the light's cube (the stage, the foliage, the fighters: the
+ * shafts and shadows cut through the glow; not within a core's width of
+ * the light, where its own basket or lantern would bar the glow with a
+ * line), dimmed by half the mist the line passed through before it (the
+ * six steps' thickness, summed up to there). Added over the mist's own
+ * colour, so a lamp glows in the air even where no mist is seen. */
 #define MIST_FRAGMENT_BODY                                                              \
     "uniform float u_clock;\n"                                                          \
     "uniform vec4 u_wind;\n"                                                            \
@@ -1883,19 +1926,23 @@ static const char g_dress_mist_vertex[] =
     "uniform vec2 u_fighter_a_b;\n"                                                     \
     "uniform sampler2D u_low;\n"                                                        \
     "uniform sampler2D u_low_end;\n"                                                    \
+    "uniform float u_mist_top;\n"                                                       \
     "in vec3 v_place;\n"                                                                \
     "in float v_depth;\n"                                                               \
     "layout(location = 0) out vec4 o_color;\n"                                          \
     "#if MIST_PASS == 1\n"                                                              \
     "layout(location = 1) out float o_end;\n"                                           \
     "#endif\n"                                                                          \
-    "float m_thick(vec3 p) {\n"                                                         \
+    "float m_thick_air(vec3 p, float air) {\n"                                          \
     "    vec2 edge = min(p.xz - u_area.xy, u_area.zw - p.xz);\n"                        \
     "    if (min(edge.x, edge.y) <= 0.0) { return 0.0; }\n"                             \
+    "    float inside = smoothstep(0.0, u_size * 0.8, min(edge.x, edge.y));\n"          \
     "    float ground = textureLod(u_map, (p.xz - u_map_box.xy) * u_map_box.zw,\n"      \
     "                              0.0).r;\n"                                           \
     "    float h = ground - p.y;\n"                                                     \
-    "    if (h < -40.0 || h > u_top * 1.7) { return 0.0; }\n"                           \
+    "    if (h < -40.0) { return 0.0; }\n"                                              \
+    "    float haze = air * inside * smoothstep(0.0, 400.0, p.y - u_slab.x);\n"         \
+    "    if (h > u_top * 1.7) { return haze; }\n"                                       \
     "    vec2 drift = u_wind.xy * u_clock * (40.0 + 160.0 * u_wind.z);\n"               \
     "    vec2 q = (p.xz - drift) / u_size;\n"                                           \
     "    float n = textureLod(u_noise, q / 8.0, 0.0).r;\n"                              \
@@ -1905,9 +1952,74 @@ static const char g_dress_mist_vertex[] =
     "    float top = u_top * (0.45 + 0.85 * n);\n"                                      \
     "    float rise = exp(-max(h, 0.0) / max(top * 0.45, 1.0))\n"                       \
     "               * (1.0 - smoothstep(top * 0.6, top * 1.25, h));\n"                  \
-    "    float inside = smoothstep(0.0, u_size * 0.8, min(edge.x, edge.y));\n"          \
-    "    return (0.12 + 0.88 * banks) * rise * inside;\n"                               \
+    "    return (0.12 + 0.88 * banks) * rise * inside + haze;\n"                        \
     "}\n"                                                                               \
+    "float m_thick(vec3 p) { return m_thick_air(p, 0.0); }\n"                           \
+    "#if MIST_PASS == 1\n"                                                              \
+    "const float LAMP_CORE = " MIST_LAMP_CORE_TEXT ";\n"                                \
+    "const float LAMP_HALO = " MIST_LAMP_HALO_TEXT ";\n"                                \
+    "const float LAMP_AIR = " MIST_LAMP_AIR_TEXT ";\n"                                  \
+    "const float LAMP_GAIN = " MIST_LAMP_GAIN_TEXT ";\n"                                \
+    "const int LAMP_STEPS = " MIST_LAMP_STEPS_TEXT ";\n"                                \
+    "vec3 m_lamps(vec3 dir, float s0, float s1, float m0, float dm, float ks[6],\n"     \
+    "             float jitter) {\n"                                                    \
+    "    vec3 sum = vec3(0.0);\n"                                                       \
+    "    int count = min(abs(u_lights_count), " MIST_LAMPS_MOST_TEXT ");\n"             \
+    "    for (int k = 0; k < count; k++) {\n"                                           \
+    "        PortLight l = port_light[k];\n"                                            \
+    "        vec3 rel = l.place.xyz - u_eye;\n"                                         \
+    "        float r = l.place.w;\n"                                                    \
+    "        float sc = dot(rel, dir);\n"                                               \
+    "        float h2 = max(dot(rel, rel) - sc * sc, 0.0);\n"                           \
+    "        if (h2 >= r * r) { continue; }\n"                                          \
+    "        float half_chord = sqrt(r * r - h2);\n"                                    \
+    "        float a = max(s0, sc - half_chord);\n"                                     \
+    "        float b = min(s1, sc + half_chord);\n"                                     \
+    "        if (b <= a) { continue; }\n"                                               \
+    "        float h = sqrt(h2 + LAMP_CORE * LAMP_CORE);\n"                             \
+    "        float ta = atan((a - sc) / h);\n"                                          \
+    "        float tb = atan((b - sc) / h);\n"                                          \
+    "        vec3 got = vec3(0.0);\n"                                                   \
+    "        for (int i = 0; i < LAMP_STEPS; i++) {\n"                                  \
+    "            float th = mix(ta, tb, (float(i) + jitter)\n"                          \
+    "                                   / float(LAMP_STEPS));\n"                        \
+    "            float s = sc + h * tan(th);\n"                                         \
+    "            vec3 p = u_eye + dir * s;\n"                                           \
+    "            vec3 to_light = l.place.xyz - p;\n"                                    \
+    "            float d2 = dot(to_light, to_light);\n"                                 \
+    "            float core2 = LAMP_CORE * LAMP_CORE;\n"                                \
+    "            float core = core2 / (d2 + core2);\n"                                  \
+    "            float kk = m_thick_air(p, LAMP_AIR * core * core);\n"                  \
+    "            if (kk <= 0.0) { continue; }\n"                                        \
+    "            float d = sqrt(d2);\n"                                                 \
+    "            float near = d / r;\n"                                                 \
+    "            float fall = clamp(1.0 - near * near, 0.0, 1.0);\n"                    \
+    "            fall *= fall;\n"                                                       \
+    "            vec3 ld = to_light / max(d, 1e-3);\n"                                  \
+    "            if (l.color.w > 0.5) {\n"                                              \
+    "                fall *= smoothstep(l.extra.x, l.aim.w, dot(-ld, l.aim.xyz));\n"    \
+    "            }\n"                                                                   \
+    "            if (fall <= 0.0) { continue; }\n"                                      \
+    "            float c = dot(dir, ld);\n"                                             \
+    "            float phase = 0.45 + 0.55 * 0.75 / pow(1.25 - c, 1.5);\n"              \
+    "            float lit = fall * phase * (1.0 + LAMP_HALO * core);\n"                \
+    "            if (l.extra.y >= 0.0 && lit > 0.01) {\n"                               \
+    "                float shade = light_shadow(int(l.extra.y), -to_light, p, ld);\n"   \
+    "                lit *= mix(1.0, shade, smoothstep(LAMP_CORE * 0.5,\n"              \
+    "                                                  LAMP_CORE * 2.0, d));\n"         \
+    "            }\n"                                                                   \
+    "            float w = (tb - ta) * (h * h + (s - sc) * (s - sc)) / h;\n"            \
+    "            float before = 0.0;\n"                                                 \
+    "            for (int j = 0; j < 6; j++) {\n"                                       \
+    "                before += ks[j] * clamp(s - m0 - float(j) * dm, 0.0, dm);\n"       \
+    "            }\n"                                                                   \
+    "            got += vec3(kk * lit * w * exp(-before * u_glow / 600.0 * 0.5));\n"    \
+    "        }\n"                                                                       \
+    "        sum += l.color.rgb * got / float(LAMP_STEPS);\n"                           \
+    "    }\n"                                                                           \
+    "    return sum;\n"                                                                 \
+    "}\n"                                                                               \
+    "#endif\n"                                                                          \
     "void main() {\n"                                                                   \
     "    vec3 ray = v_place - u_eye;\n"                                                 \
     "    vec3 lo = vec3(u_area.x, u_slab.x, u_area.y);\n"                               \
@@ -1962,40 +2074,69 @@ static const char g_dress_mist_vertex[] =
     "        weights += w;\n"                                                           \
     "    }\n"                                                                           \
     "    o_color = sum / weights;\n"                                                    \
-    "    if (o_color.a < 0.003 * 0.92) { discard; }\n"                                  \
+    "    if (max(o_color.a, max(o_color.r, max(o_color.g, o_color.b)))\n"               \
+    "        < 0.003 * 0.92) {\n"                                                       \
+    "        discard;\n"                                                                \
+    "    }\n"                                                                           \
     "#else\n"                                                                           \
     "    o_end = te * len;\n"                                                           \
     "    o_color = vec4(0.0);\n"                                                        \
     "    if (te <= t0) { return; }\n"                                                   \
+    "    float m0 = t0;\n"                                                              \
+    "    float m1 = te;\n"                                                              \
+    "    if (abs(ray.y) > 1e-6) {\n"                                                    \
+    "        float ty = (u_mist_top - u_eye.y) / ray.y;\n"                              \
+    "        if (ray.y > 0.0) { m0 = max(m0, ty); } else { m1 = min(m1, ty); }\n"       \
+    "    } else if (u_eye.y < u_mist_top) {\n"                                          \
+    "        m1 = m0;\n"                                                                \
+    "    }\n"                                                                           \
     "    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy,\n"                \
     "                                              vec2(0.06711056, 0.00583715))));\n"  \
-    "    float dt = (te - t0) / 6.0;\n"                                                 \
     "    float optical = 0.0;\n"                                                        \
+    "    float ks[6] = float[6](0.0, 0.0, 0.0, 0.0, 0.0, 0.0);\n"                       \
     "    float weighted = 0.0;\n"                                                       \
-    "    for (int i = 0; i < 6; i++) {\n"                                               \
-    "        float t = t0 + (float(i) + jitter) * dt;\n"                                \
-    "        float k = m_thick(u_eye + ray * t);\n"                                     \
-    "        optical += k;\n"                                                           \
-    "        weighted += k * t;\n"                                                      \
+    "    float dt = max(m1 - m0, 0.0) / 6.0;\n"                                         \
+    "    if (m1 > m0) {\n"                                                              \
+    "        for (int i = 0; i < 6; i++) {\n"                                           \
+    "            float t = m0 + (float(i) + jitter) * dt;\n"                            \
+    "            float k = m_thick(u_eye + ray * t);\n"                                 \
+    "            ks[i] = k;\n"                                                          \
+    "            optical += k;\n"                                                       \
+    "            weighted += k * t;\n"                                                  \
+    "        }\n"                                                                       \
     "    }\n"                                                                           \
     "    float seen = 1.0 - exp(-optical * dt * len * u_glow / 600.0);\n"               \
-    "    if (seen < 0.003) { return; }\n"                                               \
     "    vec3 dir = ray / len;\n"                                                       \
     "    float t_mid = optical > 0.0 ? weighted / optical : 0.5 * (t0 + te);\n"         \
-    "    vec3 up = vec3(0.0, -1.0, 0.0);\n"                                             \
-    "    vec3 ir = max(u_light * up, vec3(0.0)) * 4096.0;\n"                            \
-    "    vec3 base = clamp(u_back + (u_color * ir) / 16.0, 0.0, 255.0);\n"              \
-    "    vec3 to_sun = vec3(u_light[0][0], u_light[1][0], u_light[2][0]);\n"            \
-    "    float toward = max(dot(dir, normalize(to_sun + vec3(1e-5))), 0.0);\n"          \
-    "    vec3 sun = u_color[0] * 256.0 * (0.35 * pow(toward, 6.0) + 0.12);\n"           \
-    "    vec3 color = u_tint * (base * 1.45 + u_sky_low * 255.0 * 0.6\n"                \
-    "                           + max(sun, vec3(0.0)));\n"                              \
-    "    float far_off = smoothstep(4000.0, 30000.0, t_mid * len);\n"                   \
-    "    color = mix(color, u_sky_low * 255.0 * 0.85, far_off * 0.55);\n"               \
-    "    color = tone_map(color, color);\n"                                             \
-    "    color = mix(color, u_fog_color.rgb * 255.0, dress_fog(t_mid * v_depth));\n"    \
-    "    float a = seen * 0.92;\n"                                                      \
-    "    o_color = vec4(clamp(color, 0.0, 255.0) / 255.0 * a, a);\n"                    \
+    "    float fogged = dress_fog(t_mid * v_depth);\n"                                  \
+    "    float a = 0.0;\n"                                                              \
+    "    vec3 color = vec3(0.0);\n"                                                     \
+    "    if (seen >= 0.003) {\n"                                                        \
+    "        vec3 up = vec3(0.0, -1.0, 0.0);\n"                                         \
+    "        vec3 ir = max(u_light * up, vec3(0.0)) * 4096.0;\n"                        \
+    "        vec3 base = clamp(u_back + (u_color * ir) / 16.0, 0.0, 255.0);\n"          \
+    "        vec3 to_sun = vec3(u_light[0][0], u_light[1][0], u_light[2][0]);\n"        \
+    "        float toward = max(dot(dir, normalize(to_sun + vec3(1e-5))), 0.0);\n"      \
+    "        vec3 sun = u_color[0] * 256.0 * (0.35 * pow(toward, 6.0) + 0.12);\n"       \
+    "        color = u_tint * (base * 1.45 + u_sky_low * 255.0 * 0.6\n"                 \
+    "                          + max(sun, vec3(0.0)));\n"                               \
+    "        float far_off = smoothstep(4000.0, 30000.0, t_mid * len);\n"               \
+    "        color = mix(color, u_sky_low * 255.0 * 0.85, far_off * 0.55);\n"           \
+    "        color = tone_map(color, color);\n"                                         \
+    "        color = mix(color, u_fog_color.rgb * 255.0, fogged);\n"                    \
+    "        a = seen * 0.92;\n"                                                        \
+    "    }\n"                                                                           \
+    "    vec3 lamps = vec3(0.0);\n"                                                     \
+    "    if (u_lights_count != 0) {\n"                                                  \
+    "        float sigma = u_glow / 600.0;\n"                                           \
+    "        lamps = m_lamps(dir, t0 * len, te * len, m0 * len, dt * len, ks,\n"        \
+    "                        jitter)\n"                                                 \
+    "              * sigma * u_tint * LAMP_GAIN * (1.0 - fogged);\n"                    \
+    "        lamps = tone_map(lamps, lamps);\n"                                         \
+    "    }\n"                                                                           \
+    "    if (a <= 0.0 && max(lamps.r, max(lamps.g, lamps.b)) < 0.5) { return; }\n"      \
+    "    o_color = vec4(clamp(clamp(color, 0.0, 255.0) * a + lamps, 0.0, 255.0)\n"      \
+    "                   / 255.0, a);\n"                                                 \
     "#endif\n"                                                                          \
     "}\n"
 
@@ -2192,6 +2333,7 @@ static void port_DressLocate(GLuint program, DressAt *at) {
     at->push_count = glGetUniformLocation(program, "u_push_count");
     at->thin = glGetUniformLocation(program, "u_thin");
     at->lift = glGetUniformLocation(program, "u_lift");
+    at->through = glGetUniformLocation(program, "u_through");
     at->area = glGetUniformLocation(program, "u_area");
     at->size = glGetUniformLocation(program, "u_size");
     at->tint = glGetUniformLocation(program, "u_tint");
@@ -2230,6 +2372,7 @@ static void port_DressLocate(GLuint program, DressAt *at) {
     at->fighter_matrix = glGetUniformLocation(program, "u_fighter_matrix");
     at->fighter_a_b = glGetUniformLocation(program, "u_fighter_a_b");
     at->slab = glGetUniformLocation(program, "u_slab");
+    at->mist_top = glGetUniformLocation(program, "u_mist_top");
     at->scene = glGetUniformLocation(program, "u_scene");
     at->noise = glGetUniformLocation(program, "u_noise");
     at->low = glGetUniformLocation(program, "u_low");
@@ -5047,6 +5190,7 @@ void port_GlDressingDrawSolid(const PortGlDressingView *view) {
     glUniform1i(g_dress.foliage_at.push_count, g_dress.pusher_count);
     glUniform1f(g_dress.foliage_at.thin, FOLIAGE_THIN);
     glUniform1f(g_dress.foliage_at.lift, FOLIAGE_SUN_LIFT);
+    glUniform2f(g_dress.foliage_at.through, FOLIAGE_THROUGH, FOLIAGE_LAMP_GAIN);
     glUniform1i(g_dress.foliage_at.see_count, 0);
     /* the near plane, which the foliage's depth leaves to a clip distance */
     glEnable(GL_CLIP_DISTANCE0);
@@ -5656,12 +5800,20 @@ static s32 port_DressHasMist(const PortDressSet *set) {
     return FALSE;
 }
 
+/* How far a mist's box of air reaches over its slab for the lamps' light in
+ * it (m_lamps' haze): MIST_AIR where the picture just drawn had lights, so
+ * that a lamp over the mist glows in the air about it; none where it had
+ * none, and the box is the mist's own. */
+static float port_DressMistAir(void) {
+    return port_GlLightsLastCount() > 0 ? MIST_AIR : 0.0f;
+}
+
 /* Whether the eye is inside a mist's box of air (the mist's vertex shader's
- * corners: its area across, its slab up). */
+ * corners: its area across, its slab up, `air` over it). */
 static s32 port_DressEyeIsInside(
-    const float *eye, const PortDressDef *def, const DressRun *run) {
-    float y_lo = run->slab[0] < run->slab[1] ? run->slab[0] : run->slab[1];
-    float y_hi = run->slab[0] < run->slab[1] ? run->slab[1] : run->slab[0];
+    const float *eye, const PortDressDef *def, const DressRun *run, float air) {
+    float y_lo = run->slab[0] - air;
+    float y_hi = run->slab[1];
 
     return eye[0] > (float)def->area[0][0] && eye[0] < (float)def->area[0][2] &&
            eye[2] > (float)def->area[0][1] && eye[2] < (float)def->area[0][3] &&
@@ -5719,6 +5871,8 @@ static void port_DressMistUniforms(
     s32 on = port_GlPostFighterDepthNow(&texture, matrix, a_b);
 
     port_DressUniforms(at, view);
+    /* the picture's lights: it has ended (port_GlShadowFinish) */
+    port_GlLightsBindLast(&at->lights);
     if (look->on) {
         glUniform3f(
             at->sky_low, look->horizon[0], look->horizon[1], look->horizon[2]);
@@ -5751,13 +5905,15 @@ static void port_DressMistUniforms(
  * to be thrown away. */
 static void port_DressMistBox(const DressAt *at, const PortGlDressingView *view,
                               const PortDressDef *def, const DressRun *run) {
+    float air = port_DressMistAir();
     float rgb[3];
 
     port_DressColorOf(def, 0.86f, 0.89f, 0.94f, rgb);
     glUniform3f(at->tint, rgb[0], rgb[1], rgb[2]);
     glUniform4f(at->area, (float)def->area[0][0], (float)def->area[0][1],
                 (float)def->area[0][2], (float)def->area[0][3]);
-    glUniform2f(at->slab, run->slab[0], run->slab[1]);
+    glUniform2f(at->slab, run->slab[0] - air, run->slab[1]);
+    glUniform1f(at->mist_top, run->slab[0]);
     glUniform1f(at->top, (float)def->top);
     glUniform1f(at->size, (float)def->height[0]);
     /* how thick: its `glow` */
@@ -5767,8 +5923,8 @@ static void port_DressMistBox(const DressAt *at, const PortGlDressingView *view,
     glActiveTexture(GL_TEXTURE0 + MAP_UNIT);
     glBindTexture(GL_TEXTURE_2D, g_dress.maps[run->map]);
     glEnable(GL_CULL_FACE);
-    glCullFace(
-        port_DressEyeIsInside(view->camera, def, run) ? GL_BACK : GL_FRONT);
+    glCullFace(port_DressEyeIsInside(view->camera, def, run, air) ? GL_BACK
+                                                                  : GL_FRONT);
     glDrawArrays(GL_TRIANGLES, 0, 36);
     glCullFace(GL_BACK);
     glDisable(GL_CULL_FACE);
