@@ -36,6 +36,10 @@ extern s32 port_CpuScriptKind(s32 fighter_index);
 /* Why it began that script (src/port/cpu.c, WHY_...; WHY_CIRCLE while it
  * circles round him off an edge), or 0: for --cpu-log. */
 extern s32 port_CpuScriptWhy(s32 fighter_index);
+/* What it last decided by, for --cpu-log: where it wanted to stand, his
+ * reach as it stood off it, its own, and how hard it pressed (of 256). */
+extern void port_CpuLogDecision(
+    s32 fighter_index, s32 *want, s32 *his_reach, s32 *my_reach, s32 *pressure);
 /* Its pad for this frame, as fighter_ReadPad gives a player's. */
 extern void port_CpuBuildPad(s32 fighter_index, PadState *pad_out);
 

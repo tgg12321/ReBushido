@@ -5,7 +5,7 @@
 #include "port_host.h"
 #include "bb2.h"
 
-#define LOG_LINE_BYTES 160
+#define LOG_LINE_BYTES 256
 /* the longest name of a CPU, and of a level's number, with the 0 */
 #define NAME_BYTES 16
 #define FIELD_BYTES 24
@@ -136,12 +136,18 @@ static void port_CpuLogLine(const char *format, ...) {
  * it, the place, his wounds (legs, arm, body, the off arm), the buttons
  * held, whether he has fallen, and the CPU's pad script (its kind, 1
  * up: enum CpuScriptKind) or 0, and why the port's CPU began it (cpu.c's
- * WHY_...) or 0. */
+ * WHY_...) or 0; then what the port's CPU last decided by
+ * (port_CpuLogDecision: where it wanted to stand, his reach as it stood
+ * off it, its own, its pressure of 256), or 0s. */
 void port_CpuLogPad(s32 fighter_index, const PadState *pad) {
     Fighter *fighter = &g_fighters[fighter_index];
 
     s32 script = 0;
     s32 why = 0;
+    s32 want = 0;
+    s32 his_reach = 0;
+    s32 my_reach = 0;
+    s32 pressure = 0;
 
     if (g_port_cpu_log_path == NULL) {
         return;
@@ -149,6 +155,8 @@ void port_CpuLogPad(s32 fighter_index, const PadState *pad) {
     if (port_CpuPlays(fighter_index)) {
         script = port_CpuScriptKind(fighter_index);
         why = port_CpuScriptWhy(fighter_index);
+        port_CpuLogDecision(
+            fighter_index, &want, &his_reach, &my_reach, &pressure);
     } else if (fighter->is_cpu && fighter->cpu_script != NULL) {
         script = fighter->cpu_script_kind + 1;
     }
@@ -162,7 +170,8 @@ void port_CpuLogPad(s32 fighter_index, const PadState *pad) {
         }
     }
     port_CpuLogLine(
-        "f %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
+        "f %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d "
+        "%d\n",
         (s32)g_disp_frame_count, fighter_index,
         fighter->is_cpu ? (port_CpuPlays(fighter_index) ? 2 : 1) : 0,
         (s32)fighter->move_kind, (s32)fighter->motion_index,
@@ -170,5 +179,6 @@ void port_CpuLogPad(s32 fighter_index, const PadState *pad) {
         (s32)fighter->attack_kind, fighter->world_pos.x, fighter->world_pos.z,
         (s32)fighter->leg_wounds, (s32)fighter->arm_wounds,
         (s32)fighter->body_wounds, (s32)fighter->off_arm_ok,
-        (s32)(pad->held & 0xFFFF), (s32)fighter->is_defeated, script, why);
+        (s32)(pad->held & 0xFFFF), (s32)fighter->is_defeated, script, why, want,
+        his_reach, my_reach, pressure);
 }
