@@ -10359,7 +10359,13 @@ four:
   (`port_DuoLoadPartnerMotions`, with WIN.DAT's part of his character),
   and each fighter's `motion_slot` his slot's, so that whoever is stepped
   reads his own file through the slot's decoder. The game's own go back
-  as the next fight is set up (`port_DuoMotionsHome`). With the seconds
+  as the next fight is set up (`port_DuoMotionsHome`), but a room the
+  game has forgotten since stays forgotten (2026-11-28: the main menu's
+  `motion_ForgetFiles` between two matches of four, as a tournament's
+  are, was undone by putting back the set the room last held, so the
+  next fight read a file the room no longer had and stopped in
+  `motion_DecodeFrame`; found by `port_tournament.py`'s `teamsresume`,
+  held by `teams` and `teamsresume`). With the seconds
   their firsts' characters and weapons none of this happens: the fight of
   four is what it was.
 - **The weapon.** The second's weapon and what he throws are asked for
@@ -11036,6 +11042,69 @@ rules. The log says each match's sides as its first fight comes up
 (`tournament: match N's fight: A (kannuki/katana mikado/yari ...)
 against B (...)`).
 
+**Two on two as a tournament's rule** (2026-11-28; "Two on two", above).
+`Each match` offers 2 on 2 with one fight, First to 2 or 3 and Stock 2
+or 3 (`two_one` ... `two_stock_3`; `teams` in `--tournament`'s words,
+never with Crew, whose fighters change between fights). Each entrant is
+then a team: `PortTournamentEntrant`'s `partner_pad`, `partner_cpu`,
+`partner_fighter`, `partner_weapon` are its second as its own fields
+are its first (`--tournament`: `p1+cpu:master:jo:yari/Name`, a `+` and
+the partner's words; a partner not said is the CPU at the first's
+level, or Adept beside a player). `port_TournamentBegin` puts a team's
+player first where its first is the CPU and its partner a pad, so a team
+is the CPU's alone where its first is, and the sides are seated as
+before (a team with a player first). The tournament page's entrant rows
+show both, its entrant's page has *Partner, played by* and, for a CPU
+partner, his fighter and weapon; Begin refuses a pad that plays two of
+the fighters. Names: a team's own, or "Player 1 and 3", "Player 1 and
+CPU", "CPU N" (`port_TournamentTeamName`).
+
+- **The match** is two on two with the CPU's partners
+  (`port_MatchTournamentPage` sets `page_teams` to `PORT_TEAMS_TWO_CPU`,
+  `port_TournamentTeams`), so the select screen picks two places a side
+  from the first, as a tournament's Crew does. Each partner is drawn as
+  the match is seated (`port_TournamentDrawPartners`: set, or one of the
+  six of a new save other than his first's character, and a blade; the
+  dice only in two on two, so the other rules' throws are as they were).
+- **Who plays each of the four**: duo.c's `port_DuoPartnerIsCpu` asks
+  the tournament first (`port_TournamentPartnerIsCpu`, by slot), so a
+  team of a player and the CPU can meet a team of two players. The pads
+  (`port_TournamentTakeInput`): each first's pad to its side, as before;
+  a player partner's to the third pad (the first side's) or the fourth,
+  which the duo reads for him; at the select screen's second place
+  (`port_MatchCrewPlace` 1, before the mode begins) the side's own pad
+  is its partner's, or none where the partner is the CPU's.
+- **The CPU's picks at the grid**: `port_TournamentCpuPick` gives the
+  first's pick at the first place where the team's first is the CPU, the
+  partner's at the second where he is, and `select_PortTournamentCpu`
+  picks it as for one on one. Where both sides of the second place are
+  the CPU's, the first side takes its weapon first (each waited for the
+  other's weapon to be down before; with both the CPU's neither came).
+- **A match of two CPU teams** goes straight to its fight, both partners
+  put in (`port_TournamentGivesPartner`, from `port_MatchPartnersBegin`).
+- **The CPU's level** of a partner is his own: `port_TournamentCpuLevel`
+  answers for the one of the four in the place (`port_DuoInSlot`).
+- **The judges** count a fight of four (`port_TournamentJudgeFour`):
+  after three minutes with neither team out, the team with fewer wounds
+  wins, a fallen fighter counting more than any wounds
+  (`port_DuoFighterOf`, `port_DuoIsDecided`).
+- **The log** says each side's two picks (`tournament: match N's fight:
+  A (kannuki/katana jo/yari) against ...`) and the begun line `two on
+  two`. **The kept file** has `teams=1` and a `partner=PAD:CPU:FIGHTER:
+  WEAPON` line after each entrant's (only in two on two, so a file of one
+  on one is as it was; still version 1, which an older program will not
+  resume). **The record's** tournament line has ` teams=two` and `pN=` the
+  partner of each entrant (`pad1`... or the CPU's level), keys a program
+  before them passes over, so the version stays 2; a person's fight is
+  counted as any versus fight of two on two (`teams=2`).
+- **Matches of four one after another** through the main menu: the duo
+  no longer puts back a motion room the menu forgot ("Two on two", "The
+  motions"); before, the second match whose first fighter's set was the
+  last match's stopped in `motion_DecodeFrame`.
+- **A room's tournament stays one on one**: `port_RoomTournamentParse`
+  refuses `teams` (a room's match carries one entrant a side in its
+  form, and a team of a room needs four machines' pads; not done).
+
 **Not in a session.** The Tournament row is dark in a session, and the
 window's asks are never taken in one (they are one machine's). A
 tournament of a room of several is the next section's: there the state
@@ -11151,32 +11220,27 @@ third fight decides. `crewperson`: Player 1 against the CPU (Gengoro
 and the yari), Crew 2, at versus mode's select screen: his two places at
 the grid, the CPU's crew picked for it place by place, Gengoro and the
 yari first and another character second, a stage, the fights.
+`teams`: four teams of two CPUs, two on two, on both sizes alike: each
+match straight to its fight of four (`port_duo_on`), each side's two
+picks said, a team set to Kannuki with the katana and Jo with the yari
+so in each of its matches, the partners' levels in the record as said.
+`teamsperson`: Player 1 with a CPU partner (Jo, the yari) against a team
+of two CPUs: his place at the grid with his pad, then the second place,
+where the CPU picks for his partner and for both of the other team
+(`port_crew_p1_2` Jo, `port_crew_p2_1` Gengoro, `_2` Kaun), a stage, a
+fight of four with his side his; his fight in the record (versus,
+`teams=2`). `teamsresume`: resume's three runs for four CPU teams,
+double elimination: the file keeps `teams=1` and the four partners, and
+the resumed run has the matches, sides, champion and record of the run
+not stopped. `teamswindow`: the window's program, Each match made 2 on
+2 on its page, the first team the CPU Master with its partner given
+Kannuki on the entrant's page, Begin, Play: four CPU teams to the
+champion, the partner Kannuki in each of the first team's matches; the
+pages and the bracket pictured (`tmp/tournament-2v2/`).
 
-**What is left.** The owner's eye on `tmp/tournament/` and
-`tmp/room-tournament/`. **Two on two as a tournament's rule** is not
-offered (the tournament's page and match are one on one,
-`port_MatchTournamentPage` sets `page_teams` to one on one). What it
-needs, as measured against the code: (1) an entrant that is a team, a
-first and a partner each a pad or the CPU (`PortTournamentEntrant` a
-partner's pad, level, fighter and weapon; the page's entrant rows and
-its own page a Partner row; `--tournament`'s words a `+` for a partner;
-the kept file and the record's `eN=` a partner's field, the record's
-version 3); (2) the pads mapped to four places (`port_TournamentTakeInput`
-gives the pads of the two firsts to pads 1 and 2 and the partners' to 3
-and 4, which `port_MatchPartnerPads` and the duo read); (3) a partner of
-each team the CPU's or a pad's on its own: the duo's
-`port_DuoPartnerIsCpu` reads one `teams` for both teams, and a team of a
-pad and a CPU against a team of two pads needs it by slot; (4) the
-partners' second pick: the second place is picked as a Crew's second
-place is (`port_MatchPlaces` is two for teams), so the CPU's partner is
-the tournament's `crew_fighter[side][1]` through
-`port_TournamentCpuPick`, as Crew's places are now, but for a pad's
-team with a CPU partner the select screen's second place would have to
-be the CPU's alone; (5) a match of two CPU teams straight to its fight
-with both partners put in (`port_MatchSetPartner`); (6) the judges of a
-fight of four (wounds of four fighters, the duo's own end of the fight);
-(7) the bracket's and the log's names "A and B". The Crew work above
-gives (4) and (5) their pattern. In a room:
+**What is left.** The owner's eye on `tmp/tournament/`,
+`tmp/tournament-2v2/` and `tmp/room-tournament/`. Two on two in a
+room's tournament (above: one on one only). In a room:
 replays of a room's tournament's fight across builds (the lead-in plays
 the session from power on without its form).
 

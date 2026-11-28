@@ -927,7 +927,8 @@ s32 port_RoomTournamentParse(const char *spec, PortTournamentSetup *out) {
         words[at++] = spec[i];
     }
     words[at] = 0;
-    if (!port_TournamentParse(words, out)) {
+    if (!port_TournamentParse(words, out) || out->teams) {
+        /* (a room's tournament is one on one) */
         return FALSE;
     }
     for (i = 0; i < out->count; i++) {

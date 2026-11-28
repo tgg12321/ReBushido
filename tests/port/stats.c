@@ -490,6 +490,24 @@ static void test_Tournaments(void) {
     CHECK(port_StatsParseTournament(line, length - 1, &back));
     CHECK(test_BytesEqual(&t, &back, sizeof(t)));
     CHECK(test_StringsEqual(back.entrant[0].name, "Trial 1: 100% = x"));
+    /* two on two: the teams and each partner, read back the same */
+    {
+        PortStatsTournament teams = t;
+
+        teams.teams = 1;
+        teams.entrant[0].partner_cpu = PORT_STATS_PERSON;
+        teams.entrant[0].partner_pad = 2;
+        teams.entrant[1].partner_cpu = 1;
+        teams.entrant[1].partner_pad = 0xFF;
+        teams.entrant[2].partner_cpu = PORT_CPU_LEVELS_TEST;
+        teams.entrant[2].partner_pad = 0xFF;
+        length = port_StatsFormatTournament(&teams, line, sizeof(line));
+        CHECK(length > 0);
+        CHECK(port_StatsParseTournament(line, length - 1, &back));
+        CHECK(test_BytesEqual(&teams, &back, sizeof(teams)));
+        CHECK(!port_StatsParseTournament(
+            "tournament entrants=2 p1=pad9", 29, &back));
+    }
     /* no room: nothing */
     CHECK_EQ(port_StatsFormatTournament(&t, line, 60), 0);
     /* what is not a tournament */

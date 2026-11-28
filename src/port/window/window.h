@@ -294,7 +294,7 @@ enum {
 
 /* The most values a setting is read from by name, or steps through in
  * the menu. */
-#define PORT_CHOICES_MAX 8
+#define PORT_CHOICES_MAX 13 /* tournament_match has thirteen */
 
 /* The settings menu's groups of settings, in its order. */
 enum {

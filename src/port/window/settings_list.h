@@ -1204,23 +1204,31 @@ PORT_SETTING(tournament_seeding,
 
 /* Each match's rule (include/port_match.h): one fight (First to 1, a
  * draw fought again), First to N, Stock N or Crew N (crews of N, a CPU's
- * drawn place by place; both crews out at once fight again). */
+ * drawn place by place; both crews out at once fight again); or two on
+ * two (include/port_duo.h), each entrant a team of two, one fight, First
+ * to N or Stock N. */
 PORT_SETTING(tournament_match,
     .name = "tournament_match", .value = "one",
     .note = "one, first_to_2, first_to_3, stock_2,\n"
             "stock_3, crew_2, crew_3 or crew_5: each\n"
-            "match's rule",
+            "match's rule; two_one, two_first_to_2,\n"
+            "two_first_to_3, two_stock_2 or two_stock_3:\n"
+            "two on two, each entrant a team of two",
     .read = PORT_READ_WORDS,
     .words = {"one", "first_to_2", "first_to_3", "stock_2", "stock_3",
-              "crew_2", "crew_3", "crew_5"},
-    .is = "one, first_to_2, first_to_3, stock_2, stock_3, crew_2, crew_3 "
-          "or crew_5",
+              "crew_2", "crew_3", "crew_5", "two_one", "two_first_to_2",
+              "two_first_to_3", "two_stock_2", "two_stock_3"},
+    .is = "one, first_to_2, first_to_3, stock_2, stock_3, crew_2, crew_3, "
+          "crew_5, two_one, two_first_to_2, two_first_to_3, two_stock_2 "
+          "or two_stock_3",
     .menu = PORT_MENU_TOURNAMENT, .rank = 40, .takes = PORT_TAKES_NOW,
     .label = "Each match",
-    .help = "One fight (a draw is fought again), First to N, Stock N, or "
-            "Crew N (crews of N fighters)",
+    .help = "One fight (a draw is fought again), First to N, Stock N, "
+            "Crew N (crews of N fighters), or two on two (teams of two)",
     .shown = {"One fight", "First to 2", "First to 3", "Stock 2",
-              "Stock 3", "Crew 2", "Crew 3", "Crew 5"})
+              "Stock 3", "Crew 2", "Crew 3", "Crew 5", "2 on 2, one fight",
+              "2 on 2, First to 2", "2 on 2, First to 3", "2 on 2, Stock 2",
+              "2 on 2, Stock 3"})
 
 /* ---- the controls ---- */
 

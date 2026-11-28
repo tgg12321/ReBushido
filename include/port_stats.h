@@ -159,6 +159,10 @@ typedef struct {
     u8 place;
     u8 losses;
     u8 seed;
+    /* two on two (PortStatsTournament.teams): the team's second, as
+     * `cpu` and `pad` are its first */
+    s8 partner_cpu;
+    u8 partner_pad;
 } PortStatsTournamentEntrant;
 
 typedef struct {
@@ -182,6 +186,9 @@ typedef struct {
     u8 rule_count;
     u8 champion; /* an entrant's number */
     u8 played;   /* matches */
+    /* two on two: each entrant a team (`teams=two`, and `pN` its second,
+     * keys a program before them passes over) */
+    u8 teams;
     PortStatsTournamentEntrant entrant[PORT_STATS_TOURNAMENT_ENTRANTS];
     PortStatsTournamentMatch match[PORT_STATS_TOURNAMENT_MATCHES];
 } PortStatsTournament;

@@ -6,7 +6,9 @@
  * entrants on one machine, each a player at one of the PC's four pads or
  * the CPU at one of its levels (port_cpu.h), in a bracket of single or
  * double elimination (port_bracket.h), every match a match of the rules
- * of port_match.h (one fight, Stock N or First to N).
+ * of port_match.h (one fight, Stock N, First to N or Crew N), or of two
+ * on two (port_duo.h), each entrant then a team of two (its partner a
+ * pad or the CPU).
  *
  * - The main menu's Tournament row opens the window's page of it (the
  *   entrants, the elimination, the seeding, the match), whose Start hands
@@ -104,6 +106,13 @@ typedef struct {
     u8 cpu;     /* the CPU's level (PORT_CPU_...) */
     u8 fighter; /* a character (enum CharacterId), or RANDOM */
     u8 weapon;  /* a weapon (enum WeaponId), or RANDOM */
+    /* Two on two (PortTournamentSetup.teams): the team's second, as the
+     * first is (a pad, or the CPU at a level with a fighter and weapon);
+     * a team with one player has him first (port_TournamentBegin) */
+    u8 partner_pad;
+    u8 partner_cpu;
+    u8 partner_fighter;
+    u8 partner_weapon;
 } PortTournamentEntrant;
 
 /* What a tournament is begun with: the window's page, or --tournament. */
@@ -115,6 +124,9 @@ typedef struct {
     u8 rule_count; /* its number */
     u32 seed;      /* the dice: the seeding, the CPUs' draws, the stages */
     PortTournamentEntrant entrant[PORT_BRACKET_MOST];
+    /* two on two (TRUE; never with Crew): each entrant a team of two,
+     * its partner's fields its second's */
+    u8 teams;
 } PortTournamentSetup;
 
 typedef struct {
@@ -154,6 +166,11 @@ typedef struct {
      * place at a time, no character twice */
     u8 crew_fighter[2][PORT_TOURNAMENT_CREW_MOST];
     u8 crew_weapon[2][PORT_TOURNAMENT_CREW_MOST];
+    /* Two on two: each side's partner for the match, set or drawn as it
+     * is seated (a CPU partner's; a player's pick is the select
+     * screen's, port_MatchPartner) */
+    u8 partner_fighter[2];
+    u8 partner_weapon[2];
 } PortTournament;
 
 /* A tournament kept between two runs of the program (docs/PORT.md, "A
@@ -216,7 +233,10 @@ extern void port_TournamentFightPicks(u8 *fighters, u8 *weapons, u8 *stage);
 extern void port_TournamentApplyConfig(void);
 /* The match's rule and number, where a tournament's match is in play. */
 extern s32 port_TournamentRule(s32 *rule, s32 *count);
-/* The CPU's level of a place, where a tournament's CPU plays it. */
+/* The match in play is two on two (its teams). */
+extern s32 port_TournamentTeams(void);
+/* The CPU's level of a place, where a tournament's CPU plays it (in two
+ * on two, of the one of the four in that place). */
 extern s32 port_TournamentCpuLevel(s32 place, s32 *level);
 /* A side's pick on the select screen where the CPU plays it: its
  * character and weapon. FALSE for a player's side, or no tournament. */
@@ -256,6 +276,12 @@ extern s32 port_TournamentCrewPick(
 /* Crew: a match of two CPUs, whose crews are put in the match as it
  * begins (port_MatchBegin): TRUE where the tournament gives both. */
 extern s32 port_TournamentGivesCrews(void);
+/* Two on two: a match of two CPU teams (no select screen), whose
+ * partners are put in the match as it begins: side `side`'s partner. */
+extern s32 port_TournamentGivesPartner(s32 side, s32 *fighter, s32 *weapon);
+/* Two on two: whether the second of the team in `slot` is the CPU's
+ * (*is_cpu), where a tournament's match of two on two is in play. */
+extern s32 port_TournamentPartnerIsCpu(s32 slot, s32 *is_cpu);
 
 /* ---- a room's tournament's match in a session (session.c) ---- */
 
@@ -319,8 +345,11 @@ extern s32 port_TournamentParse(const char *spec, PortTournamentSetup *out);
 /* The tournament's date as the record has it ("2026-11-27T08:07:01"),
  * where one is on; "" otherwise. */
 extern const char *port_TournamentDate(void);
-/* An entrant's name as shown: its own, or "Player N" / "CPU N". */
+/* An entrant's name as shown: its own, or "Player N" / "CPU N"; a team's
+ * (`teams`) "Player N and M" or "Player N and CPU". */
 extern void port_TournamentName(
     const PortTournamentEntrant *entrant, s32 index, char *out, u32 room);
+extern void port_TournamentTeamName(const PortTournamentEntrant *entrant,
+                                    s32 index, s32 teams, char *out, u32 room);
 
 #endif /* PORT_TOURNAMENT_H */

@@ -933,7 +933,7 @@ settings and then a row for each entrant:
 | Entrants | 2 to 8 | how many (`tournament_entrants`); where they do not fill the bracket (3, 5, 6, 7) the top seeds have byes, a first round they do not play |
 | Elimination | Single, Double | out at the first loss, or at the second (`tournament_elimination`) |
 | Seeding | Drawn, In order | the seeds drawn at random, or the entrants' order, the first the top seed (`tournament_seeding`) |
-| Each match | One fight, First to 2, First to 3, Stock 2, Stock 3, Crew 2, Crew 3, Crew 5 | each match's rule (`tournament_match`); "One fight" is fought again on a draw, so every match has a winner; Crew N is a crew battle of N fighters a side (below) |
+| Each match | One fight, First to 2, First to 3, Stock 2, Stock 3, Crew 2, Crew 3, Crew 5, 2 on 2 (one fight, First to 2 or 3, Stock 2 or 3) | each match's rule (`tournament_match`); "One fight" is fought again on a draw, so every match has a winner; Crew N is a crew battle of N fighters a side, and 2 on 2 makes each entrant a team of two (both below) |
 | 1. ..., 2. ... | | each entrant: **Left** and **Right** say who plays it (Player 1's to Player 4's pad, or the CPU: the game's own, Novice, Adept, Veteran, Master); **Cross** opens its own page |
 | Begin the tournament | | draws the bracket (a tournament kept, below, is let go) |
 | Resume | | only where one was left unfinished when the program closed: its bracket as it was (above the entrants) |
@@ -973,6 +973,19 @@ A match of two CPUs goes straight to its fights with both crews drawn.
 Where both crews' last fighters fall together, nobody is out: the two
 fight again, as often as it takes (sudden death), so a crew match always
 has a winner.
+
+**2 on 2** (one fight, First to 2 or 3, Stock 2 or 3): each entrant is a
+team of two, and every fight is two on two (Two on two, above). An
+entrant's page has a **Partner, played by** row as well (a pad, or the
+CPU at a level, with its own **Partner's fighter** and **Partner's
+weapon**); the entrant's row shows both, and a team without a name is
+called "Player 1 and 3", "Player 1 and CPU" or "CPU N". No pad may play
+two of the fighters. At the select screen each team's first picks at the
+grid, then the grid comes up again for the partners: a player partner
+picks with his own pad, a CPU partner is picked for. In the fight each
+player plays with the pad the page gave him. A match of two
+CPU teams goes straight to its fight of four. A team with a player and a
+CPU has the player first. Not in a room's tournament.
 
 **Kept and resumed**: a tournament not finished is kept in
 `rebushido-tournament.txt` beside your settings each time a match is

@@ -90,7 +90,9 @@ static PortMatch *port_Match(void) {
 }
 
 /* A local tournament's match (port_tournament.h): the page's rule is
- * the tournament's, one on one. TRUE where one is in play. */
+ * the tournament's, one on one or its teams (two on two, each team's
+ * second the CPU's or a pad's as the tournament says: duo.c asks it).
+ * TRUE where one is in play. */
 static s32 port_MatchTournamentPage(PortMatch *match) {
     s32 rule;
     s32 count;
@@ -103,7 +105,8 @@ static s32 port_MatchTournamentPage(PortMatch *match) {
     if (rule == PORT_MATCH_CREW) {
         match->page_crew = (u8)port_MatchCrewSize(count);
     }
-    match->page_teams = PORT_TEAMS_ONE;
+    match->page_teams =
+        (u8)(port_TournamentTeams() ? PORT_TEAMS_TWO_CPU : PORT_TEAMS_ONE);
     return TRUE;
 }
 
@@ -210,6 +213,18 @@ static void port_MatchPartnersBegin(PortMatch *match) {
     /* (kept for the stage pages after the match, as a crew's) */
     if (match->teams != PORT_TEAMS_ONE && match->crew_size == PORT_DUO_TEAMS) {
         match->crew_kept = TRUE;
+    }
+    /* a tournament's match of two CPU teams, which has no select screen:
+     * the partners it drew (port_tournament.h) */
+    for (side = 0; side < 2 && match->teams != PORT_TEAMS_ONE; side++) {
+        s32 fighter;
+        s32 weapon;
+
+        if (port_TournamentGivesPartner(side, &fighter, &weapon)) {
+            match->partner[side].fighter = (u8)fighter;
+            match->partner[side].weapon = (u8)weapon;
+            match->partner_picked[side] = TRUE;
+        }
     }
 }
 

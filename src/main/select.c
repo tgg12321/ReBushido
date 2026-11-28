@@ -948,6 +948,8 @@ static void select_PortTournamentCpu(void) {
     for (side = 0; side < 2; side++) {
         s32 fighter;
         s32 weapon;
+        s32 other_fighter;
+        s32 other_weapon;
         s32 row;
         s32 col;
 
@@ -993,9 +995,14 @@ static void select_PortTournamentCpu(void) {
             if (found) {
                 g_select_pressed |= PAD_OF(PADRdown, side);
             }
-        } else if (g_select_step == SELECT_STEP_WEAPON &&
-                   g_select_picks.rec[side].weapon == SELECT_NONE &&
-                   g_select_work->weapon_frames[1 - side] == 0) {
+        } else if (
+            g_select_step == SELECT_STEP_WEAPON &&
+            g_select_picks.rec[side].weapon == SELECT_NONE &&
+            (g_select_work->weapon_frames[1 - side] == 0 ||
+             /* (both sides the CPU's, as two on two's second
+              * places can be: the first side first) */
+             (side == 0 &&
+              port_TournamentCpuPick(1, &other_fighter, &other_weapon)))) {
             s32 first_clan =
                 (g_select_fighter_flags[g_select_picks.rec[side].hover] &
                  SELECT_FIGHTER_FIRST_CLAN) != 0;

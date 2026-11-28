@@ -918,12 +918,23 @@ the stage").
     matches, sides, champion and record as a run not stopped),
     `windowresume` (resumed from the window's page), `crew`, `crewdraw`
     and `crewperson`.
-    Left: two on two as a tournament's rule (PORT.md, "A local
-    tournament", "What is left": an entrant of two, the pads of four, a
-    partner the CPU's by team, the CPU partner's pick at the grid);
+    **Two on two** (2026-11-28; PORT.md, "A local tournament", "Two on
+    two as a tournament's rule"; PLAYING.md, "Tournament"): Each match's
+    2 on 2 (one fight, First to 2 or 3, Stock 2 or 3): each entrant a
+    team, its first and its partner each a pad or the CPU at a level (a
+    CPU's fighter and weapon set or drawn); a CPU partner picked for at
+    the grid's second place, a player partner picking with his own pad
+    and fighting on it; two CPU teams straight to their fight of four,
+    judged as teams after three minutes; the kept file and the record
+    keep the teams. Proved by `tools/port_tournament.py`'s `teams` (both
+    sizes), `teamsperson`, `teamsresume` and `teamswindow` (pictures in
+    `tmp/tournament-2v2/`). Not in a room's tournament (one on one
+    there).
+    Left: two on two in a room's tournament;
     about a third of the matches of two CPUs go to
     the judges (item 27's circling); real players in a room; the owner's
-    eye on the pages (`tmp/tournament/`, `tmp/room-tournament/`).
+    eye on the pages (`tmp/tournament/`, `tmp/tournament-2v2/`,
+    `tmp/room-tournament/`).
 32. **The sound remastered**, as a setting (the original's sound stays):
     a reverb of each stage's own (the dojo, the cave, the open), sound
     placed for headphones (HRTF), and better resampling of the game's
