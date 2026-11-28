@@ -764,9 +764,29 @@ the stage").
     veteran 60% of 288 (56% before), over the original 57%; no fight of
     the port's levels past three minutes; the game's own CPU frame for
     frame the same.
-    Left: the master over the veteran (60%, short of the 65% asked for)
-    is still the thinnest step; levels learned from replays of real players; a
-    person's test of how it feels to fight.
+    Reading his steps, and the clock at an edge (2026-11-28, round three;
+    CPU.md, "Reading his steps", "The clock, at an edge", "Round three
+    measured"): standing off where the veteran's first strikes begin (the
+    idea left from round two) changed nothing, the two already standing
+    further off; what got through was his crouching step in (most of his
+    first strikes), whose blow a guard timed from the blow itself is too
+    late for. The master now learns how soon after each kind of step his
+    blade comes and which guard meets it, and times its guard from the step
+    as a player does, and strikes a man free to answer only with its
+    quickest blows (18 frames). The master over the veteran 64% of 864
+    fights (58% of the same 864 before; 54.9% to 61.6% and 60.5% to 67.1%
+    at two standard errors), a point short of the 65% asked for, within
+    the noise; over the adept 75%, the novice 72%, the original 59% (96
+    each). Every level circles off an edge only pressing less than three
+    quarters, so a level that has waited long enough fights from where it
+    is: of 960 fights of every pairing on all 31 stages one went to the
+    clock before (two adepts circling on the castle rooftop's ridge), none
+    after; the tournament's matches of two CPUs none judged, before (since
+    round one) and after. The order stands, each level over the one below;
+    the game's own CPU frame for frame the same; determinism on both sizes.
+    Left: the master over the veteran (64%) the thinnest step; levels
+    learned from replays of real players; a person's test of how it feels
+    to fight.
 28. **A resync button** (the owner, 2026-11-26, instead of a desync
     report): when an online session finds the machines' hashes parted, a
     press (any player's, or offered on its own) puts the host's state on
@@ -930,9 +950,7 @@ the stage").
     sizes), `teamsperson`, `teamsresume` and `teamswindow` (pictures in
     `tmp/tournament-2v2/`). Not in a room's tournament (one on one
     there).
-    Left: two on two in a room's tournament;
-    about a third of the matches of two CPUs go to
-    the judges (item 27's circling); real players in a room; the owner's
+    Left: two on two in a room's tournament; real players in a room; the owner's
     eye on the pages (`tmp/tournament/`, `tmp/tournament-2v2/`,
     `tmp/room-tournament/`).
 32. **The sound remastered**, as a setting (the original's sound stays):

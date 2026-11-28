@@ -10932,7 +10932,13 @@ said more of the CPU's circling than any one fight did. Since the CPU
 commits (2026-11-28, CPU.md, "Committing") `cpu8` and `byes` have none
 judged, and of the bench's 1,152 fights of every pairing of the levels
 none went past three minutes (CPU.md, "Fights to the clock"); the judges stay
-for the rare one.
+for the rare one. Round three (2026-11-28, CPU.md, "The clock, at an
+edge"): of 960 fights of every pairing on all 31 stages one did, two
+adepts circling each other along the castle rooftop's ridge to the limit;
+a level now circles off an edge only while it is not pressing hard, and
+none of the 960 went past three minutes after; `cpu8`, `byes` and `crew`
+(22 matches of two CPUs) had none judged before or after, nor `rollback`
+after.
 
 **The window** (`src/port/window/tournament_page.c`, pages of the
 settings menu, `menu.c`): the main menu's fifth row, **Tournament**

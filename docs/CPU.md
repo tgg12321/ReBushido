@@ -253,7 +253,8 @@ how each has done in the match. From the veteran up it counts how often
 the opponent strikes when it stands within his reach; the master stands at
 the edge of a hasty opponent's reach to draw him, and goes in on a patient
 one. Since 2026-11-28 the master also knows its attacks' speeds, weighs
-its ways in and reads how he answers ("The master's better choices"), and
+its ways in and reads how he answers ("The master's better choices") and
+times its guard from his crouching steps ("Reading his steps"), and
 every level uses the game's means from afar and at an edge ("From afar,
 and at an edge").
 
@@ -438,14 +439,113 @@ The game's other means, as a player uses them (`port_CpuFromAfar`,
   the ground behind it gone or walled (a drop, no floor, a wall to a side),
   it circles round him for 24 frames along whichever side is clear, as
   the game's CPU plans its circling (`cpu_PlanCircling`), so that it is
-  not the one left with its back to the drop; and with his back to a drop
-  or a wall (`CPU_PROBE_PAST_OPPONENT`) it goes in on him, where he
-  cannot step back from a blow.
+  not the one left with its back to the drop (since round three only
+  pressing less than three quarters: "The clock, at an edge"); and with
+  his back to a drop or a wall (`CPU_PROBE_PAST_OPPONENT`) it goes in on
+  him, where he cannot step back from a blow.
 
 The levels: the novice throws (4), throws dirt (3) and leaps (6) the most
 readily and dodges least (40 of 256), as a beginner does; the adept 3, 2,
 4 and 100; the veteran 2, 2, 2 and 170; the master 2, 3, 1 and 220, and
 rushes.
+
+### Reading his steps (2026-11-28, round three)
+
+The idea left over from round two was that the master read where and when
+the veteran strikes first and stepped out before his blows came. The log
+(now with what each CPU decided by: `--cpu-log`'s last four fields, where
+it wanted to stand, his reach as it stood off it, its own reach, its
+pressure) said why that is not where the master was losing. Both stand off
+each other's motion reach (`attack_reach`, some 4,400 to 4,800), further
+than any first strike of the veteran's begins, so standing off where his
+first strikes come from changed nothing: the master's estimate of it (the
+far side of the distances his first strikes were seen to begin at) never
+came out beyond his reach, and not one of 288 fights went otherwise. What
+the veteran does from there is walk in and strike, and most of his strikes
+(927 of the 1,305 he made at a master free to answer, in 288 fights) begin
+with a **crouching step** (`MOVE_KIND_CROUCH_STEP`, the R2 of the list's
+slower attacks): a dash of some 1,000 in ten frames from 3,700 to 4,300
+off, then a blow whose blade comes four or five frames into it. The
+master saw the step, and only answered the blow, a reaction time after
+it began: its guard came at the blade or after it (of all his blows after
+a step, a guard two frames late let 31 of 162 through, and none at all 149
+of 458), and of those it was free to answer 71 landed on it, against 60
+it turned into a wound of his.
+
+A player answers that from the step: he sees the dash begin and knows the
+blow follows, and how soon, from having seen it already. So the master
+(`reads_steps`, 250 of 256) now:
+
+- **learns his steps** (`port_CpuNoteSteps`): for each crouching step it
+  sees begin, the attack that follows it (within six frames of its end),
+  the frames from the step's first frame to that attack's blade, and which
+  guard meets it; kept for each step's motion (`PortCpuStep`, six of them)
+  and for all, as the soonest the blade has come (down at once to a
+  sooner, up an eighth of the way to a later: a guard a little early is
+  safe, one late is not);
+- **times its guard from the step** as it sees one begun coming in (from
+  6,000 off or nearer, the distance closing): the guard is planned for
+  the frame its blade has come soonest, plus `step_guard_late` (1) less
+  the frame a guard seen coming is pressed before, with the button that
+  has met that step most (its read as for any other guard, `read`; before
+  it has seen one, 16 frames, the soonest any did in the bench, and a
+  guess of the button). It stands while it waits; an attack seen in time
+  is guarded as before, and anything else it starts gives the plan up.
+
+Measured against the blade (288 fights, the veteran's attacks after a step
+at the master, the frame its guard was pressed less the blade's first
+frame): before, 303 at the blade, 189 a frame after, 162 two frames after
+(31 of them landed) and 458 with no guard (149 landed); after, most from
+six frames before to the blade (a guard as early as that still meets it),
+39 two frames after (11 landed), 200 with none (65 landed). The veteran's
+blows after a step at a free master: 927 (71 landed, 60 hurt him) before,
+672 (38, 86) after.
+
+With it the master is struck at less often to no purpose, and the place
+where its quick blows reach, the one it goes in to (`quick`), was worth
+taking in: at 26 frames 60% of 288 fights, at 22 (as before) 63% of 576,
+at 18 64% of 864, at 16 every fight as at 18 (no blow of the bench's
+fighters is learned or guessed at 17 or 18).
+At 18 frames it meets him, strikes first and lunges only with its quickest
+blows (none that crouches first), and stands off the reach of those: its
+strikes of its own came to 122 in 288 fights (21 landed, 22 got it hurt)
+from 228 (31, 49).
+
+Tried and left off (each 288 fights, the master against the veteran, 60%
+before; "the same" is within two standard errors, some six points):
+
+- standing off where his first strikes begin (above): the further of that
+  and his reach, no fight changed; that alone, nearer, 61%;
+- stepping back from his crouching step as it is seen (128 or 250 of
+  256): 59% and 55%; the step back did not carry it out of the dash and
+  its blow, and it gave up the counter its guard gets;
+- the reach of his move read by his move's own table (`cpu_PortBlowReach`,
+  where the game's CPU reads the table of the move it is in itself):
+  60%;
+- a man seen crouching or throwing taken for no opening (the master struck
+  at 18 throwers in 288 fights, hurt in 11 of them): 60%, 69 fights went
+  otherwise, as many each way;
+- meeting him at the reach of its quick blows, not of all of them: 57%;
+- its quick blows always at an opening and a slow one only into an
+  opening long enough for it: 59%;
+- reading which of his attacks he chains into another (a combination, its
+  first blow's miss no opening): 64% against 64% without;
+- with the timed guard: never stepping back from an attack (`evade` 0)
+  63% to 66%, an opening struck at with six frames of it to go (not ten)
+  65%, both and `quick` 18 together 62% of 864, standing nearer (`margin`
+  -200) 62%, pressing less and no lunges 64%.
+
+### The clock, at an edge
+
+A fight of two CPUs went to the clock in 1 of 960 fights of every pairing
+on all 31 stages (48 a pairing, twice; below): two adepts on the castle
+rooftop's ridge, each crowded by the drops to its sides, circled each
+other along it to the limit (24,000 blanks), the log said `WHY_CIRCLE`
+the whole fight, all out by their pressure: circling off an edge came
+before any strike. Now a level circles off an edge only pressing less than
+three quarters (`CIRCLE_PRESSURE_MOST`, 192 of 256), as a player who has
+waited long enough, or sees the clock running down, fights from where he
+is: the same fight ends in 526 frames.
 
 ### The state
 
@@ -691,17 +791,86 @@ pads) and in their traces, by the program before and after
 (`tools/port_cpu_bench.py 0 0 --fights 4 --same-as OLD --person`, OLD a
 copy of the program from before the change).
 
+### Round three measured (2026-11-28)
+
+The master reading his steps with `quick` 18, and every level's circling
+given up pressing hard ("Reading his steps", "The clock, at an edge"),
+against the program before (the same seeds, `--first` 0, 288 and 576).
+With 864 fights a rate is good to about three and a half points either way
+(two standard errors), with 288 to six, with 96 to ten:
+
+| A against B | before | after |
+|---|---|---|
+| Master against Veteran, 864 | 503, 361: 58% | 551, 313: 64% |
+| (its thirds) | 174, 114; 170, 118; 159, 129 | 190, 98; 180, 108; 181, 107 |
+| Master against Adept, 96 (before 48) | 31, 17: 65% | 72, 24: 75% |
+| Master against Novice, 96 (before 48) | 37, 11: 77% | 69, 27: 72% |
+| Master against the original, 96 | 55, 41: 57% | 57, 39: 59% |
+| Veteran against Adept, 96 | 58, 38: 60% | 57, 39: 59% |
+
+The master over the veteran from 58% to 64% (54.9% to 61.6% and 60.5% to
+67.1% at two standard errors; fight for fight, 167 fights it lost before
+it now wins and 119 the other way, nearly three standard errors from a
+coin's), short of the 65% asked for by a point, within the noise of it.
+The first 288 (the seeds round two measured, 60% then) come to 66%. Its
+fights are shorter (a median of 608 to 658 frames a third against 820 to
+846 before): it was wounded in the legs 90 times in the first 288 fights,
+170 before, and fell 100 times, 116 before. Only the master changed
+(beside the circling, which comes in at an edge and pressing hard): of 96
+fights of the veteran against the adept, 5 went otherwise, 57 to 39
+against 58 to 38.
+
+Every pairing of the levels on all 31 stages of the game (not the bench's
+eight open ones: `--stages` every stage but the team, chanbara and
+practice ones, 96 fights a pairing, as two runs of 48 from `--first` 0
+and 48):
+
+| Pairing | before: A won, B won, draws | past three minutes | after | past three minutes | longest after (frames) |
+|---|---|---|---|---|---|
+| Novice against Novice | 46, 50, 0 | 0 | 46, 50, 0 | 0 | 2,449 |
+| Adept against Novice | 60, 36, 0 | 0 | 61, 35, 0 | 0 | 3,026 |
+| Adept against Adept | 50, 45, 1 | 1 | 50, 46, 0 | 0 | 2,608 |
+| Veteran against Novice | 55, 41, 0 | 0 | 54, 42, 0 | 0 | 2,019 |
+| Veteran against Adept | 57, 39, 0 | 0 | 56, 40, 0 | 0 | 3,542 |
+| Veteran against Veteran | 44, 52, 0 | 0 | 47, 49, 0 | 0 | 2,822 |
+| Master against Novice | 68, 28, 0 | 0 | 65, 31, 0 | 0 | 3,072 |
+| Master against Adept | 59, 37, 0 | 0 | 64, 32, 0 | 0 | 4,504 |
+| Master against Veteran | 59, 37, 0 | 0 | 61, 35, 0 | 0 | 3,844 |
+| Master against Master | 45, 51, 0 | 0 | 49, 47, 0 | 0 | 5,122 |
+
+So of 960 fights of two of the port's CPUs on every stage, one went past
+three minutes before (the adepts circling on the castle rooftop, to the
+limit) and none after; five went past two minutes after, two before. The
+tournament's own (`tools/port_tournament.py`'s `cpu8`, `byes` and `crew`,
+on its open stages: 22 matches of two CPUs) had none judged before this
+round and none after (nor `rollback`, after, its rollback self-test the
+same tournament as without): the third of the matches the
+judges decided (PORT.md, "A local tournament") was before the CPU
+committed (round one). Each level still beats each below it on all the
+stages, the veteran by the least (over the novice 54 to 42, over the
+adept 56 to 40; 57 to 39 on the open stages), and a level against itself
+comes to about half (46 to 50, 50 to 46, 47 to 49, 49 to 47).
+
+The determinism check (`--check`, the master against the veteran) passes
+on both sizes; the game's own CPU's fights (`0 0 --fights 4 --same-as OLD
+--person`) are the same, frame by frame and in their traces, by the
+program before and after.
+
 ## 4. What is left
 
 - Getting about: it walks round the stage's obstacles, on over a drop or
-  a step between them, circles off an edge that crowds it and goes in on
-  a man with his back to one (2026-11-28); none of the bench's stages
-  drops a fighter from an edge, so what a fall would do is not measured.
-- The master over the veteran: 60% of 288 (56% before), still the
-  thinnest step. What might move it, not tried: a master that reads where
-  and when his first strikes come (the distance, the time standing still
-  before them) and steps back before they come rather than after; a level
-  learned from replays of real players.
+  a step between them, circles off an edge that crowds it (not pressing
+  hard) and goes in on a man with his back to one (2026-11-28); none of
+  the bench's stages drops a fighter from an edge, so what a fall would do
+  is not measured.
+- The master over the veteran: 64% of 864 (58% before round three, on the
+  same fights), a point short of the 65% asked for and within the noise of
+  it. What the master still loses most by: its blows at an opening the
+  veteran recovers from and guards, the veteran's quick blows from a
+  stand that no reaction can guard (a blade three to six frames into its
+  motion), and his blows when it is down or getting up; and what was
+  tried and did not move it is listed under "Reading his steps". A level
+  learned from replays of real players is still the larger idea.
 - Dirt between two CPUs comes to little; a gun wins nearly every fight
   against a blade, for the game's CPU too: a gun's fight is another game,
   as the bench's comment had it.

@@ -122,10 +122,15 @@ lessons still holds unless this section says otherwise.
   (2026-11-27; the owner's eye on `tmp/cpu-select/`), and the port's CPU
   in two on two and for an online takeover (a memory per fighter; the
   host's level), and walking round the stage's obstacles; committing
-  (2026-11-28: no more stand-offs to the clock, CPU.md "Committing").
-  Left: circling at an edge, dirt and thrown
-  weapons and guns, levels learned from real players' replays; the
-  owner's hands on how each level feels.
+  (2026-11-28: no more stand-offs to the clock, CPU.md "Committing"); the
+  means from afar and at an edge, and the master's better choices (round
+  two); the master timing its guard from the veteran's crouching steps and
+  circling given up pressing hard (round three: the master over the
+  veteran 64% of 864, 58% before; none of 960 fights on every stage to the
+  clock, CPU.md "Round three measured").
+  Left: the master over the veteran a point short of the 65% asked for,
+  levels learned from real players' replays; the owner's hands on how
+  each level feels.
 - ROADMAP 24's leftovers: four real PCs. (Partners' own voices, mods'
   pages on the second bank, the silent guest and a leave between fights
   are done, 2026-11-25: NETPLAY.md, section 19; MODS.md, "A fighter's

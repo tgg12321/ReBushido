@@ -39,10 +39,15 @@
  * better choices"): a man free to answer is struck only with an attack
  * whose blade comes quickly (port_CpuBladeFrames), each way in is
  * weighed by what it came to in the match (port_CpuTacticWeight), and
- * how he answers it is read (port_CpuReadAnswers). Every level has the
+ * how he answers it is read (port_CpuReadAnswers). It learns how his
+ * crouching steps in come (port_CpuNoteSteps: how soon after the step his
+ * blade comes, which guard meets it) and times its guard from the step,
+ * which a guard timed from the blow itself is too late for (docs/CPU.md,
+ * "Reading his steps"). Every level has the
  * game's means from afar and at an edge (port_CpuFromAfar, port_CpuDodge:
  * a sub-weapon or dirt thrown, the leap, a gun; a step aside from a thing
- * thrown; circling off an edge), each as readily as its level would.
+ * thrown; circling off an edge, but not pressing hard), each as readily as
+ * its level would.
  *
  * Everything here is the game's state (config/port_state.txt): the
  * memory of each fighter, its dice, what it saw. A memory is a fighter's,
@@ -147,6 +152,15 @@ typedef struct {
      * brings its blade within this many frames, as it knows its moves
      * (port_CpuBladeFrames): a slow one is seen coming and met */
     u8 quick;
+    /* of 256: the chance to time its guard from his crouching step in, as
+     * it sees one begun: the attack it leads to comes too soon after the
+     * step to be guarded from its own first frames, so the guard is timed
+     * by how long his steps have taken to bring the blade in the match,
+     * and by which guard has met them (port_CpuNoteSteps) */
+    u8 reads_steps;
+    /* the frames after the soonest a crouching step's blade has come that
+     * its guard timed from one is pressed (reads_steps) */
+    s8 step_guard_late;
 } PortCpuLevel;
 
 static PortCpuLevel g_port_cpu_levels[PORT_CPU_LEVELS + 1] = {
@@ -230,7 +244,10 @@ static PortCpuLevel g_port_cpu_levels[PORT_CPU_LEVELS + 1] = {
      .circles = TRUE},
     /* master: a quick player's reaction, never less; draws a hasty
      * opponent out; waits longest, and pressing stays outside his reach
-     * and lunges in */
+     * and lunges in; times its guard from his crouching steps, and strikes
+     * a man free to answer only with its quickest blows (18 frames: at 22,
+     * 63% of 576 fights against the veteran; at 18, 64% of 864; at 26, 60%
+     * of 288: docs/CPU.md, "Reading his steps") */
     {.reaction = 6,
      .jitter = 1,
      .read = 230,
@@ -254,14 +271,16 @@ static PortCpuLevel g_port_cpu_levels[PORT_CPU_LEVELS + 1] = {
      .meet = 250,
      .outside = TRUE,
      .weighs_tactics = TRUE,
-     .quick = 22,
+     .quick = 18,
      .dodge = 220,
      .throws = 2,
      .dirt = 3,
      .leap = 1,
      .rushes = TRUE,
      .circles = TRUE,
-     .reads_answers = TRUE},
+     .reads_answers = TRUE,
+     .reads_steps = 250,
+     .step_guard_late = 1},
 };
 
 /* No level reacts quicker than this: a sixth of a second. */
@@ -354,6 +373,8 @@ static PortCpuLevel g_port_cpu_levels[PORT_CPU_LEVELS + 1] = {
 /* crowded at an edge, it circles this many frames; with his back to one
  * it goes in on him from within his reach and this */
 #define CIRCLE_FRAMES 24
+/* and begins to only pressing less than this */
+#define CIRCLE_PRESSURE_MOST 192
 #define CORNER_DISTANCE 1500
 /* His answers (port_CpuReadAnswers): a blow of his begun within this many
  * frames of its coming into his reach (and seen within this many of its
@@ -365,6 +386,19 @@ static PortCpuLevel g_port_cpu_levels[PORT_CPU_LEVELS + 1] = {
  * follows a miss is struck at in it only with this many frames more */
 #define MEETER_FEINTS 4
 #define FOLLOWER_FRAMES 6
+/* His crouching steps (port_CpuNoteSteps): an attack within this many
+ * frames of one's end came of it; its guard is timed from one begun within
+ * this far, coming in */
+#define STEP_ATTACK_FRAMES 6
+#define STEP_THREAT_FAR 6000
+/* the frames from a step to its blade it believes (fewer than this), and
+ * its estimate of the soonest: down at once to a sooner, up by this share
+ * of the way to a later */
+#define STEP_BLADE_MOST 60
+#define STEP_BLADE_RISE 8
+/* before it has seen one: the soonest a crouching step's blade comes, as
+ * a player knows the game (16 to 25 frames, measured) */
+#define STEP_BLADE_GUESS 16
 /* the place it likes is drawn again this often */
 #define MARGIN_FRAMES 60
 /* this far past where it likes to be it runs */
@@ -433,6 +467,19 @@ typedef struct {
     u16 motion;
     u8 count;
 } PortCpuKnown;
+
+/* What it knows of a crouching step of his, by its motion: how many it saw
+ * lead to an attack, the soonest the blade came (nearly), how many were met
+ * by the frontal guard. */
+typedef struct {
+    u16 motion;
+    u8 count;
+    u8 blade;
+    u8 frontal;
+} PortCpuStep;
+
+/* His crouching steps it tells apart. */
+#define KNOWN_STEPS 6
 
 /* The scripts of presses it plays (cpu.h's form: a button's number, a
  * wait, a release, the end). */
@@ -565,6 +612,28 @@ typedef struct {
     u8 rush_frames;
     u8 circle_frames;
     u8 circle_side;
+    /* what it last decided by, for the log (port_CpuLogDecision) */
+    s16 decided_want;
+    s16 decided_his_reach;
+    s16 decided_my_reach;
+    s16 decided_pressure;
+    /* his crouching steps (port_CpuNoteSteps): how many led straight into
+     * an attack, the soonest (nearly) that attack's blade came after the
+     * step began, and how many were met by the frontal guard, of all of
+     * them and of each step's motion; the one it is watching (1 up: frames
+     * since it ended), when it began (in its frames) and its motion, and
+     * whether it has planned its guard for it */
+    u8 steps_attacked;
+    u8 step_blade;
+    u8 step_frontal;
+    u8 step_watch;
+    u32 step_began;
+    u16 step_motion;
+    PortCpuStep steps[KNOWN_STEPS];
+    u8 step_answered;
+    /* a guard planned: the frames till it presses it, and which */
+    u8 planned_guard;
+    u8 planned_frontal;
 } PortCpuMind;
 
 static PortCpuMind g_port_cpu[PORT_DUO_FIGHTERS];
@@ -630,6 +699,8 @@ s32 port_CpuTune(s32 level, const char *field, s32 value) {
     TUNE(holds_margin)
     TUNE(reads_answers)
     TUNE(quick)
+    TUNE(reads_steps)
+    TUNE(step_guard_late)
 #undef TUNE
     return FALSE;
 }
@@ -707,6 +778,9 @@ void port_CpuInit(s32 fighter_index) {
     mind->rush_frames = 0;
     mind->circle_frames = 0;
     mind->circle_side = 0;
+    mind->step_watch = 0;
+    mind->step_answered = 0;
+    mind->planned_guard = 0;
     /* what it learned of the opponent it keeps from fight to fight of the
      * match; another opponent (another fighter, another weapon), or
      * another fighter of its own, starts it afresh */
@@ -741,6 +815,12 @@ void port_CpuInit(s32 fighter_index) {
         mind->entry_meets = 0;
         mind->misses = 0;
         mind->follows = 0;
+        mind->steps_attacked = 0;
+        mind->step_blade = 0;
+        mind->step_frontal = 0;
+        for (i = 0; i < KNOWN_STEPS; i++) {
+            mind->steps[i].count = 0;
+        }
         mind->opponent_roster = g_fighters[fighter_index].other->roster_id;
         mind->opponent_weapon = g_fighters[fighter_index].other->weapon_id;
         mind->own_roster = g_fighters[fighter_index].roster_id;
@@ -777,6 +857,16 @@ s32 port_CpuScriptWhy(s32 fighter_index) {
         return mind->why;
     }
     return mind->circle_frames != 0 ? WHY_CIRCLE : WHY_NONE;
+}
+
+void port_CpuLogDecision(s32 fighter_index, s32 *want, s32 *his_reach,
+                         s32 *my_reach, s32 *pressure) {
+    const PortCpuMind *mind = port_CpuMindOf(fighter_index);
+
+    *want = mind->decided_want;
+    *his_reach = mind->decided_his_reach;
+    *my_reach = mind->decided_my_reach;
+    *pressure = mind->decided_pressure;
 }
 
 s32 port_CpuPlays(s32 fighter_index) {
@@ -835,6 +925,7 @@ static void port_CpuStart(PortCpuMind *mind, s32 script, s32 why) {
     mind->script_buttons = 0;
     mind->hold = 0;
     mind->hold_frames = 0;
+    mind->planned_guard = 0;
 }
 
 /* A frame of the script: the buttons it holds. A wait counts the
@@ -1478,6 +1569,91 @@ static void port_CpuNoteQuiet(Fighter *fighter, PortCpuMind *mind) {
     }
 }
 
+/* What it knows of his crouching step `motion`; with `make`, a new entry in
+ * place of the least seen if it has none, else NULL. */
+static PortCpuStep *port_CpuStepOf(PortCpuMind *mind, s32 motion, s32 make) {
+    PortCpuStep *least = &mind->steps[0];
+    s32 i;
+
+    for (i = 0; i < KNOWN_STEPS; i++) {
+        if (mind->steps[i].count != 0 && mind->steps[i].motion == motion) {
+            return &mind->steps[i];
+        }
+        if (mind->steps[i].count < least->count) {
+            least = &mind->steps[i];
+        }
+    }
+    if (!make) {
+        return NULL;
+    }
+    least->motion = (u16)motion;
+    least->count = 0;
+    least->frontal = 0;
+    return least;
+}
+
+/* Once a frame, for the levels that read his crouching steps: each one
+ * seen begun, and the attack that came straight after it (within
+ * STEP_ATTACK_FRAMES of its end): the frames from the step's first to the
+ * attack's blade, and which guard meets it, as it saw them. */
+static void port_CpuNoteSteps(Fighter *fighter, PortCpuMind *mind) {
+    const PortCpuSeen *seen = port_CpuSeenAgo(fighter, mind, mind->reaction);
+    /* the frame it saw, in the frames it has played */
+    u32 seen_at = mind->frames - mind->reaction;
+
+    if (!g_port_cpu_levels[mind->level].reads_steps) {
+        return;
+    }
+    if (seen->move_kind == MOVE_KIND_CROUCH_STEP) {
+        if (mind->step_watch == 0) {
+            mind->step_began =
+                seen_at - seen->move_frame * FIGHTER_SPEED_ONE / seen->speed;
+            mind->step_motion = seen->motion_index;
+            mind->step_watch = 1;
+        }
+        return;
+    }
+    mind->step_answered = 0;
+    if (mind->step_watch == 0) {
+        return;
+    }
+    if (MOVE_IS_ATTACK(seen->move_kind) && seen->hit_start != 0xFF) {
+        s32 blade = (s32)(seen_at - mind->step_began) +
+                    (seen->hit_start - seen->move_frame) * FIGHTER_SPEED_ONE /
+                        seen->speed;
+
+        if (blade > 0 && blade < STEP_BLADE_MOST) {
+            /* the soonest its blade has come, nearly: down at once to a
+             * sooner one, up slowly to a later (a guard too soon is beaten
+             * aside less than a blow not guarded at all) */
+            s32 was =
+                mind->steps_attacked == 0 ? STEP_BLADE_GUESS : mind->step_blade;
+
+            PortCpuStep *step = port_CpuStepOf(mind, mind->step_motion, TRUE);
+
+            mind->step_blade =
+                (u8)(blade < was ? blade
+                                 : was + (blade - was) / STEP_BLADE_RISE);
+            if (mind->steps_attacked < 0xFF) {
+                mind->steps_attacked++;
+                mind->step_frontal += (u8)(seen->attack_kind & 1);
+            }
+            /* and of that step's own */
+            was = step->count == 0 ? blade : step->blade;
+            step->blade =
+                (u8)(blade < was ? blade
+                                 : was + (blade - was) / STEP_BLADE_RISE);
+            if (step->count < 0xFF) {
+                step->count++;
+                step->frontal += (u8)(seen->attack_kind & 1);
+            }
+        }
+        mind->step_watch = 0;
+    } else if (++mind->step_watch > STEP_ATTACK_FRAMES) {
+        mind->step_watch = 0;
+    }
+}
+
 /* How hard it presses, of PRESSURE_ALL: its patience run out (frames of
  * nothing happening past its level's patience), in half the hurry if it
  * is ahead and more for each wound it has more than it has seen him to
@@ -1727,7 +1903,12 @@ static u32 port_CpuFromAfar(
               !port_CpuClear(fighter, CPU_PROBE_SIDE_A) ||
               !port_CpuClear(fighter, CPU_PROBE_SIDE_B)));
 
+        /* (not pressing hard: then it fights from where it is, as a player
+         * does with the clock running down; before this two adepts on the
+         * castle rooftop's ridge, each crowded by the drops to its sides,
+         * circled each other along it to the limit) */
         if (crowded && mind->circle_frames == 0 &&
+            pressure < CIRCLE_PRESSURE_MOST &&
             !MOVE_IS_ATTACK(seen->move_kind)) {
             mind->circle_frames = CIRCLE_FRAMES;
             mind->circle_side =
@@ -1884,6 +2065,17 @@ static u32 port_CpuDecide(Fighter *fighter, PortCpuMind *mind) {
         }
     }
 
+    /* -- a guard planned from his crouching step: pressed as its blade
+     * comes, unless the attack seen comes first (below) -- */
+    if (mind->planned_guard != 0 && --mind->planned_guard == 0) {
+        port_CpuStart(
+            mind,
+            mind->planned_frontal ? SCRIPT_GUARD_FRONTAL : SCRIPT_GUARD_REVERSE,
+            WHY_GUARD);
+        mind->threat_answered = 1;
+        return 0;
+    }
+
     /* -- a threat -- */
     if (MOVE_IS_ATTACK(seen->move_kind) && seen->hit_start != 0xFF &&
         seen->move_frame <= seen->hit_end && !seen->gun) {
@@ -1944,6 +2136,45 @@ static u32 port_CpuDecide(Fighter *fighter, PortCpuMind *mind) {
                        ? FIGHTER_PAD_AWAY
                        : 0;
         }
+    }
+
+    /* -- his crouching step in: the guard timed from it, by how his steps
+     * have come in the match, the button the one that has met them most --
+     */
+    if (level->reads_steps && seen->move_kind == MOVE_KIND_CROUCH_STEP &&
+        !mind->step_answered && distance < STEP_THREAT_FAR &&
+        distance < port_CpuDistance(
+                       fighter, port_CpuSeenAgo(fighter, mind, ago + 2))) {
+        const PortCpuStep *step =
+            port_CpuStepOf(mind, seen->motion_index, FALSE);
+        s32 blade = step != NULL                ? step->blade
+                    : mind->steps_attacked != 0 ? mind->step_blade
+                                                : STEP_BLADE_GUESS;
+        /* (pressed `step_guard_late` frames after the soonest its blade
+         * has come, less the one a guard seen coming is pressed before) */
+        s32 in = blade - (s32)(mind->frames - mind->step_began) - 1 +
+                 level->step_guard_late;
+
+        mind->step_answered = 1;
+        if (in >= 1 && port_CpuChance(mind, level->reads_steps, CHANCE_BYTE)) {
+            /* (none seen yet: a guess) */
+            s32 frontal = step != NULL ? 2 * step->frontal >= step->count
+                          : mind->steps_attacked != 0
+                              ? 2 * mind->step_frontal >= mind->steps_attacked
+                              : (s32)(port_CpuRandom(mind) & 1);
+
+            mind->lunging = 0;
+            mind->feinting = 0;
+            if (!port_CpuChance(mind, level->read, CHANCE_BYTE)) {
+                frontal = !frontal;
+            }
+            mind->planned_guard = (u8)(in < 0xFF ? in : 0xFF);
+            mind->planned_frontal = (u8)frontal;
+        }
+    }
+    /* (waiting for the guard it planned, it stands) */
+    if (mind->planned_guard != 0) {
+        return 0;
     }
 
     /* -- an opening -- */
@@ -2117,6 +2348,11 @@ static u32 port_CpuDecide(Fighter *fighter, PortCpuMind *mind) {
     if (want < NEAREST_WANTED) {
         want = NEAREST_WANTED;
     }
+    mind->decided_want = (s16)(want < S16_MOST ? want : S16_MOST);
+    mind->decided_his_reach =
+        (s16)(his_reach < S16_MOST ? his_reach : S16_MOST);
+    mind->decided_my_reach = (s16)(my_reach < S16_MOST ? my_reach : S16_MOST);
+    mind->decided_pressure = (s16)pressure;
 
     /* -- from afar: a gun, a thing thrown, dirt, a leap; a rush at an
      * opening; off an edge -- */
@@ -2209,6 +2445,7 @@ void port_CpuBuildPad(s32 fighter_index, PadState *pad_out) {
     fighter->cpu_frames++;
     port_CpuOwnAttackDone(fighter, mind);
     port_CpuNoteQuiet(fighter, mind);
+    port_CpuNoteSteps(fighter, mind);
     /* a new reaction time for each thing it answers */
     if (mind->frames % 32 == 0) {
         mind->reaction = (u8)(g_port_cpu_levels[mind->level].reaction +
