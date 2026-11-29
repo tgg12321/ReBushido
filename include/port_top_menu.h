@@ -216,6 +216,17 @@ extern s32 port_TakeMenuSound(void);
  * replay keeps it with: -1 before the window asks. */
 extern void port_AskTopMenuCover(s32 on);
 extern s32 port_AskedTopMenuCover(void);
+/* The game's own Bug fixes (g_rb_settings.bugfixes) as the settings menu
+ * sets it: asked likewise, and taken in as the game takes its next input
+ * (pad.c), never in the middle of a step, so that a replay's lead-in
+ * keeps it with that input (port_replay.h, port_ReplayTookBugfixes).
+ * port_AskedBugfixes is the take at input `input`: the value asked (and
+ * no longer asked), -1 for none; a step run again takes what its first
+ * run took. port_PendingBugfixes: the one asked and not taken yet, or
+ * -1. */
+extern void port_AskBugfixes(s32 on);
+extern s32 port_AskedBugfixes(u32 input);
+extern s32 port_PendingBugfixes(void);
 
 /* ---- the run's switches, outside the state (play_switches.c) ---- */
 

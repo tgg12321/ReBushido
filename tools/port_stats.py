@@ -29,6 +29,21 @@ held to what the fights were.
              run again) and run-ahead 2: the same two fights, counted once.
   replay     each of kill's replays played back (--replay-check) with the
              record kill made: nothing counted, the file the same.
+  teams      two on two at one PC with four players (tools/port_duo.py's
+             retarget: --fight-2p --teams pads): the first player strikes
+             the fourth down and then the second. A line for each of the
+             four, the teams' seconds' too (Player 3 and Player 4), each
+             his own: the first team's two won and the second's lost, the
+             first player's two kills his, none the third's, one taken by
+             each of the second team's; each facing the enemy beside him
+             (Player 1 against 2, 3 against 4), the fight's frames the
+             same in all four. With --replays: one file, named in all four.
+  teams_cpu  two on two with the CPU's partners (tools/port_duo.py's cpu
+             plan, --fight-2p --teams cpu): the first two pads' fighters
+             stand while the partners fight it out. A line for each of the
+             two people and none for the CPU's partners; a kill a partner
+             struck is not his first's (no kill given by either person),
+             and the losing side's person took one.
 
 In WSL, with the programs `make port` builds and the player's disc (as
 tools/port_stage_select.py finds it: REBUSHIDO_RETAIL, or the .cue at the
@@ -45,7 +60,7 @@ sys.path.insert(0, os.path.join(REPO, 'tools'))
 
 HEAD_WORD = 'rebushido-stats'
 VERSION = 3
-CASES = ['kill', 'surrender', 'rollback', 'replay']
+CASES = ['kill', 'surrender', 'rollback', 'replay', 'teams', 'teams_cpu']
 PROGRAMS = {64: 'build/port/rebushido', 32: 'build/port32/rebushido'}
 SECONDS = 1800
 
@@ -135,8 +150,17 @@ when = "screen == SCREEN_AFTER_MATCH_UPDATE"
 within = 3000
 shot = false
 ''')
+    # two on two (tools/port_duo.py): its retarget plan with four
+    # players, its plan of a fight that plays itself with the CPU's
+    # partners
+    import port_duo
+    duo_values = {'presses': fight_presses(rounds=120)}
+    teams = port_duo.TOML_RETARGET % dict(duo_values, limit=20000)
+    teams_cpu = port_duo.TOML_CPU % dict(duo_values, limit=30000)
     return {'kill': (kill, ['--mods', 'off', '--match', 'stock:2']),
-            'surrender': (surrender, ['--mods', 'off'])}
+            'surrender': (surrender, ['--mods', 'off']),
+            'teams': (teams, port_duo.FIGHT_ARGS + ['--fight-2p', '--teams', 'pads']),
+            'teams_cpu': (teams_cpu, port_duo.FIGHT_ARGS + ['--fight-2p', '--teams', 'cpu'])}
 
 
 def write_plan(playtest, out, name, text, bits):
@@ -206,7 +230,7 @@ def run_case(playtest, report, out, case, made, plan_texts):
             continue
         args = ['--plan', plan, '--out', os.path.join(folder, 'run'), '--stats', stats] + extra
         replays = os.path.join(folder, 'replays')
-        if case == 'kill':
+        if case in ('kill', 'teams'):
             args += ['--replays', replays]
         if case == 'rollback':
             args += ['--rollback-test', '8', '--rollback-every', '24', '--run-ahead', '2']
@@ -229,6 +253,12 @@ def run_case(playtest, report, out, case, made, plan_texts):
                          % (bits, names, [os.path.basename(f) for f in files]))
             report.check([f.get('replay', '') for f in of_player(fights, 2)] == names,
                          'kill: %d-bit: the second player\'s lines name the same replays' % bits)
+        if case == 'teams':
+            files = sorted(os.listdir(replays)) if os.path.isdir(replays) else []
+            names = [f.get('replay', '') for f in fights]
+            report.check(len(files) == 1 and names == files * len(fights),
+                         'teams: %d-bit: the fight\'s replay named in each of its lines (%s; in the folder %s)'
+                         % (bits, names, files))
     if len(records) == 2:
         report.check(without_dates(records[64]) == without_dates(records[32]),
                      '%s: both sizes kept the same record, %d fights' % (case, len(records[64])))
@@ -278,6 +308,62 @@ def check_kill(report, case, record):
                  '%s: the match won by its second fight' % case)
 
 
+def check_teams(report, record):
+    if not report.check([f.get('player') for f in record] == ['1', '2', '3', '4'],
+                        'teams: one fight, a line for each of the four players (%s)'
+                        % [f.get('player') for f in record]):
+        return
+    p = {int(f['player']): f for f in record}
+    for n, f in p.items():
+        report.check(f['teams'] == '2' and f['mode'] == 'vs' and f['online'] == 'local' and
+                     f['cpu'] == 'person' and f['side'] == str((n - 1) % 2),
+                     'teams: Player %d: two on two, versus, local, against a person, side %d (%s, %s, %s, side %s)'
+                     % (n, (n - 1) % 2, f['teams'], f['mode'], f['cpu'], f['side']))
+    report.check(p[1]['against'] == '2' and p[2]['against'] == '1' and p[3]['against'] == '4' and
+                 p[4]['against'] == '3',
+                 'teams: each against the enemy beside him: 1 and 2, 3 and 4 (%s)'
+                 % [p[n]['against'] for n in range(1, 5)])
+    report.check([p[n]['result'] for n in range(1, 5)] == ['won', 'lost', 'won', 'lost'] and
+                 all(p[n]['how'] == 'kill' for n in p),
+                 'teams: the first team\'s two won, the second\'s lost, by kills (%s)'
+                 % [p[n]['result'] for n in range(1, 5)])
+    report.check([p[n]['kills'] for n in range(1, 5)] == ['2:0', '0:1', '0:0', '0:1'],
+                 'teams: the kills each his own: Player 1 struck two, Player 3 none, Players 2 and 4 each '
+                 'took one (%s)' % [p[n]['kills'] for n in range(1, 5)])
+    report.check(p[1]['given'].split(':')[0] != 'none' and p[3]['given'].startswith('none:') and
+                 p[2]['taken'].split(':')[0] != 'none' and p[4]['taken'].split(':')[0] != 'none' and
+                 p[1]['taken'].startswith('none:') and p[3]['taken'].startswith('none:'),
+                 'teams: the blows: Player 1\'s given, Player 2\'s and 4\'s taken (%s, %s, %s)'
+                 % (p[1]['given'], p[2]['taken'], p[4]['taken']))
+    report.check(p[1]['them'] == p[2]['me'] and p[2]['them'] == p[1]['me'] and p[3]['them'] == p[4]['me'] and
+                 p[4]['them'] == p[3]['me'] and p[1]['wounds_given'] == p[2]['wounds_taken'] and
+                 p[3]['wounds_given'] == p[4]['wounds_taken'],
+                 'teams: each facing his enemy: his fighter the other\'s opponent, the wounds given the other\'s '
+                 'taken')
+    report.check(len(set(p[n]['frames'] for n in p)) == 1 and int(p[1]['frames']) > 30 and
+                 len(set(p[n]['match'] for n in p)) == 4,
+                 'teams: the same fight in all four (%s frames), each a match of his own'
+                 % p[1]['frames'])
+
+
+def check_teams_cpu(report, record):
+    if not report.check([f.get('player') for f in record] == ['1', '2'],
+                        'teams_cpu: one fight, a line for each person and none for the CPU\'s partners (%s)'
+                        % [f.get('player') for f in record]):
+        return
+    a, b = record
+    report.check(a['teams'] == '2' and b['teams'] == '2' and a['side'] == '0' and b['side'] == '1' and
+                 a['cpu'] == 'person' and b['cpu'] == 'person',
+                 'teams_cpu: two on two, the first side Player 1\'s, the second Player 2\'s')
+    results = sorted([a['result'], b['result']])
+    report.check(results == ['lost', 'won'], 'teams_cpu: one side won, the other lost (%s)' % results)
+    loser = a if a['result'] == 'lost' else b
+    report.check(a['kills'].split(':')[0] == '0' and b['kills'].split(':')[0] == '0' and
+                 loser['kills'].split(':')[1] == '1',
+                 'teams_cpu: a partner\'s kill is not his first\'s: no kill given by either person, '
+                 'the loser took one (%s, %s)' % (a['kills'], b['kills']))
+
+
 def check_surrender(report, record):
     fights = of_player(record, 1)
     theirs = of_player(record, 2)
@@ -321,6 +407,10 @@ def main(argv):
             check_kill(report, case, fights)
         elif case == 'surrender':
             check_surrender(report, fights)
+        elif case == 'teams':
+            check_teams(report, fights)
+        elif case == 'teams_cpu':
+            check_teams_cpu(report, fights)
     if 'kill' in records and 'rollback' in records:
         report.check(without_dates(records['kill'][64]) == without_dates(records['rollback'][64]),
                      'rollback: the record is the plain run\'s: nothing counted twice')

@@ -2332,7 +2332,8 @@ static void fight_TestBladesOnBodies(s32 paired) {
 
 #if RB_PORT
             /* a killing blow, for the player's record (port_stats.h) */
-            port_StatsHit(fighter, index, facing, 0, blade, by_sidearm, result);
+            port_StatsHit(
+                fighter, index, facing, -1, blade, by_sidearm, result);
 #endif
             (void)result;
         } else

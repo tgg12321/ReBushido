@@ -99,6 +99,41 @@ void port_AskTopMenuCover(s32 on) { g_port_cover_asked = on != 0; }
 
 s32 port_AskedTopMenuCover(void) { return g_port_cover_asked; }
 
+/* The game's Bug fixes as the settings menu last asked for it
+ * (port_top_menu.h): -1 when nothing is asked; and the last one taken,
+ * at the input of its number, which a step run again takes again. */
+static struct {
+    s32 asked;
+    s32 taken;
+    u32 taken_at;
+} g_port_bugfixes_ask = {-1, -1, 0};
+
+void port_AskBugfixes(s32 on) { g_port_bugfixes_ask.asked = on != 0; }
+
+/* The take at input `input` (port_top_menu.h). */
+s32 port_AskedBugfixes(u32 input) {
+    if (g_port_rerun || g_port_ahead) {
+        /* a step run again (the rollback self-test, the theatre's look)
+         * takes what the first run of it took; a frame run ahead what is
+         * asked, which nothing keeps */
+        return g_port_rerun
+                   ? (g_port_bugfixes_ask.taken >= 0 &&
+                              g_port_bugfixes_ask.taken_at == input
+                          ? g_port_bugfixes_ask.taken
+                          : -1)
+                   : g_port_bugfixes_ask.asked;
+    }
+    if (g_port_bugfixes_ask.asked >= 0) {
+        g_port_bugfixes_ask.taken = g_port_bugfixes_ask.asked;
+        g_port_bugfixes_ask.taken_at = input;
+        g_port_bugfixes_ask.asked = -1;
+        return g_port_bugfixes_ask.taken;
+    }
+    return -1;
+}
+
+s32 port_PendingBugfixes(void) { return g_port_bugfixes_ask.asked; }
+
 s32 port_GetTopMenuSwitch(void) { return g_port_play_switches.top_menu; }
 
 s32 port_GetBugfixesSwitch(void) { return g_port_play_switches.bugfixes; }

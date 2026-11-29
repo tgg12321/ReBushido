@@ -678,8 +678,9 @@ extern s32 port_ReadScreen(void);
 /* Whether the game's screen is the fight (SCREEN_FIGHT_UPDATE): a
  * replay's film begins with it (sdl_export.c). */
 extern s32 port_IsFightScreen(void);
-/* The game's own Bug fixes setting (g_rb_settings.bugfixes), read, and
- * set by the settings menu while the game is stopped. */
+/* The game's own Bug fixes setting (g_rb_settings.bugfixes), read (the
+ * one asked, until the game takes it), and asked by the settings menu:
+ * the game takes it in with its next input (port_top_menu.h). */
 extern s32 port_GetBugfixes(void);
 extern void port_SetBugfixes(s32 on);
 /* Names for the log; "?" for a number that has none. */

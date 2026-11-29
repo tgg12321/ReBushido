@@ -18,7 +18,11 @@ to versus; then the first console's pad picks the first player's fighter,
 weapon and stage and fights as port_game's first pad, and the second
 console's pad picks and fights as port_game's second. It passes if both
 reach the end of the fight and the two traces are the same, line for
-line.
+line; and each console's replay of the fight (--replays) keeps the link's
+answers (TAKE, docs/PORT.md, "Across builds: the lead-in") and its
+lead-in, and plays with no link: by the program that recorded it from its
+start and from power on, and by the other size from power on, every hash
+the one recorded.
 
 `rollback`: rollback netplay (--netplay), the whole session from power on
 as one machine with two pads, each program one pad. Both follow
@@ -1009,7 +1013,9 @@ def check_session_stats(label, folder):
     (tools/port_stats.py): each fight once, online, the host the first
     side and the guest the second, one's win the other's loss, the same
     fighters, kills and wounds the other way round (but for the window's
-    host's fight alone after the guest has gone)."""
+    host's fight alone after the guest has gone; in two on two each line's
+    kills are its own fighter's, which the CPU's partners make no mirror
+    of: there the kills are not held)."""
     import port_stats
     records = []
     for side in (0, 1):
@@ -1029,8 +1035,9 @@ def check_session_stats(label, folder):
         same = (a['online'] == b['online'] and a['online'] in ('online', 'room', 'ranked') and
                 a['side'] == '0' and b['side'] == '1' and mirror[a['result']] == b['result'] and
                 mirror[a['match_result']] == b['match_result'] and a['me'] == b['them'] and
-                a['them'] == b['me'] and a['kills'] == swap(b['kills']) and a['given'] == b['taken'] and
-                a['taken'] == b['given'] and a['wounds_given'] == b['wounds_taken'] and
+                a['them'] == b['me'] and a['wounds_given'] == b['wounds_taken'] and
+                (a.get('teams') == '2' or (a['kills'] == swap(b['kills']) and a['given'] == b['taken'] and
+                                           a['taken'] == b['given'])) and
                 a['frames'] == b['frames'] and a['how'] == b['how'])
         if not same:
             problems.append('session: %s: fight %d of the records is not the same fight seen from both sides: '
@@ -2197,13 +2204,53 @@ def check_pages(args):
                                                        args.port_base - LOBBY_BELOW + PAGES_ABOVE)]
 
 
+def check_link_replays(label, program, folder):
+    """Each console's replay of the link cable's fight (docs/PORT.md,
+    "Across builds: the lead-in"): one file a side, with the link's answers
+    (TAKE: the side, the packets) and its lead-in; played back by a program
+    with no link, from its start by the program that recorded it and from
+    power on by both sizes, every hash the one recorded. The problems."""
+    import port_replay
+    import struct
+    problems = []
+    for side in (0, 1):
+        replays = os.path.join(folder, 'side%d-replays' % side)
+        files = sorted(f for f in os.listdir(replays) if f.endswith('.rbr')) if os.path.isdir(replays) else []
+        if len(files) != 1:
+            problems.append('link: %s: side %d kept %d replays of the fight, not one' % (label, side, len(files)))
+            continue
+        path = os.path.join(replays, files[0])
+        chunks, meta = port_replay.read_replay(path)
+        take = chunks.get('TAKE', b'')
+        link_side, count = struct.unpack('<iI', take[:8]) if len(take) >= 8 else (None, 0)
+        if link_side != side or count == 0 or meta.get('mode') != '6':
+            problems.append('link: %s: side %d: the replay is no link cable\'s fight with its answers (mode %s, '
+                            'TAKE side %s, %d answers)' % (label, side, meta.get('mode'), link_side, count))
+            continue
+        code, said = port_replay.check_replay(program, path, [])
+        if code != 0 or 'DESYNC' in said:
+            problems.append('link: %s: side %d: %s from its start: exit %d: %s' % (label, side, files[0], code, said))
+        more = port_replay.check_online_lead(program, path)
+        problems += ['link: %s: side %d: %s' % (label, side, problem) for problem in more]
+        if code == 0 and not more:
+            print('port_net: link: %s: side %d: %s, %d answers of the link kept, plays with no link from its '
+                  'start and from power on (both sizes), every hash the one recorded'
+                  % (label, side, files[0], count), flush=True)
+    return problems
+
+
 def check_link(label, program, args, ports):
     folder = os.path.join(args.out, 'link', label)
     os.makedirs(folder, exist_ok=True)
     plans = [write_plan(program, side, folder) for side in (0, 1)]
     trouble = ['--net-latency', str(args.latency), '--net-loss', str(args.loss)]
-    results = run_pair(program, plans, folder, [['--link-side', '0'] + trouble, ['--link-side', '1'] + trouble],
-                       ports)
+    for side in (0, 1):
+        replays = os.path.join(folder, 'side%d-replays' % side)
+        if os.path.isdir(replays):
+            shutil.rmtree(replays)
+    results = run_pair(program, plans, folder,
+                       [['--link-side', str(side), '--replays', os.path.join(folder, 'side%d-replays' % side)] +
+                        trouble for side in (0, 1)], ports)
     problems = []
     outs = []
     for side, (code, seconds) in enumerate(results):
@@ -2224,6 +2271,8 @@ def check_link(label, program, args, ports):
         traces = sum(1 for line in outs[0].split('\n') if line.startswith('trace '))
         print('port_net: link: %s: both consoles printed the same %d lines (%d of them traces), to the end of '
               'the fight' % (label, outs[0].count('\n'), traces), flush=True)
+    if not problems:
+        problems += check_link_replays(label, program, folder)
     return problems
 
 

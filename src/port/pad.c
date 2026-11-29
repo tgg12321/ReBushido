@@ -12,6 +12,7 @@
 #include "common.h"
 #include "port_host.h"
 #include "port_movie.h"
+#include "port_net.h"
 #include "port_replay.h"
 #include "bb2.h"
 
@@ -167,6 +168,29 @@ static void port_TakeTopMenuCover(void) {
     }
 }
 
+/* The game's Bug fixes as the settings menu asked (port_top_menu.h),
+ * taken in with the input: or as the replay being played kept it with
+ * this input. Not in a session, whose game is every machine's: what is
+ * asked waits for the session's end. */
+static void port_TakeBugfixes(void) {
+    s32 on;
+
+    if (port_ReplayIsPlaying()) {
+        on = port_ReplayBugfixesAt(g_port_input_count);
+    } else if (port_IsNetplayOn()) {
+        return;
+    } else {
+        on = port_AskedBugfixes(g_port_input_count);
+    }
+    if (on < 0 || g_rb_settings.bugfixes == (u8)(on != 0)) {
+        return;
+    }
+    g_rb_settings.bugfixes = (u8)(on != 0);
+    if (!port_ReplayIsPlaying() && !g_port_ahead && !g_port_rerun) {
+        port_ReplayTookBugfixes(g_port_input_count, on != 0);
+    }
+}
+
 /* The game reads the pads (port_platform.h): the packets, as the driver
  * leaves them, from the input. One that nothing answered says so, and
  * the rest of it is left as it was. This is the frame's boundary: the
@@ -189,6 +213,7 @@ void port_TakeInput(void) {
      * (port_theatre.h) */
     port_TheatreInput(&g_port_input, g_port_input_count);
     port_TakeTopMenuCover();
+    port_TakeBugfixes();
     port_ReplayTook(&g_port_input, g_port_input_count);
     port_PlayAskedSound();
     g_port_input_count++;

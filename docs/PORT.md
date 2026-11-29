@@ -12111,7 +12111,12 @@ summed the run's `--weapon` and `--arena` in (`port_WeaponsSessionHash`,
 `port_ArenaSessionHash`, as a session still compares them), and such a
 file played only in a program begun with the same; it still does, and
 one whose run had neither plays in any program with the mods
-(`port_ReplayModsHow`).
+(`port_ReplayModsHow`). Since 2026-11-29 a file may have TAKE (below,
+*What the game took that is no input*), and LEAD's second word a bit
+beside the run's kind (`LEAD_TAKES`, 0x100) where the lead-in has takes
+before the fight's start: a build of before refuses such a LEAD, as it
+must (it would play the run without them), and plays the file only as
+its own core's.
 
 **Held to the program.** A replay plays only where the build's sum
 (`port_ReplayBuild`: where the game's object's core lies and what its
@@ -12182,14 +12187,69 @@ two builds leave out the same words: port_game's fight gives the same
 console hashes in the 64-bit and the 32-bit programs, every one.
 
 *What a run keeps it for*: a run that began from power on as a plain one
-does, while nothing but its inputs and that setup changed the game. It is
-not kept for a run begun with a session or a link cable; from a play
-test's poke, a change of
-the settings menu's Bug fixes, or a link cable's game on, the fights after
-play only on this build (`port_ReplayLeadBreak`, said in the log). A
-session begun in the program, a spectator's match and a replay's playback
-put the player's own state back after them, and the lead-in waits while
-they run.
+does, while nothing but its inputs, that setup and what TAKE keeps (below)
+changed the game. It is not kept for a run begun with a session; from a
+play test's poke on, the fights after play only on this build
+(`port_ReplayLeadBreak`, said in the log). A session begun in the program,
+a spectator's match and a replay's playback put the player's own state
+back after them, and the lead-in waits while they run.
+
+*What the game took that is no input* (2026-11-29; TAKE). Two things
+change the game that are neither an input nor the setup, and until then
+each ended the lead-in: the settings menu's Bug fixes, and a link cable's
+game. Both are now kept, each with the input it came with, in the run's
+list of takes (`replay.c`, `g_takes`, outside the state), and a file
+carries those of its range in TAKE: the link's side in the run (-1:
+none), how many, then each take's input, kind and answer, and two words
+(sixteen bytes), from power on where LEAD is kept (from the fight's start
+where it is not) to the fight's end. A playback gives them back at the
+same input, in the same order (`port_PlayTake`: a new input, or a
+boundary, a restart's or a skip's, looks for its first take again):
+
+- *Bug fixes.* The menu wrote `g_rb_settings.bugfixes` at once, at
+  whatever blank its key was read, in the middle of a step as like as
+  not. It is now asked (`port_AskBugfixes`, `play_switches.c`, as the
+  top menu's cover is) and taken in by the game with its next input
+  (`port_TakeBugfixes`, `pad.c`), never in a step; a step run again (the
+  rollback self-test) takes what its first run took, a frame run ahead
+  takes what is asked and keeps nothing, and a session takes none (what
+  is asked waits for its end). The take is kept (`port_ReplayTookBugfixes`)
+  and given back by a playback at that input (`port_ReplayBugfixesAt`,
+  which the log says). The menu shows the one asked until it is taken.
+  The fight it is changed in is still not kept: its start and inputs
+  hold the change no more than they did.
+- *The link cable.* The other console is no input, but what it answered
+  each call of the game's is: whether the two met (`port_LinkMeet`), and
+  each packet (`port_LinkReceive`: 1 and its two words, or 0, gone). Each
+  answer is kept as the call returns (`port_ReplayTookLink`, `net.c`;
+  sending keeps nothing, it is the game's own state), and while a replay
+  plays, the link is the one of the run it plays (`port_ReplayLinkSide`:
+  `port_LinkIsUp` and `port_LinkSide` answer as in that run) and each
+  call is answered from the file, the network not touched. So a link
+  cable's fight is kept too, its own replay (it was not), and the fights
+  after a link cable's game keep their lead-in. A run with a link keeps
+  room for two answers a frame of the longest run kept (`TAKES_MOST`,
+  8 MB, given at power on); one with more ends the lead-in and the link's
+  fight being recorded, and no link's fight is kept after. Two things
+  the run did on the game's stack that a playback does not were found by
+  it: a wait on the network (its buffers) and the host's frames (the
+  program's own addresses) leave words below the game's stack pointer,
+  and a function of the game's in the link's select screen reads a
+  vector's z it never set (seen in the GTE's registers: VZ0, IR3, MAC3),
+  so the recording and its playback, and the two sizes, went otherwise.
+  Now link.c, after each call of the cable, has what lies below its stack
+  pointer cleared, the clearing's own return address with it
+  (`port_FiberClearUnderCaller`, `fiber.c`, which pops it and jumps
+  back), and the game reads 0 there in every run alike.
+
+*A play test's poke* (`poke` in a plan, `plan.c`) still ends the lead-in,
+and is not made faithful: it writes any address of the game's memory at
+a vertical blank in the middle of a step, for as many blanks as it holds,
+where a replay holds the game's state only at inputs (the boundary), and
+nothing of a step's blanks; the poke is a developer's shortcut to a fight
+a script would take long to reach, which no player makes. A plan may ask
+for Bug fixes as the window's menu does instead (`bugfixes CP OFFSET
+VALUE`), which an input takes and the lead-in keeps.
 
 *A run begun with a fight chosen* (2026-11-28): `--fight` (with
 `--fight-2p`, `--fight-cpu`, `--partners`; in either program) keeps its
@@ -12339,10 +12399,10 @@ run again (`port_NetplayFinalFrames`). Both machines' files of a fight
 have the same inputs and hashes. A fight a player leaves in the middle of
 is not kept.
 
-**Not kept**: a fight in which the settings menu's Bug fixes was changed
-(`port_SetBugfixes`: a change no input made), a fight longer than
-2^18 frames, a link cable's fight (the other console is not an input),
-a fight while a replay plays. A fight the program ends in the middle of
+**Not kept**: a fight in which the settings menu's Bug fixes was taken
+(`port_ReplayTookBugfixes`: its start and inputs hold no change in the
+middle of it), a fight longer than 2^18 frames, a link cable's fight once
+its answers are more than a run keeps, a fight while a replay plays. A fight the program ends in the middle of
 is written as far as it went (`port_ReplayAtQuit`, `unfinished 1`).
 
 **Playing back.** In the window the settings menu's Replays page asks
@@ -12378,7 +12438,23 @@ played from power on with thirty inputs changed (`--replay-differ N`, as
 another game would have them) stops at the next hash, before the fight or
 in it, saying that the game went otherwise, exit 1; and the file with its
 lead-in taken out, as one of before it, plays on its own build and is
-refused by the other. And
+refused by the other. Its `bugfixes` case (2026-11-29): port_game's plan
+with Bug fixes asked at the select screen (the plan's `bugfixes` line,
+the menu's way), on both sizes: each file's fight is fought with Bug
+fixes on (META's `bugfixes 1`), keeps its lead-in with the take at input
+397 of the 1,558 before the fight (TAKE, LEAD's `LEAD_TAKES`), and plays
+as the others do, from its start and from power on by its own program and
+from power on by the other size, every hash the one recorded, each
+playback from power on taking Bug fixes with input 397 (its log), and
+the file with its take taken out taking none. (port_game's fight is the
+same with Bug fixes as without, and the game's variables after its
+marks, the setting's among them, are saved but not hashed, so the hashes
+alone could not tell.) And `tools/port_net.py link`: each console's
+replay of the link cable's fight (748 frames, 2,133 answers of the
+link's in TAKE, its lead-in kept) played by a program with no link, from
+its start and from power on by the program that recorded it and from
+power on by the other size, every hash the one recorded, on both sizes.
+And
 `python3 tools/port_replay.py --window` (from Windows' Python the
 Windows program, in WSL the Linux one): port_game's fight recorded by
 the window's program, then played by two programs linked beside it with
@@ -12844,6 +12920,32 @@ whoever he meets). A fight of one person (against the CPU, Story,
 Slash) is Player 1's whichever pad plays it, and online every line is
 the program's own player's, Player 1. The two lines of a fight are made
 together at its end and counted together, and both are given its replay.
+*A team's second* (2026-11-29). In two on two at one PC each of the four
+a person plays is a line: the teams' firsts as above, and a second played
+by the third or fourth pad (`--teams pads`, four players) his pad's,
+Player 3 or Player 4 (in a local tournament's teams the pad of the
+entrant's partner); a CPU's partner none. Each such line is its
+fighter's own (`port_StatsMake` of one of the four, `who`): his
+character and weapon (`port_DuoFighterOf`), his side's result, the kills
+he struck and the one he took, and as the opponent (`them`, `against`,
+`cpu`, the wounds given) the enemy beside him in the pairs, a first's
+the other first and a second's the other second (`port_StatsFacing`).
+For that the hooks note who of the four was struck and who struck
+(`port_DuoInSlot` of the slots as the pair met, or a thrown thing's
+thrower, `port_DuoObjectOwner`; `port_StatsHit` is given the thing's
+number), so a kill a partner struck is his and not his first's, as it
+was before, when a team's kills were its first's and its line read the
+slots as the fight rested (its fighter could be the partner's, and a
+person's first who fell before his CPU partner had no line). Online a
+program's line is its own player's fighter likewise (a session of four:
+the fighter of the lowest of its pads). Proved by `tools/port_stats.py`'s
+`teams` (tools/port_duo.py's retarget, four players: four lines, Players 1
+and 3 won, 2 and 4 lost, Player 1's kills 2:0, Player 3's 0:0, 2's and
+4's 0:1, each against the enemy beside him, one replay named in all four)
+and `teams_cpu` (the CPU's partners, the two firsts standing: two lines,
+no kill given by either person, the loser's one taken), on both sizes,
+the two records the same.
+
 One record and not a file a player: the program has no profiles of
 players, only pads, and the pads are what the game seats; one file keeps
 the writing, the keeping aside of a broken file and the replays' names

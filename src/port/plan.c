@@ -38,6 +38,14 @@
  *                                   holds the port to the emulator may
  *                                   use one. The emulator's runner does
  *                                   not know this line
+ *   bugfixes CP OFFSET VALUE        the settings menu's Bug fixes asked
+ *                                   for (1 on, 0 off) OFFSET blanks after
+ *                                   checkpoint CP, as the window's menu
+ *                                   asks it (port_top_menu.h): the game
+ *                                   takes it with its next input, which
+ *                                   a replay's lead-in keeps (a test of
+ *                                   it). The emulator's runner does not
+ *                                   know this line either
  *   cp NAME SHOT WITHIN at N        a checkpoint at vertical blank N
  *                                   (SHOT: 1 in it asks for the picture,
  *                                   2 for the `snap` memory, 8 for video
@@ -116,6 +124,9 @@
 #define IN_HOLD 5
 #define POKE_WORDS 7
 #define POKE_SIZE 5
+#define BUGFIXES_WORDS 4
+/* a `bugfixes` line among the pokes: its size */
+#define POKE_BUGFIXES 0
 #define POKES_MAX 128
 #define DUMP_WORDS 4
 #define CP_WORDS_MIN 6
@@ -179,7 +190,7 @@ typedef struct {
     u32 offset;
     u32 hold;
     u32 address;
-    s32 size; /* 1, 2 or 4 bytes */
+    s32 size; /* 1, 2 or 4 bytes; POKE_BUGFIXES for a `bugfixes` line */
     u32 value;
     u32 first; /* the blanks it is written on; 0 until its checkpoint */
     u32 last;
@@ -528,6 +539,27 @@ static void port_AddPoke(char **words, s32 count) {
     }
 }
 
+/* A `bugfixes` line: the settings menu's Bug fixes asked, timed from a
+ * checkpoint; kept among the pokes. */
+static void port_AddBugfixes(char **words, s32 count) {
+    PortPoke *poke;
+
+    if (count != BUGFIXES_WORDS || g_port_poke_count == POKES_MAX) {
+        port_Fail("rebushido: a `bugfixes` line is `bugfixes CP OFFSET VALUE`, "
+                  "and there are %d of them and the pokes at most\n",
+                  POKES_MAX);
+    }
+    poke = &g_port_pokes[g_port_poke_count++];
+    poke->checkpoint = port_PlanNumber(words[1], "bugfixes");
+    poke->offset = (u32)port_PlanNumber(words[2], "bugfixes");
+    poke->hold = 1;
+    poke->address = 0;
+    poke->size = POKE_BUGFIXES;
+    poke->value = (u32)port_PlanNumber(words[3], "bugfixes");
+    poke->first = 0;
+    poke->last = 0;
+}
+
 /* A `cp` line: a checkpoint, reached at a blank, some blanks after the
  * one before, or when its tests all hold. */
 static void port_AddCheckpoint(char **words, s32 count) {
@@ -700,6 +732,11 @@ static void port_ApplyPokes(u32 now) {
         if (poke->last == 0 || now < poke->first || now > poke->last) {
             continue;
         }
+        if (poke->size == POKE_BUGFIXES) {
+            /* as the settings menu asks it: an input takes it */
+            port_AskBugfixes(poke->value != 0);
+            continue;
+        }
         /* nothing a replay keeps: its fights play only on this build's
          * core after it */
         port_ReplayLeadBreak("a play test's plan wrote into the game's memory");
@@ -744,6 +781,8 @@ void port_LoadPlan(const char *path) {
             port_AddPress(words, count);
         } else if (port_TextsEqual(words[0], "poke")) {
             port_AddPoke(words, count);
+        } else if (port_TextsEqual(words[0], "bugfixes")) {
+            port_AddBugfixes(words, count);
         } else if (port_TextsEqual(words[0], "cp")) {
             port_AddCheckpoint(words, count);
         } else if (port_TextsEqual(words[0], "dump") && count == DUMP_WORDS) {

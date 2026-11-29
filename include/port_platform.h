@@ -432,6 +432,15 @@ extern s32 port_LinkMeet(void);
 extern s32 port_LinkSend(s32 first, s32 second);
 /* The other program's next packet into `words`: 1, or 0 if it has gone. */
 extern s32 port_LinkReceive(s32 *words);
+/* Called by the game right after each of those (link.c): what lies below
+ * its stack pointer, all of the part of the stack the state keeps, cleared,
+ * the words of this call's own too (fiber.c). A wait on the network leaves
+ * there what a replay's answer from its file does not, and the host's
+ * frames hold the program's own addresses, which another build has
+ * otherwise; and a function of the game's that reads a local it never
+ * set reads what lies there (a vector's z, into the GTE: docs/PORT.md,
+ * "Across builds: the lead-in"). So it reads 0, in every run alike. */
+extern void port_FiberClearUnderCaller(void);
 
 /* ---- events (src/port/event.c) ---- */
 

@@ -15,6 +15,7 @@
 #include "common.h"
 #include "port_host.h"
 #include "port_net.h"
+#include "port_replay.h"
 #include "bb2.h"
 
 /* A datagram of the port's: a mark, its kind and a number, and then what
@@ -839,9 +840,23 @@ void port_PrintNetReport(void) {
 
 void port_SetLinkSide(s32 side) { g_port_link_side = side; }
 
-s32 port_LinkIsUp(void) { return g_port_link_side >= 0 && LINK->socket >= 0; }
+/* While a replay plays, the link is the one of the run it plays, its
+ * answers from the file (port_replay.h, port_ReplayLink): the network is
+ * not touched. */
+s32 port_LinkIsUp(void) {
+    s32 side = port_ReplayLinkSide();
 
-s32 port_LinkSide(void) { return g_port_link_side; }
+    if (side != PORT_REPLAY_LINK_NOT_HELD) {
+        return side >= 0;
+    }
+    return g_port_link_side >= 0 && LINK->socket >= 0;
+}
+
+s32 port_LinkSide(void) {
+    s32 side = port_ReplayLinkSide();
+
+    return side != PORT_REPLAY_LINK_NOT_HELD ? side : g_port_link_side;
+}
 
 static void port_LinkSendHello(s32 flags) {
     u8 hello[NET_HEADER_BYTES];
@@ -901,8 +916,14 @@ s32 port_LinkMeet(void) {
     u8 in[NET_DATAGRAM_MAX];
     u32 start = port_HostTicks();
     u32 last = 0;
+    s32 answer;
 
+    if (port_ReplayLinkSide() != PORT_REPLAY_LINK_NOT_HELD) {
+        return port_ReplayLinkAnswer(PORT_LINK_TAKE_MEET, &answer, NULL) &&
+               answer;
+    }
     if (g_port_link_met) {
+        port_ReplayTookLink(PORT_LINK_TAKE_MEET, 1, NULL);
         return 1;
     }
     g_port_link_out_number = 0;
@@ -913,6 +934,7 @@ s32 port_LinkMeet(void) {
         s32 got;
 
         if (now - start > LINK_MEET_GIVE_UP_MS * NET_TICKS_PER_MS) {
+            port_ReplayTookLink(PORT_LINK_TAKE_MEET, 0, NULL);
             return 0;
         }
         if (last == 0 || now - last > LINK_RESEND_MS * NET_TICKS_PER_MS) {
@@ -927,6 +949,7 @@ s32 port_LinkMeet(void) {
     /* one more, so that the other has heard this one too */
     port_LinkSendHello(HELLO_HEARD);
     g_port_link_met = 1;
+    port_ReplayTookLink(PORT_LINK_TAKE_MEET, 1, NULL);
     return 1;
 }
 
@@ -936,6 +959,10 @@ s32 port_LinkSend(s32 first, s32 second) {
     u32 words[2];
     s32 i;
 
+    if (port_ReplayLinkSide() != PORT_REPLAY_LINK_NOT_HELD) {
+        /* (what the game sends is its own state's: nothing to keep) */
+        return 1;
+    }
     words[0] = (u32)first;
     words[1] = (u32)second;
     port_NetHeader(out, NET_KIND_LINK, 0, g_port_link_out_number++);
@@ -956,13 +983,19 @@ s32 port_LinkReceive(s32 *words) {
     u8 packet[LINK_PACKET_BYTES];
     u32 start = port_HostTicks();
     u32 last = start;
+    s32 answer;
     s32 i;
 
+    if (port_ReplayLinkSide() != PORT_REPLAY_LINK_NOT_HELD) {
+        return port_ReplayLinkAnswer(PORT_LINK_TAKE_RECEIVE, &answer, words) &&
+               answer;
+    }
     for (;;) {
         u32 now = port_HostTicks();
         s32 got;
 
         if (now - start > LINK_GIVE_UP_MS * NET_TICKS_PER_MS) {
+            port_ReplayTookLink(PORT_LINK_TAKE_RECEIVE, 0, NULL);
             return 0;
         }
         if (now - last > LINK_RESEND_MS * NET_TICKS_PER_MS) {
@@ -984,5 +1017,6 @@ s32 port_LinkReceive(s32 *words) {
                          ((u32)packet[i * 4 + 2] << 16) |
                          ((u32)packet[i * 4 + 3] << 24));
     }
+    port_ReplayTookLink(PORT_LINK_TAKE_RECEIVE, 1, words);
     return 1;
 }

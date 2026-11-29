@@ -22,6 +22,9 @@
  *         change of it, every input with its view and menu sound, the
  *         console's hash every PORT_REPLAY_HASH_EVERY inputs
  *   CARD  the memory cards as the run found them at power on, deflated
+ *   TAKE  what the game took that is no input (below): the link's side
+ *         in the run, then each take's input, kind, answer and two words,
+ *         from power on (where LEAD is kept) to the fight's end
  *   RSYN  a resync online, one each: the fight's frame it was put in at,
  *         the frame before it whose hashes are held, and the state put
  *         in, as a spectator's start is served (docs/NETPLAY.md, 21)
@@ -148,6 +151,11 @@
 /* the menu sounds of the window's pages over the fight's pause: a count,
  * then each frame's number and its sound (a file without it has none) */
 #define TAG_SOUND TAG('S', 'O', 'N', 'D')
+/* what the game took that is no input (below, ReplayTake): the link's
+ * side in the run, how many, then each take's TAKE_WORDS, from power on
+ * where LEAD is kept (or from the fight's start) to the fight's end; a
+ * file without it took none and had no link */
+#define TAG_TAKE TAG('T', 'A', 'K', 'E')
 /* a resync online (docs/NETPLAY.md, section 21): the frame of the fight it
  * was put in at, the frame of the last hash before it every machine held
  * the same, then the state put in, as a spectator's start is (SERV, PIEC,
@@ -253,6 +261,38 @@ typedef struct {
     u32 count;
     u32 words[SETUP_WORDS];
 } ReplaySetupChange;
+
+/* What the game took in the step of input `input` that is neither an
+ * input nor the setup (TAKE): the settings menu's Bug fixes, taken with
+ * the input (`answer` 1 on, 0 off); an answer of the link cable to the
+ * game (port_replay.h): a meeting's (1: met), a packet's (1 and its two
+ * words, 0: the other console has gone). */
+enum { TAKE_BUGFIXES = 1, TAKE_LINK_MEET = 2, TAKE_LINK_RECEIVE = 3 };
+
+typedef struct {
+    u32 input;
+    u32 kind;
+    s32 answer;
+    s32 words[2];
+} ReplayTake;
+
+/* a take's words in TAKE: its input, its kind and answer (the kind's
+ * byte, the answer's above it), the two words */
+#define TAKE_WORDS 4
+#define TAKE_KIND_BITS 8
+#define TAKE_KIND_MASK 0xFF
+/* a run's room for them without a link, and with one: two a frame */
+#define TAKES_FEW 256
+/* the takes written to the file at once */
+#define TAKES_A_WRITE 64
+#define TAKES_MOST (2 * FRAMES_MAX)
+/* TAKE's words before the takes: the link's side in the run (-1: none),
+ * how many takes */
+#define TAKE_HEAD_WORDS 2
+/* LEAD's second word, a bit beside the run's kind: the lead-in has takes
+ * before the fight's start, in TAKE (a build of before refuses it) */
+#define LEAD_TAKES 0x100
+#define LEAD_KIND_MASK 0xFF
 
 typedef struct {
     char name[PIECE_NAME_BYTES];
@@ -558,6 +598,16 @@ static struct {
     /* ... or its run was begun with a fight chosen: the fight */
     s32 fight;
     u32 fight_words[FIGHT_WORDS];
+    /* what its game took that is no input (TAKE): the link's side in its
+     * run (-1: none), the takes, the next one to give, and the input it
+     * was looked for at (a new input, or a boundary, looks again) */
+    s32 link_side;
+    ReplayTake *takes;
+    u32 take_room;
+    u32 take_count;
+    u32 take_next;
+    u32 take_input;
+    s32 take_seek;
     /* the fight's resyncs (RSYN): the frame each is put in at, the frame
      * after which its hashes before it are not held, its state's chunks;
      * and room to put one in */
@@ -800,6 +850,90 @@ void port_ReplayLeadBreak(const char *why) {
              g_lead.broken_at, why);
 }
 
+/* ---- what the game took that is no input (TAKE) ----
+ *
+ * The run's, from power on: the settings menu's Bug fixes as the game
+ * took it with an input, and each answer of the link cable's to the
+ * game's calls (port_replay.h). A run with no link keeps a few in a room
+ * of its own; one with the link the most a run's inputs may have, two a
+ * frame. What is more than that ends the lead-in, and a link cable's
+ * fight is not kept after it. */
+static ReplayTake g_takes_few[TAKES_FEW];
+
+static struct {
+    ReplayTake *list;
+    u32 count;
+    u32 room;
+    s32 full; /* there was no room for one */
+} g_takes = {g_takes_few, 0, TAKES_FEW, FALSE};
+
+/* The link cable's run is given its room (port_ReplayKeepBoot). */
+static void port_TakesRoom(void) {
+    ReplayTake *list;
+
+    if (g_takes.room != TAKES_FEW || !port_LinkIsUp()) {
+        return;
+    }
+    list = port_HostAllocate(TAKES_MOST * sizeof(ReplayTake));
+    if (list != NULL) {
+        port_CopyBytes(list, g_takes.list, g_takes.count * sizeof(ReplayTake));
+        g_takes.list = list;
+        g_takes.room = TAKES_MOST;
+    }
+}
+
+/* A take kept with the input being run: not of a playback, a frame run
+ * ahead, a step run again or a session. */
+static void port_TakeKeep(u32 kind, s32 answer, const s32 *words) {
+    ReplayTake *take;
+
+    if (g_play.state != PLAY_OFF || g_port_ahead || g_port_rerun ||
+        port_IsNetplayOn()) {
+        return;
+    }
+    if (g_takes.count == g_takes.room) {
+        if (!g_takes.full) {
+            g_takes.full = TRUE;
+            port_ReplayLeadBreak("what the game took that is no input is more "
+                                 "than a replay keeps");
+            port_ReplayAbandon("what the game took that is no input is more "
+                               "than a replay keeps");
+        }
+        return;
+    }
+    take = &g_takes.list[g_takes.count++];
+    take->input = g_port_input_count;
+    take->kind = kind;
+    take->answer = answer;
+    take->words[0] = words != NULL ? words[0] : 0;
+    take->words[1] = words != NULL ? words[1] : 0;
+}
+
+void port_ReplayTookBugfixes(u32 index, s32 on) {
+    (void)index;
+    /* the fight it changed in is not kept: its start and inputs hold no
+     * point inside it where the game's state changed otherwise */
+    port_ReplayAbandon("Bug fixes was changed in the settings menu");
+    port_TakeKeep(TAKE_BUGFIXES, on != 0, NULL);
+}
+
+void port_ReplayTookLink(s32 kind, s32 answer, const s32 *words) {
+    port_TakeKeep(
+        kind == PORT_LINK_TAKE_MEET ? TAKE_LINK_MEET : TAKE_LINK_RECEIVE,
+        answer, words);
+}
+
+/* The run's takes from input `from` to input `to`, both kept: how many. */
+static u32 port_TakesBetween(u32 from, u32 to) {
+    u32 count = 0;
+    u32 i;
+
+    for (i = 0; i < g_takes.count; i++) {
+        count += g_takes.list[i].input >= from && g_takes.list[i].input <= to;
+    }
+    return count;
+}
+
 /* ---- pruning ---- */
 
 static char g_list_names[LIST_MAX][PORT_REPLAY_NAME_BYTES];
@@ -970,7 +1104,9 @@ static s32 port_ReplayWrites(void) {
 static s32 port_ReplayMayRecord(void) {
     /* not training's fights: their moments put back and the dummy's
      * recordings are not the replay's (port_training.h) */
-    return (port_ReplayWrites() || g_serve.on) && !port_LinkIsUp() &&
+    /* a link cable's fight with its answers (TAKE), while they fit */
+    return (port_ReplayWrites() || g_serve.on) &&
+           !(g_fight_mode == FIGHT_MODE_NETWORK && g_takes.full) &&
            g_play.state == PLAY_OFF && !port_TrainingIsOn();
 }
 
@@ -1488,14 +1624,13 @@ static void port_ReplayServeBuild(void);
  * playback stops and says so.
  *
  * A run keeps it from its first step while it is whole: it began from
- * power on as a plain run does (no session started with the program, no
- * link cable, no mod's arena or weapon asked; a fight chosen, --fight,
- * is kept with the setup and started again the same way), and nothing
- * but its inputs and that setup
- * changed the game (a play test's poke and the settings menu's Bug fixes
- * end it: port_ReplayLeadBreak). A session begun in the program, a
- * spectator's match and a replay's playback put the player's own state
- * back after them, and the lead-in waits while they run. */
+ * power on as a plain run does (no session started with the program; a
+ * fight chosen, --fight, is kept with the setup and started again the
+ * same way), and nothing but its inputs, that setup and what TAKE keeps
+ * (the settings menu's Bug fixes, the link cable's answers) changed the
+ * game (a play test's poke ends it: port_ReplayLeadBreak). A session begun in
+ * the program, a spectator's match and a replay's playback put the player's own
+ * state back after them, and the lead-in waits while they run. */
 
 /* What the run takes in now of its setup. */
 static void port_ReplaySetupWords(u32 *words) {
@@ -1567,12 +1702,14 @@ void port_ReplayKeepBoot(void) {
     if (g_lead.kept) {
         return;
     }
-    if (port_IsNetplayOn() || port_LinkIsUp()) {
-        port_ReplayLeadBreak("the program began a session or a link");
+    if (port_IsNetplayOn()) {
+        port_ReplayLeadBreak("the program began a session");
     }
     if (g_lead.why[0] == 0) {
         g_lead.plain = TRUE;
     }
+    /* a link cable's answers are kept from power on (TAKE) */
+    port_TakesRoom();
     g_lead.boot = port_HostAllocate(size);
     g_lead.frames = port_HostAllocate(LEAD_MAX * sizeof(ReplayFrame));
     g_lead.hashes = port_HostAllocate(LEAD_HASHES * sizeof(u64));
@@ -1788,11 +1925,6 @@ static void port_LeadBoundary(u32 count, const PortGameView *view) {
         g_port_rerun) {
         return;
     }
-    if (port_LinkIsUp()) {
-        port_ReplayLeadBreak(
-            "a link cable's game: the other console is not an input");
-        return;
-    }
     if (!g_lead.started) {
         if (count != 0 || g_port_steps != 0) {
             port_ReplayLeadBreak("the run did not begin at power on");
@@ -1856,9 +1988,15 @@ static u32 port_LeadPack(u8 *out, u32 room) {
         return 0;
     }
     port_PutWord(out, LEAD_VERSION);
-    port_PutWord(out + WORD_BYTES, lead->session ? LEAD_SESSION
-                                   : lead->fight ? LEAD_FIGHT
-                                                 : 0);
+    port_PutWord(
+        out + WORD_BYTES,
+        (lead->session ? LEAD_SESSION
+         : lead->fight ? LEAD_FIGHT
+                       : 0) |
+            (!lead->session && frames > 0 &&
+                     port_TakesBetween(0, frames - 1) > 0
+                 ? LEAD_TAKES
+                 : 0));
     port_PutWord(out + 2 * WORD_BYTES, frames);
     at = 3 * WORD_BYTES;
     for (i = 0; i < SETUP_WORDS; i++, at += WORD_BYTES) {
@@ -1950,6 +2088,51 @@ static u32 port_LeadPackCards(u8 *out, u32 room) {
         at += 2 * WORD_BYTES + z.out_at;
     }
     return at;
+}
+
+/* TAKE into the file: the run's takes from input `from` to input `to`
+ * (and the link's side), where it has any or a link; FALSE where it
+ * cannot be written. */
+static s32 port_TakesWrite(s32 file, u32 from, u32 to) {
+    u8 out[TAKE_WORDS * WORD_BYTES * TAKES_A_WRITE];
+    u32 count = port_TakesBetween(from, to);
+    s32 side = port_LinkIsUp() ? port_LinkSide() : -1;
+    u32 at = 0;
+    u32 i;
+    s32 ok;
+
+    if (count == 0 && side < 0) {
+        return TRUE;
+    }
+    port_PutWord(out, (u32)side);
+    port_PutWord(out + WORD_BYTES, count);
+    {
+        u8 head[CHUNK_HEAD_BYTES];
+
+        port_PutWord(head, TAG_TAKE);
+        port_PutWord(head + WORD_BYTES,
+                     (TAKE_HEAD_WORDS + count * TAKE_WORDS) * WORD_BYTES);
+        ok = port_HostAppend(file, head, sizeof(head)) &&
+             port_HostAppend(file, out, TAKE_HEAD_WORDS * WORD_BYTES);
+    }
+    for (i = 0; ok && i < g_takes.count; i++) {
+        const ReplayTake *take = &g_takes.list[i];
+
+        if (take->input < from || take->input > to) {
+            continue;
+        }
+        port_PutWord(out + at, take->input);
+        port_PutWord(out + at + WORD_BYTES,
+                     take->kind | ((u32)take->answer << TAKE_KIND_BITS));
+        port_PutWord(out + at + 2 * WORD_BYTES, (u32)take->words[0]);
+        port_PutWord(out + at + 3 * WORD_BYTES, (u32)take->words[1]);
+        at += TAKE_WORDS * WORD_BYTES;
+        if (at == sizeof(out)) {
+            ok = port_HostAppend(file, out, at);
+            at = 0;
+        }
+    }
+    return ok && (at == 0 || port_HostAppend(file, out, at));
 }
 
 /* The fight's file, its start compressed: written beside, then given its
@@ -2100,6 +2283,10 @@ static void port_ReplayWrite(void) {
         ok &= at != 0 && port_AppendChunk(file, TAG_LEAD, inputs, at);
         at = port_LeadPackCards(inputs, g_rec.packed_room);
         ok &= at != 0 && port_AppendChunk(file, TAG_CARDS, inputs, at);
+    }
+    if (g_rec.online == 0) {
+        ok &= port_TakesWrite(
+            file, port_LeadCovers() ? 0 : g_rec.start_count, g_rec.end_count);
     }
     for (i = 0; i < g_resync.count; i++) {
         u8 chunk[CHUNK_HEAD_BYTES + RESYNC_HEAD_BYTES];
@@ -2484,6 +2671,78 @@ s32 port_ReplayCoverAt(u32 index) {
         return -1;
     }
     return g_play.list[at].cover;
+}
+
+/* The next take of the replay being played, of `kind`, at this input:
+ * NULL where the file has none here. A new input, or a boundary (a
+ * restart, a skip), looks for its first take again. */
+static const ReplayTake *port_PlayTake(u32 kind) {
+    u32 input = g_port_input_count;
+    const ReplayTake *take;
+
+    if (g_play.state != PLAY_ON) {
+        return NULL;
+    }
+    if (g_play.take_seek || input != g_play.take_input) {
+        u32 low = 0;
+        u32 high = g_play.take_count;
+
+        while (low < high) {
+            u32 middle = low + (high - low) / 2;
+
+            if (g_play.takes[middle].input < input) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        g_play.take_next = low;
+        g_play.take_input = input;
+        g_play.take_seek = FALSE;
+    }
+    if (g_play.take_next >= g_play.take_count) {
+        return NULL;
+    }
+    take = &g_play.takes[g_play.take_next];
+    if (take->input != input || take->kind != kind) {
+        return NULL;
+    }
+    g_play.take_next++;
+    return take;
+}
+
+s32 port_ReplayBugfixesAt(u32 index) {
+    const ReplayTake *take = port_PlayTake(TAKE_BUGFIXES);
+
+    if (take == NULL) {
+        return -1;
+    }
+    port_Log("replay: Bug fixes %s with input %u, as its run took it\n",
+             take->answer ? "on" : "off", index);
+    return take->answer;
+}
+
+s32 port_ReplayLinkSide(void) {
+    return g_play.state == PLAY_ON ? g_play.link_side
+                                   : PORT_REPLAY_LINK_NOT_HELD;
+}
+
+/* The link's next answer of the replay being played (port_replay.h). */
+s32 port_ReplayLinkAnswer(s32 kind, s32 *answer, s32 *words) {
+    const ReplayTake *take = port_PlayTake(
+        kind == PORT_LINK_TAKE_MEET ? TAKE_LINK_MEET : TAKE_LINK_RECEIVE);
+
+    *answer = 0;
+    if (take == NULL) {
+        /* the game asked otherwise than it did: its hash will say so */
+        return FALSE;
+    }
+    *answer = take->answer;
+    if (words != NULL) {
+        words[0] = take->words[0];
+        words[1] = take->words[1];
+    }
+    return TRUE;
 }
 
 /* Every frame of a session's fight is known and run as it was: the
@@ -4098,20 +4357,28 @@ static s32 port_ReplayUnpackLead(const u8 *bytes, u32 size) {
     const u8 *chunk;
     u32 chunk_size;
     u32 at;
+    u32 kind;
     u32 count;
     u32 i;
     s32 slot;
 
     if (!port_FindChunk(bytes, size, TAG_LEAD, &chunk, &chunk_size) ||
         chunk_size < (LEAD_HEAD_WORDS + SESSION_WORDS + 1) * WORD_BYTES ||
-        port_GetWord(chunk) != LEAD_VERSION ||
-        (port_GetWord(chunk + WORD_BYTES) != 0 &&
-         port_GetWord(chunk + WORD_BYTES) != LEAD_SESSION &&
-         port_GetWord(chunk + WORD_BYTES) != LEAD_FIGHT)) {
+        port_GetWord(chunk) != LEAD_VERSION) {
         return FALSE;
     }
-    g_play.session = port_GetWord(chunk + WORD_BYTES) == LEAD_SESSION;
-    g_play.fight = port_GetWord(chunk + WORD_BYTES) == LEAD_FIGHT;
+    kind = port_GetWord(chunk + WORD_BYTES);
+    if ((kind & ~(u32)(LEAD_KIND_MASK | LEAD_TAKES)) != 0 ||
+        ((kind & LEAD_KIND_MASK) != 0 &&
+         (kind & LEAD_KIND_MASK) != LEAD_SESSION &&
+         (kind & LEAD_KIND_MASK) != LEAD_FIGHT) ||
+        ((kind & LEAD_TAKES) &&
+         !port_FindChunk(bytes, size, TAG_TAKE, &chunk, &chunk_size))) {
+        return FALSE;
+    }
+    port_FindChunk(bytes, size, TAG_LEAD, &chunk, &chunk_size);
+    g_play.session = (kind & LEAD_KIND_MASK) == LEAD_SESSION;
+    g_play.fight = (kind & LEAD_KIND_MASK) == LEAD_FIGHT;
     g_play.lead_count = port_GetWord(chunk + 2 * WORD_BYTES);
     if (g_play.lead_count > LEAD_MAX ||
         (g_play.fight &&
@@ -4241,6 +4508,66 @@ static s32 port_ReplayUnpackLead(const u8 *bytes, u32 size) {
     return TRUE;
 }
 
+/* TAKE into the playback: FALSE where it is not whole. A file without it
+ * took nothing and had no link. */
+static ReplayTake g_play_takes_few[TAKES_FEW];
+
+/* (the room of a playback's takes: a few of its own, or once more are
+ * read TAKES_MOST given) */
+static s32 port_ReplayUnpackTakes(const u8 *bytes, u32 size) {
+    const u8 *chunk;
+    u32 chunk_size;
+    u32 count;
+    u32 i;
+
+    g_play.link_side = -1;
+    g_play.take_count = 0;
+    g_play.take_next = 0;
+    g_play.take_input = NONE;
+    g_play.take_seek = TRUE;
+    if (g_play.takes == NULL) {
+        g_play.takes = g_play_takes_few;
+        g_play.take_room = TAKES_FEW;
+    }
+    if (!port_FindChunk(bytes, size, TAG_TAKE, &chunk, &chunk_size)) {
+        return TRUE;
+    }
+    if (chunk_size < TAKE_HEAD_WORDS * WORD_BYTES) {
+        return FALSE;
+    }
+    count = port_GetWord(chunk + WORD_BYTES);
+    if (count > TAKES_MOST ||
+        chunk_size < (TAKE_HEAD_WORDS + count * TAKE_WORDS) * WORD_BYTES) {
+        return FALSE;
+    }
+    if (count > g_play.take_room) {
+        ReplayTake *list = port_HostAllocate(TAKES_MOST * sizeof(ReplayTake));
+
+        if (list == NULL) {
+            return FALSE;
+        }
+        g_play.takes = list;
+        g_play.take_room = TAKES_MOST;
+    }
+    g_play.link_side = (s32)port_GetWord(chunk);
+    for (i = 0; i < count; i++) {
+        const u8 *at = chunk + (TAKE_HEAD_WORDS + i * TAKE_WORDS) * WORD_BYTES;
+        ReplayTake *take = &g_play.takes[i];
+        u32 word = port_GetWord(at + WORD_BYTES);
+
+        take->input = port_GetWord(at);
+        take->kind = word & TAKE_KIND_MASK;
+        take->answer = (s32)(word >> TAKE_KIND_BITS);
+        take->words[0] = (s32)port_GetWord(at + 2 * WORD_BYTES);
+        take->words[1] = (s32)port_GetWord(at + 3 * WORD_BYTES);
+        if (i > 0 && take->input < g_play.takes[i - 1].input) {
+            return FALSE;
+        }
+    }
+    g_play.take_count = count;
+    return TRUE;
+}
+
 /* The playback's memory, given once: FALSE where there is none. */
 static s32 port_ReplayPlayRoom(void) {
     u32 size = port_StateSize();
@@ -4328,6 +4655,7 @@ s32 port_PlayReplay(
                           : !port_ReplayUnpackStart(g_play.file, size)) ||
         !port_ReplayUnpackRest(g_play.file, size) ||
         !port_ReplayUnpackResyncs(g_play.file, size) ||
+        !port_ReplayUnpackTakes(g_play.file, size) ||
         (g_play.from_boot && g_play.console_count == 0)) {
         port_ReplayText(why, room, "the file is not whole");
         return FALSE;
@@ -4905,6 +5233,9 @@ static void port_ReplayCheckAll(void) {
 static void port_ReplayPlayBoundary(void) {
     s32 i;
 
+    /* (a state put back here, a restart's or a skip's, is looked for
+     * again in TAKE) */
+    g_play.take_seek = TRUE;
     if (!port_ReplayPlayFrame()) {
         return;
     }

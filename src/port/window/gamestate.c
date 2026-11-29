@@ -5,7 +5,8 @@
  * file, which is compiled as the port's own are, reads them out for
  * those files and has the names the log gives things, and what the
  * window lays over ReBushido's top menu (port_ReadTopMenu). It only
- * reads, but for the settings menu's Bug fixes (port_SetBugfixes). */
+ * reads; the settings menu's Bug fixes is asked of the game, which takes
+ * it in with an input (port_SetBugfixes). */
 #include "common.h"
 #include "port_replay.h"
 #include "window.h"
@@ -321,18 +322,14 @@ s32 port_LoadKind(void) {
  * replay keeps it with. */
 void port_SetTopMenuCovered(s32 on) { port_AskTopMenuCover(on); }
 
-/* The game's own Bug fixes setting, for the settings menu (menu.h). The
- * one thing here that writes the game: the menu sets it while the game is
- * stopped at a frame's boundary, as the options page at boot sets it
- * before the first. */
-s32 port_GetBugfixes(void) { return g_rb_settings.bugfixes; }
+/* The game's own Bug fixes setting, for the settings menu (menu.h): asked
+ * of the game, which takes it in with its next input (pad.c), so that a
+ * replay keeps it with that input (port_top_menu.h); the menu shows the
+ * one asked until then. */
+s32 port_GetBugfixes(void) {
+    s32 asked = port_PendingBugfixes();
 
-void port_SetBugfixes(s32 on) {
-    if (g_rb_settings.bugfixes != (u8)(on != 0)) {
-        /* no input made the change: a fight being recorded cannot be
-         * played back the same */
-        port_ReplayAbandon("Bug fixes was changed in the settings menu");
-        port_ReplayLeadBreak("Bug fixes was changed in the settings menu");
-    }
-    g_rb_settings.bugfixes = (u8)(on != 0);
+    return asked >= 0 ? asked : g_rb_settings.bugfixes;
 }
+
+void port_SetBugfixes(s32 on) { port_AskBugfixes(on); }

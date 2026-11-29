@@ -46,21 +46,29 @@
 #define RULE_GROUP 4
 #define COUNTS_MOST 255
 
+/* A fighter is one of the fight's (`who`): his slot, or in two on two
+ * one of the four (port_duo.h: 0 and 2 the first team, 1 and 3 the
+ * second). */
+#define WHO_MOST PORT_DUO_FIGHTERS
+
 typedef struct {
     u32 at;
     s32 victim;
+    s32 striker;
     PortStatsKill kill;
 } StatsHitNote;
 
 typedef struct {
     u32 at;
     s32 fighter;
+    s32 striker;
     s32 paired;
 } StatsFallNote;
 
 typedef struct {
     u32 seen;
     s32 victim;
+    s32 striker;
     PortStatsKill kill;
 } StatsKillSeen;
 
@@ -88,9 +96,10 @@ static struct {
      * one before them) */
     u32 ring_count[RING];
     u8 ring_fight[RING];
-    s32 has_lethal[2];
-    u32 lethal_seen[2];
-    PortStatsKill lethal[2];
+    s32 has_lethal[WHO_MOST];
+    u32 lethal_seen[WHO_MOST];
+    s32 lethal_by[WHO_MOST];
+    PortStatsKill lethal[WHO_MOST];
     StatsKillSeen kills[KILLS_SEEN];
     s32 kill_count;
     u32 last_decided;
@@ -102,9 +111,10 @@ static struct {
      * boundary of the session */
     s32 pending_ready;
     u32 pending_start;
-    /* its lines: one for each side a person plays (a local fight of two
-     * people has both, port_stats.h's `player`) */
-    PortStatsFight fight[2];
+    /* its lines: one for each fighter a person plays (a local fight of
+     * two people has both, of two on two up to four, port_stats.h's
+     * `player`) */
+    PortStatsFight fight[WHO_MOST];
     s32 fight_count;
     /* the last fight's end counted: a run's own, a session's */
     u32 counted[2];
@@ -152,13 +162,31 @@ static s32 port_PlaceOf(s32 body_point) {
                                          : PORT_STATS_PLACE_NONE;
 }
 
+/* Who is in the game's place `slot` now: the slot, or in two on two the
+ * one of the four the duo put there. */
+static s32 port_StatsWhoIn(s32 slot) {
+    return port_DuoIsOn() ? port_DuoInSlot(slot) : slot != 0;
+}
+
+/* The fighter `who` as he is now (in his slot or kept by the duo). */
+static const Fighter *port_StatsFighterOf(s32 who) {
+    return port_DuoIsOn() ? port_DuoFighterOf(who) : &g_fighters[who != 0];
+}
+
+/* Whom `who` faces on the record's line: the other slot's, or in two on
+ * two the enemy beside him in the pairs (the first of the other team
+ * for a first, the second for a second). */
+static s32 port_StatsFacing(s32 who) {
+    return port_DuoIsOn() ? who ^ 1 : 1 - who;
+}
+
 /* What struck: a thrown thing, a shot, or the striker's blade by the
  * move it struck in. */
 static s32 port_BlowOf(
-    const Fighter *striker, s32 by_object, s32 blade, s32 by_sidearm) {
+    const Fighter *striker, s32 object, s32 blade, s32 by_sidearm) {
     u16 move = striker->move_kind;
 
-    if (by_object == 1) {
+    if (object >= 0) {
         return PORT_STATS_BLOW_THROWN;
     }
     if (by_sidearm || WEAPON_IS_GUN(striker->weapon_id)) {
@@ -183,8 +211,9 @@ static s32 port_BlowOf(
 /* A killing blow noted (port_stats.h): what struck, where, from where;
  * not a blow to one dead already, nor a frame run ahead. */
 void port_StatsHit(const Fighter *victim, s32 body_point, s32 facing,
-                   s32 by_object, s32 blade, s32 by_sidearm, s32 result) {
+                   s32 object, s32 blade, s32 by_sidearm, s32 result) {
     StatsHitNote *note;
+    s32 who;
     s32 i;
 
     if (result != 1 || g_port_ahead || !port_StatsIsOn() ||
@@ -192,8 +221,9 @@ void port_StatsHit(const Fighter *victim, s32 body_point, s32 facing,
         victim->move_kind == MOVE_KIND_DTH) {
         return;
     }
+    who = port_StatsWhoIn(victim->index);
     for (i = 0; i < g_stats.hit_count; i++) {
-        if (g_stats.hits[i].victim == victim->index) {
+        if (g_stats.hits[i].victim == who) {
             /* its first killing blow of the step */
             return;
         }
@@ -203,9 +233,14 @@ void port_StatsHit(const Fighter *victim, s32 body_point, s32 facing,
     }
     note = &g_stats.hits[g_stats.hit_count++];
     note->at = g_port_input_count;
-    note->victim = victim->index != 0;
-    note->kill.blow =
-        (u8)port_BlowOf(victim->other, by_object, blade, by_sidearm);
+    note->victim = who;
+    /* the striker: the other slot's, or a thrown thing's thrower (in two
+     * on two any of the other team, port_DuoObjectOwner) */
+    note->striker = port_StatsWhoIn(victim->index == 0);
+    if (object >= 0 && port_DuoObjectOwner(object) >= 0) {
+        note->striker = port_DuoObjectOwner(object);
+    }
+    note->kill.blow = (u8)port_BlowOf(victim->other, object, blade, by_sidearm);
     note->kill.place = (u8)port_PlaceOf(body_point);
     /* from in front where the game's own fall is (fighter_TakeHit) */
     note->kill.behind = (u8)(facing <= ANGLE_TURN / 4);
@@ -213,6 +248,8 @@ void port_StatsHit(const Fighter *victim, s32 body_point, s32 facing,
                            victim->move_kind == MOVE_KIND_GET_UP);
 }
 
+/* A fighter fell (port_stats.h): noted, who of the fight he is and who
+ * faced him as he fell. */
 void port_StatsFell(const Fighter *fighter) {
     StatsFallNote *note;
 
@@ -221,7 +258,8 @@ void port_StatsFell(const Fighter *fighter) {
     }
     note = &g_stats.falls[g_stats.fall_count++];
     note->at = g_port_input_count;
-    note->fighter = fighter->index != 0;
+    note->fighter = port_StatsWhoIn(fighter->index);
+    note->striker = port_StatsWhoIn(fighter->index == 0);
     note->paired = fighter->move_kind == MOVE_KIND_PAIRED;
 }
 
@@ -262,8 +300,9 @@ static void port_StatsForgetFight(void) {
 
     port_StatsForgetNotes();
     g_stats.kill_count = 0;
-    g_stats.has_lethal[0] = FALSE;
-    g_stats.has_lethal[1] = FALSE;
+    for (i = 0; i < WHO_MOST; i++) {
+        g_stats.has_lethal[i] = FALSE;
+    }
     g_stats.pending = FALSE;
     g_stats.last_decided = 0;
     g_stats.before_decided = 0;
@@ -288,7 +327,7 @@ static void port_StatsRollBack(u32 count) {
         }
     }
     g_stats.kill_count = kept;
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < WHO_MOST; i++) {
         if (g_stats.has_lethal[i] && g_stats.lethal_seen[i] > count) {
             g_stats.has_lethal[i] = FALSE;
         }
@@ -307,7 +346,8 @@ static void port_StatsRollBack(u32 count) {
 
 /* A kill seen at the boundary `count`: the oldest let go where there are
  * too many. */
-static void port_StatsSeeKill(u32 count, s32 victim, const PortStatsKill *of) {
+static void port_StatsSeeKill(
+    u32 count, s32 victim, s32 striker, const PortStatsKill *of) {
     if (g_stats.kill_count >= KILLS_SEEN) {
         s32 i;
 
@@ -318,6 +358,7 @@ static void port_StatsSeeKill(u32 count, s32 victim, const PortStatsKill *of) {
     }
     g_stats.kills[g_stats.kill_count].seen = count;
     g_stats.kills[g_stats.kill_count].victim = victim;
+    g_stats.kills[g_stats.kill_count].striker = striker;
     g_stats.kills[g_stats.kill_count].kill = *of;
     g_stats.kill_count++;
 }
@@ -332,12 +373,14 @@ static void port_StatsTakeNotes(u32 count) {
         if (note->at <= count) {
             g_stats.has_lethal[note->victim] = TRUE;
             g_stats.lethal_seen[note->victim] = count;
+            g_stats.lethal_by[note->victim] = note->striker;
             g_stats.lethal[note->victim] = note->kill;
         }
     }
     for (i = 0; i < g_stats.fall_count; i++) {
         const StatsFallNote *note = &g_stats.falls[i];
         s32 victim = note->fighter;
+        s32 striker = note->striker;
         PortStatsKill kill;
 
         if (note->at > count) {
@@ -346,6 +389,7 @@ static void port_StatsTakeNotes(u32 count) {
         if (g_stats.has_lethal[victim] &&
             g_stats.lethal_seen[victim] + LETHAL_WITHIN >= count) {
             kill = g_stats.lethal[victim];
+            striker = g_stats.lethal_by[victim];
         } else {
             kill.blow = (u8)(note->paired ? PORT_STATS_BLOW_PAIRED
                                           : PORT_STATS_BLOW_OTHER);
@@ -355,16 +399,18 @@ static void port_StatsTakeNotes(u32 count) {
         }
         /* (the blow is kept: a rollback to between the two runs the fall
          * again, not the blow) */
-        port_StatsSeeKill(count, victim, &kill);
+        port_StatsSeeKill(count, victim, striker, &kill);
     }
 }
 
-/* The player's side in a session's fight: the lowest of the program's
- * own pads; in a room's tournament's match (a session's tournament of
- * two, port_tournament.h, whose sides the tournament seats) the side of
- * the entrant one of this program's pads plays, or -1 where none does
- * (the CPU's part, carried for a match of others). */
-static s32 port_StatsSessionSide(void) {
+/* The player's fighter in a session's fight (`who`): the lowest of the
+ * program's own pads (in two on two the pad is the fighter: a team is a
+ * slot, the first and third pads, the second and fourth, port_duo.h); in
+ * a room's tournament's match (a session's tournament of two,
+ * port_tournament.h, whose sides the tournament seats) the fighter of the
+ * entrant one of this program's pads plays, his own or his partner, or -1
+ * where none does (the CPU's part, carried for a match of others). */
+static s32 port_StatsSessionWho(void) {
     const PortTournament *tournament = &g_port_tournament;
     u32 mask = port_NetplayLocalPads();
     s32 pad;
@@ -377,47 +423,53 @@ static s32 port_StatsSessionSide(void) {
                 &tournament->setup.entrant[tournament->side_entrant[side] &
                                            (PORT_BRACKET_MOST - 1)];
 
-            if ((entrant->pad < PORT_TOURNAMENT_PADS &&
-                 ((mask >> entrant->pad) & 1)) ||
-                (tournament->setup.teams &&
-                 entrant->partner_pad < PORT_TOURNAMENT_PADS &&
-                 ((mask >> entrant->partner_pad) & 1))) {
+            if (entrant->pad < PORT_TOURNAMENT_PADS &&
+                ((mask >> entrant->pad) & 1)) {
                 return side;
+            }
+            if (tournament->setup.teams &&
+                entrant->partner_pad < PORT_TOURNAMENT_PADS &&
+                ((mask >> entrant->partner_pad) & 1)) {
+                return port_DuoIsOn() ? side + 2 : side;
             }
         }
         return -1;
     }
     for (pad = 0; pad < 4; pad++) {
         if ((mask >> pad) & 1) {
-            /* a team is a slot: the first and third pads, the second
-             * and fourth (port_duo.h) */
-            return pad & 1;
+            return port_DuoIsOn() ? pad : pad & 1;
         }
     }
     return 0;
 }
 
-/* Whose line the side `side` of a local fight is (port_stats.h's
- * `player`), or 0 where the CPU plays it: in a local tournament the pad
- * of the entrant who plays it; otherwise the first player's where he is
- * the only person, and where both sides are people side 0 the first's
- * and side 1 the second's. */
-static s32 port_StatsPlayerOfSide(s32 side) {
+/* Whose line the fighter `who` of a local fight is (port_stats.h's
+ * `player`), or 0 where the CPU plays him: in a local tournament the pad
+ * of the entrant who plays him (his partner's, for a team's second);
+ * otherwise a team's second's is his pad's (the third, the fourth), and a
+ * first's the first player's where the other side's first is the CPU's,
+ * and where both are people side 0 the first's and side 1 the second's. */
+static s32 port_StatsPlayerOfWho(s32 who) {
     const PortTournament *tournament = &g_port_tournament;
+    s32 side = who & 1;
 
-    if (g_fighters[side].is_cpu) {
+    if (port_StatsFighterOf(who)->is_cpu) {
         return 0;
     }
     if (port_TournamentIsPlaying() && !tournament->online) {
         const PortTournamentEntrant *entrant =
             &tournament->setup.entrant[tournament->side_entrant[side] &
                                        (PORT_BRACKET_MOST - 1)];
+        s32 pad = who >= 2 ? entrant->partner_pad : entrant->pad;
 
-        if (entrant->pad < PORT_TOURNAMENT_PADS) {
-            return entrant->pad + PORT_STATS_PLAYER_FIRST;
+        if (pad < PORT_TOURNAMENT_PADS) {
+            return pad + PORT_STATS_PLAYER_FIRST;
         }
     }
-    if (g_fighters[1 - side].is_cpu) {
+    if (who >= 2) {
+        return who + PORT_STATS_PLAYER_FIRST;
+    }
+    if (port_StatsFighterOf(1 - side)->is_cpu) {
         return PORT_STATS_PLAYER_FIRST;
     }
     return side + PORT_STATS_PLAYER_FIRST;
@@ -441,14 +493,18 @@ static u8 port_ResultFor(s32 me, s32 side_won) {
                                  : PORT_STATS_LOST);
 }
 
-/* The line of the side `me` (whose line it is, `player`; a person
+/* The line of the fighter `who` (whose line it is, `player`; a person
  * opponent's, `against`) made of the game's state at the boundary
  * `count` where the fight was decided, `side_won` its winner's side (2:
- * drawn). */
-static void port_StatsMake(PortStatsFight *line, s32 me, s32 player,
+ * drawn): his side's result, his own kills each way, and the fighter he
+ * faces (port_StatsFacing) the opponent, whose wounds are those given. */
+static void port_StatsMake(PortStatsFight *line, s32 who, s32 player,
                            s32 against, u32 count, s32 side_won, s32 how) {
     const PortMatch *match = &g_port_match;
+    s32 me = who & 1;
     s32 other = 1 - me;
+    const Fighter *mine = port_StatsFighterOf(who);
+    const Fighter *theirs = port_StatsFighterOf(port_StatsFacing(who));
     u32 start = g_stats.fight_start > g_stats.last_decided
                     ? g_stats.fight_start
                     : g_stats.last_decided;
@@ -474,13 +530,13 @@ static void port_StatsMake(PortStatsFight *line, s32 me, s32 player,
     line->teams = (u8)(port_DuoIsOn() ? 2 : 1);
     line->side = (u8)me;
     line->stage = g_fight_stage;
-    line->fighter[0] = g_fighters[me].roster_id;
-    line->weapon[0] = g_fighters[me].weapon_id;
-    line->fighter[1] = g_fighters[other].roster_id;
-    line->weapon[1] = g_fighters[other].weapon_id;
-    line->cpu = (s8)(!g_fighters[other].is_cpu ? PORT_STATS_PERSON
-                     : port_CpuPlays(other)    ? port_GetCpuLevel(other)
-                                               : PORT_CPU_ORIGINAL);
+    line->fighter[0] = mine->roster_id;
+    line->weapon[0] = mine->weapon_id;
+    line->fighter[1] = theirs->roster_id;
+    line->weapon[1] = theirs->weapon_id;
+    line->cpu = (s8)(!theirs->is_cpu        ? PORT_STATS_PERSON
+                     : port_CpuPlays(other) ? port_GetCpuLevel(other)
+                                            : PORT_CPU_ORIGINAL);
     if (port_TournamentIsPlaying()) {
         /* a tournament's fight: its CPU's level the entrant's, and the
          * tournament's date (port_tournament.h); a room's match is a
@@ -501,8 +557,8 @@ static void port_StatsMake(PortStatsFight *line, s32 me, s32 player,
     line->result = port_ResultFor(me, side_won);
     line->how = (u8)how;
     line->frames = end - start;
-    port_StatsWounds(&g_fighters[me], line->wounds_taken);
-    port_StatsWounds(&g_fighters[other], line->wounds_given);
+    port_StatsWounds(mine, line->wounds_taken);
+    port_StatsWounds(theirs, line->wounds_given);
     line->given.blow = PORT_STATS_BLOW_NONE;
     line->taken.blow = PORT_STATS_BLOW_NONE;
     for (i = 0; i < (u32)g_stats.kill_count; i++) {
@@ -511,11 +567,11 @@ static void port_StatsMake(PortStatsFight *line, s32 me, s32 player,
         if (seen->seen <= g_stats.last_decided || seen->seen > count) {
             continue;
         }
-        if (seen->victim == me) {
+        if (seen->victim == who) {
             if (line->kills_taken++ == 0) {
                 line->taken = seen->kill;
             }
-        } else if (line->kills_given++ == 0) {
+        } else if (seen->striker == who && line->kills_given++ == 0) {
             line->given = seen->kill;
         }
     }
@@ -582,29 +638,33 @@ static void port_StatsMake(PortStatsFight *line, s32 me, s32 player,
 }
 
 /* A fight's end seen at the boundary `count`: its lines made (online the
- * program's player's; at one PC one for each side a person plays),
- * waiting to be final. None where no person plays it, or in training. */
+ * program's player's; at one PC one for each fighter a person plays, in
+ * two on two the teams' seconds too), waiting to be final. None where no
+ * person plays it, or in training. */
 static void port_StatsDecide(u32 count, s32 side_won, s32 how) {
-    s32 side;
+    s32 who;
 
     g_stats.fight_count = 0;
     if (g_fight_mode == FIGHT_MODE_PRACTICE) {
         /* (the game's own practice) */
     } else if (port_IsNetplayOn()) {
-        side = port_StatsSessionSide();
-        if (side >= 0) {
-            port_StatsMake(&g_stats.fight[0], side, PORT_STATS_PLAYER_FIRST, 0,
+        who = port_StatsSessionWho();
+        if (who >= 0) {
+            port_StatsMake(&g_stats.fight[0], who, PORT_STATS_PLAYER_FIRST, 0,
                            count, side_won, how);
             g_stats.fight_count = 1;
         }
     } else {
-        for (side = 0; side < 2; side++) {
-            s32 player = port_StatsPlayerOfSide(side);
+        s32 fighters = port_DuoIsOn() ? PORT_DUO_FIGHTERS : 2;
+
+        for (who = 0; who < fighters; who++) {
+            s32 player = port_StatsPlayerOfWho(who);
 
             if (player != 0) {
                 port_StatsMake(
-                    &g_stats.fight[g_stats.fight_count++], side, player,
-                    port_StatsPlayerOfSide(1 - side), count, side_won, how);
+                    &g_stats.fight[g_stats.fight_count++], who, player,
+                    port_StatsPlayerOfWho(port_StatsFacing(who)), count,
+                    side_won, how);
             }
         }
     }

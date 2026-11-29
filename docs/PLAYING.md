@@ -1851,7 +1851,12 @@ second player's fights, the first row of Stats is **Whose record**:
 **Left** and **Right** (or Enter) change the player, and the totals and
 every list but Tournaments are his; the title says whose. A fight
 against the CPU, Story, Slash and every fight online are Player 1's,
-whichever pad plays them.
+whichever pad plays them. In two on two with four players the third and
+fourth pads' partners keep theirs too, Player 3's and Player 4's (a
+CPU's partner keeps none), and each line is the player's own fighter's:
+his team's win or loss, the kills he struck and took himself, and as
+his opponent the enemy beside him (the other team's first for a first,
+its second for a second).
 
 | Row | What it lists |
 |---|---|

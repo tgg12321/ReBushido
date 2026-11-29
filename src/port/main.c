@@ -903,20 +903,19 @@ s32 port_Main(s32 argc, char **argv) {
             }
             net_addresses |= 2;
         } else if (port_TextsEqual(word, "--link-side")) {
-            port_ReplayLeadBreak("the program began a session or a link");
             if (!port_ParseNumber(argv[++i], &link_side) || link_side < 0 ||
                 link_side > 1) {
                 port_UsageError("--link-side takes 0 or 1, not ", argv[i]);
             }
         } else if (port_TextsEqual(word, "--netplay")) {
-            port_ReplayLeadBreak("the program began a session or a link");
+            port_ReplayLeadBreak("the program began a session");
             if (!port_ParseNumber(argv[++i], &netplay_pad) || netplay_pad < 1 ||
                 netplay_pad > PORT_PADS) {
                 port_UsageError("--netplay takes 1 or 2, not ", argv[i]);
             }
         } else if (port_TextsEqual(word, "--host") ||
                    port_TextsEqual(word, "--join")) {
-            port_ReplayLeadBreak("the program began a session or a link");
+            port_ReplayLeadBreak("the program began a session");
             if (session_role != PORT_SESSION_NONE) {
                 port_UsageError("--host or --join, once: ", word);
             }

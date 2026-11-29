@@ -964,6 +964,14 @@ before they strike. The first player is cut down at frame 687.
 | 32-bit, 10 s | 2,132 | 0 | the same |
 | 64-bit, `--latency 5 --loss 10`, 45 s | 2,132 | 254 | the same 2,369 lines |
 
+Since 2026-11-29 each console keeps its replay of the link's fight (it
+kept none), with each answer of the link's to the game in it (TAKE;
+PORT.md, "Across builds: the lead-in", *What the game took that is no
+input*), and the fights after a link's game keep their lead-in: a replay
+plays with no link, the cable's calls answered from the file.
+`port_net.py link` plays each console's file from its start and from
+power on, by both sizes.
+
 The two consoles' traces are the same line for line although their
 cameras differ: the traced values are the fighters', the screen's and
 the random numbers, which the two compute alike. What this mode costs is

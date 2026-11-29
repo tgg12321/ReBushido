@@ -102,9 +102,13 @@ enum {
 
 /* Whose record a fight's line is (`player`): the PC's player, 1 (every
  * line of a record before version 3, and every fight online), or in a
- * local fight of two people the second's too: each side a person plays
- * has a line of its own, side 0 the first player's and side 1 the
- * second's, or in a local tournament the pad that plays it (1 to 4). */
+ * local fight of two people the second's too: each fighter a person plays
+ * has a line of its own, side 0's first the first player's and side 1's
+ * the second's, in two on two each team's second his pad's (the third,
+ * the fourth), or in a local tournament the pad that plays him (1 to 4).
+ * A line of two on two is its fighter's own: his side's result, the
+ * kills he struck and took, and as the opponent the enemy beside him in
+ * the pairs (a first's the other first, a second's the other second). */
 #define PORT_STATS_PLAYER_FIRST 1
 #define PORT_STATS_PLAYERS 4
 
@@ -340,9 +344,11 @@ extern const char *port_StatsModeWord(s32 by_mode);
 /* ---- what the game calls (stats.c, under RB_PORT) ---- */
 
 /* A blow struck `victim` (fighter_TakeHit, by a blade or a thrown thing
- * or a shot; `result` its answer, 1 for a kill): what killed it, noted. */
+ * or a shot; `result` its answer, 1 for a kill): what killed it, and who
+ * struck, noted. `object` is the thrown thing's number in g_object_pool,
+ * or -1 for a blade or a shot. */
 extern void port_StatsHit(
-    const struct Fighter *victim, s32 body_point, s32 facing, s32 by_object,
+    const struct Fighter *victim, s32 body_point, s32 facing, s32 object,
     s32 blade, s32 by_sidearm, s32 result);
 /* `fighter` fell this frame (fighter_Update: the move of death begins, or
  * a paired move's blow landed). */

@@ -50,6 +50,27 @@ PortTopMenu g_port_top_menu;
 
 s32 port_AskedTopMenuCover(void) { return -1; }
 
+/* ... nor the settings menu's Bug fixes, nor a session (pad.c's
+ * port_TakeBugfixes) */
+RbSettings g_rb_settings;
+
+s32 port_IsNetplayOn(void) { return FALSE; }
+
+s32 port_AskedBugfixes(u32 input) {
+    (void)input;
+    return -1;
+}
+
+s32 port_ReplayBugfixesAt(u32 index) {
+    (void)index;
+    return -1;
+}
+
+void port_ReplayTookBugfixes(u32 index, s32 on) {
+    (void)index;
+    (void)on;
+}
+
 /* ... nor training, which leaves the input as it is outside its fights */
 void port_TrainingTakeInput(struct PortInput *input) { (void)input; }
 
