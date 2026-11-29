@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """A weapon's own bank of sounds for a mod (docs/MODS.md, "A mod's
-weapon on the select screens", "Its own bank of sounds"): the VAB pack a mod's weapon names with `bank = KEY`, its
-`sounds/KEY.se`, which the port loads in place of the fighter's bank of the
-game's weapons' file (snd_LoadWeaponVabs, src/main/resource_weapon.c).
+weapon on the select screens", "Its own bank of sounds"): the VAB pack a
+mod's weapon names with `bank = KEY`, its `sounds/KEY.se`, which the port
+loads in place of the fighter's bank of the game's weapons' file
+(snd_LoadWeaponVabs, src/main/resource_weapon.c).
 
     python3 tools/weapon_bank.py list IMAGE.cue
     python3 tools/weapon_bank.py extract IMAGE.cue --kind 8 [--set 1] -o out.se
