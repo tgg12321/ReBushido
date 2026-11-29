@@ -873,7 +873,10 @@ against the CPU of three opponents to its count (Kills Completed!), and
 The **memory card's** pages with a card in are `card`, the options'
 memory card page with a new card in each slot (save, save again over it,
 load), and `card-boot`, the game started with the card `card` saved on
-(its question, the load): the one tour that waits for another. The
+(its question, the load): the one tour that waits for another. A
+player's first start (`tools/port_prepare.py`) plays every tour but
+these two (`port_art.PLAYER_MODES`), which would save on the player's
+own card; their lettering is the built-in mods'. The
 `slash` tour writes three best times into the save as the menu begins
 (01'34"56, 07'38"93, 09'52"96), so its page and the table after the run
 draw all ten digits.

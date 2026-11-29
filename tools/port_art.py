@@ -455,6 +455,12 @@ after = 300
 shot = false
 '''
 
+# The tours the player's own first start plays (tools/port_prepare.py): all
+# but the card's, whose runs would save on the player's own card (a run
+# there is given no card of its own) and whose lettering is the built-in
+# mods' alone
+PLAYER_MODES = [m for m in MODES if m not in CARD_MODES and m not in AFTER]
+
 
 def tour_args(mode, work=None):
     """What the tour's run is given besides its plan: for a tour with

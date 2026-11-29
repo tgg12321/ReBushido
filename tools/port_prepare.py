@@ -156,7 +156,7 @@ def plans(symbols, scratch):
     names = playtest.header_names()
     toml = os.path.join(scratch, 'tour.toml')
     out = {}
-    for mode in port_art.MODES:
+    for mode in port_art.PLAYER_MODES:
         lines = port_art.plan_lines(mode, playtest, names, scratch, ART_LIMIT)
         out['art-%s.plan' % mode] = '\n'.join(lines) + '\n'
     remaster.PROGRAM = os.path.relpath(playtest.PORT_PROGRAM, remaster.ROOT)
@@ -283,7 +283,7 @@ def make_art(args, progress, staging):
     dump = os.path.join(args.work, 'art-dump')
     os.makedirs(dump, exist_ok=True)
     runs = [(mode, os.path.join(args.plans, 'art-%s.plan' % mode), os.path.join(args.work, 'art-runs', mode), dump)
-            for mode in port_art.MODES]
+            for mode in port_art.PLAYER_MODES]
     # as many at once as port_art.dump plays them
     jobs, args.jobs = args.jobs, max(args.jobs, min(len(runs), port_art.DUMP_JOBS))
     run_all(args, runs, progress, WEIGHTS['art-dump'], 'the screens played', where=True)
