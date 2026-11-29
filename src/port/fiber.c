@@ -215,6 +215,56 @@ __asm__(
     "    ret\n");
 #endif
 
+/* The bottom of the part of the game's stack the state keeps, for
+ * port_FiberClearUnderCaller (port_platform.h), which pops its own return
+ * address first and jumps back to it, so that nothing of its own call is
+ * left either: a word at a time up to the caller's stack pointer. */
+PortAddress g_port_dead_stack_bottom =
+    (PortAddress)(PORT_STACK_ADDR + PORT_STACK_SIZE - PORT_STACK_KEPT);
+
+#if defined(__x86_64__)
+__asm__(
+    ".text\n"
+    ".globl port_FiberClearUnderCaller\n"
+#if !defined(_WIN32)
+    ".type port_FiberClearUnderCaller, @function\n"
+#endif
+    "port_FiberClearUnderCaller:\n"
+    "    popq %rdx\n"
+    "    movq g_port_dead_stack_bottom(%rip), %rcx\n"
+    "1:\n"
+    "    cmpq %rsp, %rcx\n"
+    "    jae 2f\n"
+    "    movq $0, (%rcx)\n"
+    "    addq $8, %rcx\n"
+    "    jmp 1b\n"
+    "2:\n"
+    "    jmp *%rdx\n");
+#else
+__asm__(
+    ".text\n"
+#if defined(_WIN32)
+    ".globl _port_FiberClearUnderCaller\n"
+    "_port_FiberClearUnderCaller:\n"
+    "    popl %edx\n"
+    "    movl _g_port_dead_stack_bottom, %ecx\n"
+#else
+    ".globl port_FiberClearUnderCaller\n"
+    ".type port_FiberClearUnderCaller, @function\n"
+    "port_FiberClearUnderCaller:\n"
+    "    popl %edx\n"
+    "    movl g_port_dead_stack_bottom, %ecx\n"
+#endif
+    "1:\n"
+    "    cmpl %esp, %ecx\n"
+    "    jae 2f\n"
+    "    movl $0, (%ecx)\n"
+    "    addl $4, %ecx\n"
+    "    jmp 1b\n"
+    "2:\n"
+    "    jmp *%edx\n");
+#endif
+
 void port_FiberClearDeadStack(void) {
     port_FiberClearBelow(
         (PortAddress)ADDR(PORT_STACK_ADDR + PORT_STACK_SIZE - PORT_STACK_KEPT));

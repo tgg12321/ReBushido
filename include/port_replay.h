@@ -60,17 +60,17 @@ extern void port_SetReplaySlice(u32 microseconds);
  * a fight being recorded when this goes off is let go. */
 extern void port_SetReplayRecording(s32 on);
 /* The fight being recorded is let go, and why, for the log: something
- * changed the game's state that no input did (the settings menu's Bug
- * fixes). */
+ * changed the game's state in the middle of it that its start and inputs
+ * do not hold (the settings menu's Bug fixes, taken with an input). */
 extern void port_ReplayAbandon(const char *why);
 
 /* The state at power on, kept once before the first step (main.c): a
  * replay of another build's is played from it. */
 extern void port_ReplayKeepBoot(void);
 /* The run is not whole from power on from here on, and why: something
- * changed the game that is neither an input nor the setup a replay keeps
- * (a play test's poke, the settings menu's Bug fixes), or the run did not
- * begin as a plain one does (--fight, called before port_ReplayKeepBoot).
+ * changed the game that is neither an input nor the setup nor what TAKE
+ * keeps (a play test's poke), or the run did not begin as a plain one
+ * does (a session begun with the program, before port_ReplayKeepBoot).
  * Its fights' replays play only on a build of this one's core after it. */
 extern void port_ReplayLeadBreak(const char *why);
 
@@ -98,6 +98,31 @@ extern s32 port_ReplayCoverAt(u32 index);
  * or FALSE where it keeps none. */
 extern void port_ReplayTookMovieRead(u32 read, u32 word);
 extern s32 port_ReplayMovieRead(u32 read, u32 *word);
+
+/* What the game takes in that is neither an input nor the setup, kept
+ * with the input it came with (TAKE, docs/PORT.md, "Across builds: the
+ * lead-in"), so that another build plays the run from power on through
+ * it: the settings menu's Bug fixes as the game took it at input
+ * `index` (pad.c); and the one the replay being played kept with it, or
+ * -1. */
+extern void port_ReplayTookBugfixes(u32 index, s32 on);
+extern s32 port_ReplayBugfixesAt(u32 index);
+
+/* The link cable (net.c; docs/NETPLAY.md, section 11): the other
+ * console is no input, so what each call of the game's asked of it
+ * answered is kept, in order (`kind` PORT_LINK_TAKE_...; its answer, and
+ * a packet's two words), and while a replay plays its calls are
+ * answered from the file, the network not touched:
+ * port_ReplayLinkSide is the link's side in the run being played (-1 for
+ * none), or PORT_REPLAY_LINK_NOT_HELD where no replay plays; and
+ * port_ReplayLinkAnswer gives the next answer of the kind (FALSE where
+ * the file has none here: the game went otherwise). */
+enum { PORT_LINK_TAKE_MEET = 1, PORT_LINK_TAKE_RECEIVE = 2 };
+
+#define PORT_REPLAY_LINK_NOT_HELD (-2)
+extern void port_ReplayTookLink(s32 kind, s32 answer, const s32 *words);
+extern s32 port_ReplayLinkSide(void);
+extern s32 port_ReplayLinkAnswer(s32 kind, s32 *answer, s32 *words);
 
 /* The disc the game runs from, whose runs of bytes a fight's start is
  * not written with (main.c); and each sector the game reads from it

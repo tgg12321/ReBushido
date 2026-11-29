@@ -16,7 +16,10 @@ and fight_chosen's, a run begun with a fight chosen (`--fight ...
 --fight-cpu`), whose lead-in keeps the fight; and weapon_chosen's, runs
 begun with a mod's weapon or arena chosen (`--weapon 1=kanabo`,
 `--arena`, `--fight` on an arena), whose files name the choice and are
-played by programs begun without it. Every fight is a file. Then every file is played back headlessly by both
+played by programs begun without it; and bugfixes', port_game's plan with
+the settings menu's Bug fixes turned on at the select screen (a plan's
+`bugfixes` line, as the window's menu asks it), which the game takes with
+an input and the lead-in keeps (TAKE). Every fight is a file. Then every file is played back headlessly by both
 programs with `--replay-check`: the program that recorded it must play it
 from its start to its end with every state hash the one recorded, and
 again from power on (`--replay-from-boot`, its lead-in) with every hash;
@@ -531,6 +534,105 @@ def check_weapon_chosen(report, out):
     return count
 
 
+# The settings menu's Bug fixes asked at the select screen (the plan's
+# fourth checkpoint), as the window's menu asks it (port_top_menu.h): the
+# game takes it with an input, which the lead-in keeps (TAKE).
+BUGFIXES_LINE = 'bugfixes 4 20 1'
+TAKE_BUGFIXES = 1
+LEAD_TAKES = 0x100
+
+
+def takes_of(path):
+    """A replay's TAKE: (the link's side, [(input, kind, answer, word, word)])."""
+    take = read_replay(path)[0].get('TAKE')
+    if take is None:
+        return None, []
+    side, count = struct.unpack('<iI', take[:8])
+    out = []
+    for i in range(count):
+        at, kind, w0, w1 = struct.unpack('<IIii', take[8 + 16 * i:24 + 16 * i])
+        out.append((at, kind & 0xFF, kind >> 8, w0, w1))
+    return side, out
+
+
+def without_takes(path, out):
+    """A copy of a replay whose TAKE holds none of its takes, as a build
+    that lost them would play it."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    parts, at = [data[:12]], 12
+    while at + 8 <= len(data):
+        tag, size = data[at:at + 4], struct.unpack('<I', data[at + 4:at + 8])[0]
+        if tag == b'TAKE':
+            body = data[at + 8:at + 12] + struct.pack('<I', 0)
+            parts.append(tag + struct.pack('<I', len(body)) + body)
+        else:
+            parts.append(data[at:at + 8 + size])
+        at += 8 + size
+    with open(out, 'wb') as f:
+        f.write(b''.join(parts))
+    return out
+
+
+def check_bugfixes(report, out):
+    """port_game's plan with Bug fixes turned on in its select screen, on
+    both sizes: the fight's replay keeps its lead-in, the change in TAKE
+    at the input the game took it with, and plays as check_folder's do
+    (from power on by both sizes, every hash). Without the take the
+    program that recorded it, played from power on, finds the fight's
+    start is not the one recorded."""
+    folder = os.path.join(out, 'bugfixes')
+    replays = os.path.join(folder, 'replays')
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)
+    os.makedirs(replays)
+    for bits, program in sorted(PROGRAMS.items()):
+        program = os.path.join(REPO, program)
+        run = os.path.join(folder, '%d' % bits)
+        os.makedirs(run)
+        plan = port_rollback.write_plan(program, 'port_game', run)
+        with open(plan, 'a', encoding='utf-8', newline='\n') as f:
+            f.write(BUGFIXES_LINE + '\n')
+        cmd = [program, '--image', playtest.RETAIL_CUE, '--plan', plan, '--no-cards', '--out', run,
+               '--replays', replays]
+        with open(os.path.join(run, 'rec.out'), 'wb') as o, open(os.path.join(run, 'rec.err'), 'wb') as e:
+            subprocess.run(cmd, cwd=REPO, stdout=o, stderr=e, stdin=subprocess.DEVNULL, timeout=SECONDS)
+    files = sorted(os.path.join(replays, f) for f in os.listdir(replays) if f.endswith('.rbr'))
+    report.check(len(files) == 2, 'bugfixes: a fight recorded by each size (%d files)' % len(files))
+    for path in files:
+        chunks, meta = read_replay(path)
+        side, takes = takes_of(path)
+        kind = struct.unpack('<I', chunks['LEAD'][4:8])[0] if 'LEAD' in chunks else 0
+        start = int(meta.get('start_count', 0))
+        report.check(meta.get('bugfixes') == '1' and has_lead(path) and kind & LEAD_TAKES and side == -1 and
+                     len(takes) == 1 and takes[0][1] == TAKE_BUGFIXES and takes[0][2] == 1 and takes[0][0] < start,
+                     'bugfixes: %s: fought with Bug fixes on, its lead-in kept, the change at input %s of %d '
+                     'before the fight (TAKE %s, LEAD %#x)'
+                     % (os.path.basename(path), takes[0][0] if takes else '-', start, takes, kind))
+    count = check_folder(report, 'bugfixes', replays, [])
+    # port_game's fight is the same with Bug fixes as without (the console's
+    # hashes are), and the game's own variables after its marks, the
+    # setting's among them, are saved but not hashed: so the playback's
+    # log says where it took the change, and without the take it takes none
+    for path in files[:1]:
+        lost = without_takes(path, os.path.join(folder, 'without_takes.rbr'))
+        for bits, program in sorted(PROGRAMS.items()):
+            for name, played in (('', path), (' without its take', lost)):
+                cmd = [os.path.join(REPO, program), '--image', playtest.RETAIL_CUE, '--no-cards',
+                       '--replay-from-boot', '--replay-check', played]
+                done = subprocess.run(cmd, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                      stdin=subprocess.DEVNULL, timeout=SECONDS)
+                took = [line for line in done.stderr.decode('utf-8', 'replace').splitlines()
+                        if 'Bug fixes on with input' in line]
+                want = ['with input %d,' % takes_of(path)[1][0][0]] if not name else []
+                report.check(done.returncode == 0 and [w for w in want if any(w in t for t in took)] == want and
+                             len(took) == len(want),
+                             'bugfixes: %d-bit from power on%s: %s (exit %d)'
+                             % (bits, name, 'Bug fixes taken with the input the run took it with'
+                                if want else 'no Bug fixes taken', done.returncode))
+    return count
+
+
 def check_differ(report, out, replays):
     """port_game's first fight from power on with an input of the run
     changed (--replay-differ: as another game, which went otherwise
@@ -598,6 +700,8 @@ def main(argv):
         count += check_fight_chosen(report, out, replays)
     if wanted('weapon_chosen'):
         count += check_weapon_chosen(report, out)
+    if wanted('bugfixes'):
+        count += check_bugfixes(report, out)
     mods = port_stage_select.make_mods(out)
     values = {'host': port_stage_select.ARENA_HOST, 'all': port_stage_select.ALL_UNLOCKS,
               'default': port_stage_select.DEFAULT_UNLOCKS, 'rooftop': port_stage_select.ROOFTOP}

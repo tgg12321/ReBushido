@@ -136,6 +136,9 @@ static void link_PickSide(void) {
      * told which side it is */
     if (port_LinkIsUp()) {
         g_link_side = port_LinkSide();
+        /* nothing of the host's left on the game's stack below this
+         * (port_platform.h) */
+        port_FiberClearUnderCaller();
         return;
     }
 #endif
@@ -195,7 +198,10 @@ static s32 link_SendPacket(void *packet) {
 #if RB_PORT
     /* the port's cable: a datagram of the packet's two words */
     if (port_LinkIsUp()) {
-        return port_LinkSend(g_link_send_pad_word, g_link_send_check_word);
+        s32 sent = port_LinkSend(g_link_send_pad_word, g_link_send_check_word);
+
+        port_FiberClearUnderCaller();
+        return sent;
     }
 #endif
 
@@ -255,7 +261,10 @@ static s32 link_ReceivePacket(void) {
     /* the port's cable: the other console's next datagram, which is
      * waited for in the PC's time, or it has gone */
     if (port_LinkIsUp()) {
-        if (!port_LinkReceive(g_link_recv_packet)) {
+        s32 got = port_LinkReceive(g_link_recv_packet);
+
+        port_FiberClearUnderCaller();
+        if (!got) {
             return 0;
         }
         pad_word = g_link_recv_packet[0];
@@ -508,7 +517,10 @@ static s32 link_HandshakeStep(void) {
         /* the port's: the other program has come, waited for in the
          * PC's time so that both take the same frames */
         if (port_LinkIsUp()) {
-            if (port_LinkMeet()) {
+            s32 met = port_LinkMeet();
+
+            port_FiberClearUnderCaller();
+            if (met) {
                 g_link_handshake_step = LINK_HANDSHAKE_LINKED;
             }
             break;
@@ -522,9 +534,14 @@ static s32 link_HandshakeStep(void) {
     case LINK_HANDSHAKE_SIDE1_WAIT_CTS_CLEAR:
         /* The other console should answer within a few frames. */
 #if RB_PORT
-        if (port_LinkIsUp() && port_LinkMeet()) {
-            g_link_handshake_step = LINK_HANDSHAKE_LINKED;
-            break;
+        if (port_LinkIsUp()) {
+            s32 met = port_LinkMeet();
+
+            port_FiberClearUnderCaller();
+            if (met) {
+                g_link_handshake_step = LINK_HANDSHAKE_LINKED;
+                break;
+            }
         }
 #endif
         if (!CombCTS()) {

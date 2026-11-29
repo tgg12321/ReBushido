@@ -125,8 +125,12 @@ lessons still holds unless this section says otherwise.
   row), and a room's tournament is kept on every member's program
   (`room=1`, `you`), held by `tools/port_tournament.py`'s `people` and
   `tools/port_net_lobby.py`'s `rooms-tournament` and
-  `rooms-tournament-teams`. Left: the owner's eye on the page
-  (`tmp/stats/`, `tmp/stats2/`, made-up records).
+  `rooms-tournament-teams`. Since 2026-11-29 (later) a team's second
+  played by the third or fourth pad keeps his own line too (Player 3, 4),
+  and every line of two on two is its own fighter's (his kills, the enemy
+  beside him): `tools/port_stats.py`'s `teams` and `teams_cpu`. Left:
+  the owner's eye on the page (`tmp/stats/`, `tmp/stats2/`, made-up
+  records).
 - ROADMAP 26, training (2026-11-26, PORT.md and PLAYING.md, "Training"):
   done; since 2026-11-29 the guard looks ahead (the fight run on unseen to
   see whether the blow would reach the dummy) and the hit areas draw every
@@ -164,8 +168,11 @@ lessons still holds unless this section says otherwise.
   begun with a fight chosen (`--fight`, 2026-11-28) and with a mod's
   weapon or arena chosen (`--weapon`, `--arena`, 2026-11-29: the choice
   in the file and held as it plays; *A run begun with a mod's weapon or
-  arena chosen*). Left: a run of a play test's poke, a link cable's or
-  one whose Bug fixes changed in the settings menu keeps no lead-in.
+  arena chosen*); the settings menu's Bug fixes and a link cable's game
+  (2026-11-29, TAKE: *What the game took that is no input*; a link
+  cable's fight is now kept, its own replay). Left, by choice: a play
+  test's poke ends the lead-in (a write at a blank inside a step, which
+  no replay holds).
 - 17's leftovers done (2026-11-26, PORT.md, "The dressing", "The fourth
   pass": foliage in the lights' cubes, a mist the fight camera sees, the
   bamboo's culms as meshes); the owner's eye on `tmp/stages17d/`.
