@@ -167,6 +167,8 @@ extern s32 port_PagePixels(
  * as it shows it (sdl_window.c). */
 extern void port_PageShot(const char *path);
 extern const char *port_PageTakeShot(void);
+/* Whether such a picture is waiting to be taken. */
+extern s32 port_PageHasShot(void);
 /* The game's sound for a blank where it is stopped and a page asks that
  * its sound go on (port_RunStoppedSound): as many blanks as the PC's time
  * owes since the last, at most a few. */

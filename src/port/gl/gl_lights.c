@@ -138,6 +138,10 @@ static struct {
     s32 before_count;
     u32 taken_serial;
     u32 frames; /* frames taken, the flicker's clock */
+    /* the clock of a frame's own picture drawn again (gl_tween.c) */
+    s32 is_clock_held;
+    float held_clock;
+    u32 held_frames;
     /* the renderer's */
     s32 is_started;
     s32 is_on;
@@ -312,7 +316,21 @@ void port_GlLightsSetPhase(s32 phase) {
     g_lights.phase = phase < 0 ? -1 : phase;
 }
 
+void port_GlLightsHoldClock(s32 on, float clock) {
+    if (on && !g_lights.is_clock_held) {
+        g_lights.held_frames = g_lights.frames;
+    } else if (!on && g_lights.is_clock_held) {
+        /* the picture drawn again took no frame of the clock's */
+        g_lights.frames = g_lights.held_frames;
+    }
+    g_lights.is_clock_held = on;
+    g_lights.held_clock = clock;
+}
+
 float port_GlLightsClock(void) {
+    if (g_lights.is_clock_held) {
+        return g_lights.held_clock;
+    }
     return (float)g_lights.frames +
            (g_lights.phase >= 0 ? (float)g_lights.phase / (float)PORT_TWEEN_ONE
                                 : 0.0f);
@@ -541,7 +559,7 @@ static s32 port_LightsOfPicture(PortGlLight *out, const PortStageView *view) {
     float t = g_lights.phase >= 0
                   ? (float)g_lights.phase / (float)PORT_TWEEN_ONE
                   : 1.0f;
-    float clock = (float)g_lights.frames + (g_lights.phase >= 0 ? t : 0.0f);
+    float clock = port_GlLightsClock();
     s32 i;
     s32 k;
 

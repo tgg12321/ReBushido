@@ -45,6 +45,7 @@
 #include "gl_light_list.h"
 #include "gl_scene.h"
 #include "gl_see.h"
+#include "gl_shadow.h"
 #include "gl_stage.h"
 #include "gl_sun.h"
 #include "gl_time.h"
@@ -3261,6 +3262,14 @@ s32 port_GlStageTakes(const PortRemasterPrim *prim) {
          * is still not drawn: those primitives are farther than any of
          * the ground and have nothing to be tested against -- the depth
          * buffer still holds the frame before's (gl_draw.c). */
+        if (port_GlIsAside()) {
+            /* a picture set aside draws no mesh (gl.h); what the sun's
+             * maps take of the frame as the mesh is drawn, it takes
+             * (gl_shadow.h) */
+            g_stage.is_drawn = TRUE;
+            port_GlShadowTakeAside(TRUE);
+            return TRUE;
+        }
         port_GlFlushBatch();
         g_stage.is_drawn = TRUE;
         port_GlGetPicture(&picture);

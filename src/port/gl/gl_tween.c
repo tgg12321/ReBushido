@@ -24,7 +24,9 @@
 #include "common.h"
 #include "gl.h"
 #include "gl_fighter.h"
+#include "gl_lights.h"
 #include "gl_shadow.h"
+#include "gl_sky.h"
 #include "gl_stage.h"
 #include "gl_tween.h"
 #include "port_gpu.h"
@@ -157,6 +159,37 @@ typedef struct {
     /* the first primitive of it that has a place: its drawing offset and
      * its drawing area are the frame's own half of video memory's */
     s32 placed_at;
+    /* **The frame on show drawn once** (docs/PORT.md): the primitives the
+     * decoder has given so far, the stage's tiles too; the frame's own
+     * clear, a write of video memory as large as the display before any
+     * primitive, which says which half of video memory the frame's
+     * picture fills; whether its own picture was set aside (gl.h,
+     * port_GlSetAside), to be drawn again where it is shown; whether a
+     * picture of it has been drawn since, into its half; and which frame
+     * it is (its generation once finished, 0 before). */
+    s32 given;
+    s32 has_clear;
+    s32 clear_x;
+    s32 clear_y;
+    s32 clear_w;
+    s32 clear_h;
+    s32 is_aside;
+    s32 has_picture;
+    u32 serial;
+    /* the clock of the lights' flicker, the wind and the sky as its first
+     * primitive came (gl_lights.h): what its own picture was drawn at */
+    float clock;
+    /* the view the side channel had at the frame's clear: what its own
+     * picture read where the ground is not drawn as one mesh (the sky,
+     * the floors the shadows fall on) */
+    PortStageView clear_view;
+    /* ... and whether the sky went over it, as its clear decided
+     * (gl_sky.h) */
+    s32 sky_stage;
+    /* the frames' fighters' views and shadows' faces taken by its end
+     * (gl_fighter.h, gl_shadow.h): which of the two kept are its own */
+    u32 takings;
+    u32 gathered;
 } TweenFrame;
 
 static struct {
@@ -219,6 +252,14 @@ static struct {
     /* the mirror was put back from video memory as it is, and not as the
      * card's frames left it (port_TweenGiveVramBack) */
     s32 mirror_behind;
+    /* the frames' own pictures are set aside where they will be drawn
+     * again (gl_tween.h, port_TweenSetOnce) */
+    s32 once;
+    /* what the display showed at the last end of a frame */
+    s32 display_x;
+    s32 display_y;
+    s32 display_w;
+    s32 display_h;
 } g_tween;
 
 /* ---- the room a frame is written down in ---- */
@@ -253,6 +294,11 @@ static void port_TweenClearFrame(TweenFrame *frame) {
     s32 i;
 
     frame->is_whole = TRUE;
+    frame->given = 0;
+    frame->has_clear = FALSE;
+    frame->is_aside = FALSE;
+    frame->has_picture = FALSE;
+    frame->serial = 0;
     frame->has_mesh = FALSE;
     frame->mesh_at = 0;
     frame->placed_at = TWEEN_EMPTY;
@@ -711,6 +757,39 @@ static void port_TweenBegin(void) {
     }
 }
 
+/* Whether the renderer draws the call of the frame being written down
+ * now, or sets it aside (gl.h, port_GlSetAside): told before each. */
+static void port_TweenTellAside(void) {
+    port_GlSetAside(port_TweenWriting()->is_aside);
+}
+
+static void port_TweenOwnBefore(const PortRemasterPrim *prim);
+static void port_TweenPairFrames(void);
+static void port_TweenJoin(void);
+
+/* Whether the last two frames are one scene, a picture between them to be
+ * drawn: what says, as a frame begins, that the pictures between frames
+ * will draw it too. A fight's frames are; a menu's, a still screen's and a
+ * screen that changes by what each frame adds to the one before are not,
+ * and their own pictures are drawn as they come, as before. Where it is
+ * wrong -- a camera that cuts -- the frame is drawn again as it is where
+ * it is shown (port_TweenDrawOwn). */
+static s32 port_TweenLastIsScene(void) {
+    if (!port_TweenCanDraw() || g_tween.guesses) {
+        return FALSE;
+    }
+    port_TweenJoin();
+    port_TweenPairFrames();
+    return g_tween.is_one_scene;
+}
+
+/* The game's own frame: its `begin` comes after its primitives, for the
+ * frame it is about to build (port_remaster.h). */
+static void port_TweenGameBegin(void) {
+    port_TweenTellAside();
+    port_TweenBegin();
+}
+
 static void port_TweenNotePrim(const PortRemasterPrim *prim) {
     TweenFrame *frame = port_TweenWriting();
 
@@ -749,7 +828,20 @@ static void port_TweenNotePrim(const PortRemasterPrim *prim) {
 }
 
 static void port_TweenDrawPrim(const PortRemasterPrim *prim) {
+    TweenFrame *frame = port_TweenWriting();
+
+    /* a frame drawn as it comes over a half of video memory whose frame
+     * was set aside and has no picture yet: that picture first, so that
+     * this one is drawn over what it would have been drawn over */
+    if (frame->given == 0 && !frame->is_aside) {
+        port_TweenOwnBefore(prim);
+    }
+    if (frame->given == 0) {
+        frame->clock = port_GlLightsClock();
+    }
+    frame->given++;
     port_TweenNotePrim(prim);
+    port_TweenTellAside();
     if (g_tween.real != NULL && g_tween.real->draw != NULL) {
         g_tween.real->draw(prim);
     }
@@ -790,10 +882,34 @@ static void port_TweenNoteVram(s32 x, s32 y, s32 w, s32 h) {
 }
 
 static void port_TweenWroteVram(s32 x, s32 y, s32 w, s32 h) {
+    TweenFrame *frame = port_TweenWriting();
+
+    /* **The frame's own clear**: a write as large as the display before
+     * any primitive. The frame's picture is all its own from here, and
+     * fills the half of video memory the clear is in, so it can be drawn
+     * again from what is written down of it alone (port_TweenDrawOwn):
+     * where the pictures between frames are to draw every picture shown
+     * of it, its own is set aside (docs/PORT.md, "The frame on show drawn
+     * once"). */
+    if (!frame->has_clear && frame->given == 0 && g_tween.display_w > 0 &&
+        w >= g_tween.display_w && h >= g_tween.display_h) {
+        frame->has_clear = TRUE;
+        frame->clear_x = x;
+        frame->clear_y = y;
+        frame->clear_w = w;
+        frame->clear_h = h;
+        port_GlStageGetView(&frame->clear_view);
+        if (g_tween.once && frame->is_whole && port_TweenLastIsScene()) {
+            frame->is_aside = TRUE;
+            g_tween.counts.aside++;
+        }
+    }
     port_TweenNoteVram(x, y, w, h);
+    port_TweenTellAside();
     if (g_tween.real != NULL && g_tween.real->wrote_vram != NULL) {
         g_tween.real->wrote_vram(x, y, w, h);
     }
+    frame->sky_stage = port_GlSkyIsStageFrame();
 }
 
 static void port_TweenJoin(void);
@@ -805,15 +921,33 @@ static void port_TweenEnd(s32 x, s32 y, s32 w, s32 h, s32 is_on, s32 is_rgb24) {
     /* the slot written next is the frame the pairing reads */
     port_TweenJoin();
     frame = port_TweenWriting();
+    /* the renderer's frame ends set aside or not as this one is; it is
+     * port_GlFinishFrame, after this, that ends a picture set aside */
+    port_GlSetAside(frame->is_aside);
+    g_tween.display_x = x;
+    g_tween.display_y = y;
+    g_tween.display_w = w;
+    g_tween.display_h = h;
 
     if (frame->event_count != 0) {
         /* the game drew a frame: it is finished, and the next goes into
          * the slot the frame before the one on show was in */
         if (!frame->is_whole) {
             g_tween.counts.overflowed++;
+            /* set aside and not whole: it cannot be drawn again */
+            if (frame->is_aside) {
+                g_tween.counts.lost++;
+            }
+        }
+        if (!frame->is_aside) {
+            /* drawn as it came, into its own half */
+            frame->has_picture = TRUE;
         }
         g_tween.counts.frames++;
         g_tween.generation++;
+        frame->serial = g_tween.generation;
+        frame->takings = port_GlFighterTakings();
+        frame->gathered = port_GlShadowGathered();
         g_tween.writing = (g_tween.writing + 1) % TWEEN_KEPT;
         if (g_tween.ready < TWEEN_KEPT) {
             g_tween.ready++;
@@ -835,7 +969,7 @@ static void port_TweenKeptVram(s32 x, s32 y, s32 w, s32 h) {
 }
 
 static const PortRemasterBackend g_tween_backend = {
-    port_TweenBegin, port_TweenDrawPrim, port_TweenWroteVram, port_TweenEnd,
+    port_TweenGameBegin, port_TweenDrawPrim, port_TweenWroteVram, port_TweenEnd,
     port_TweenKeptVram};
 
 /* ---- the pairing beside the game (gl_tween.h) ---- */
@@ -1790,33 +1924,36 @@ static void port_TweenDrawComing(const TweenFrame *after, s32 at, s32 phase) {
     }
 }
 
-s32 port_TweenDraw(s32 phase) {
-    const TweenFrame *shown;
-    const TweenFrame *after;
+/* A primitive of a frame drawn again as it is (port_TweenDrawOwn). */
+static void port_TweenDrawAsIs(const TweenFrame *frame, s32 at) {
+    const PortRemasterPrim *one = &frame->prim[at];
+
+    g_tween.counts.prims++;
+    if (!one->has_place) {
+        g_tween.counts.flat++;
+    }
+    if (g_tween.real->draw != NULL) {
+        g_tween.real->draw(one);
+    }
+}
+
+/* The picture of `shown`, into its own half of the colour buffer: at
+ * `phase` towards `after`, each corner the frame after has as well moved
+ * that part of the way (a picture between two frames); or, `is_own`, as
+ * it is, nothing moved and nothing of the frame after drawn, with what
+ * is kept of the two frames' fighters, shadows and lights at `phase`,
+ * which says which of the two `shown` is (port_TweenDrawOwn). */
+static void port_TweenReplay(
+    TweenFrame *shown, const TweenFrame *after, s32 phase, s32 is_own) {
     u32 aside[PORT_GL_COUNTS];
     u32 none[PORT_GL_COUNTS];
     s32 stage_state;
+    s32 was_aside = port_GlIsAside();
+    s32 was_sky = port_GlSkyIsStageFrame();
     s32 is_held;
     s32 is_off_vram;
     s32 i;
 
-    port_TweenJoin();
-    if (!port_TweenCanDraw()) {
-        return FALSE;
-    }
-    if (phase < 0) {
-        phase = 0;
-    }
-    if (phase > PORT_TWEEN_ONE) {
-        phase = PORT_TWEEN_ONE;
-    }
-    shown = port_TweenShown();
-    after = port_TweenAfter();
-    port_TweenPairFrames();
-    if (!g_tween.is_one_scene) {
-        g_tween.counts.cuts++;
-        return FALSE;
-    }
     g_tween.counts.prims = 0;
     g_tween.counts.mixed = 0;
     g_tween.counts.unpaired = 0;
@@ -1824,6 +1961,9 @@ s32 port_TweenDraw(s32 phase) {
     g_tween.counts.widest_step = 0;
     g_tween.counts.off_the_line = 0;
     g_tween.has_track = FALSE;
+    /* a picture drawn again is drawn, whatever the frame being written
+     * down is (gl.h, port_GlSetAside) */
+    port_GlSetAside(FALSE);
     port_GlSaveCounts(aside);
     /* the stage's mesh is drawn again here and must be left as it was:
      * the game's own frame is painted after this picture is made, and it
@@ -1850,22 +1990,53 @@ s32 port_TweenDraw(s32 phase) {
         port_TweenHoldVram(shown);
     }
     is_held = port_GlMirrorHold();
+    /* a frame's own picture at the clock it came at, as it was drawn then */
+    if (is_own) {
+        port_GlLightsHoldClock(TRUE, shown->clock);
+        port_GlSkySetStageFrame(shown->sky_stage);
+    }
     port_TweenBegin();
     /* the shadows cast from the fighters' faces are moved with them
      * (gl_shadow.h) */
     port_GlShadowSetPhase(phase);
     if (shown->has_mesh) {
         /* the stage's ground, with the camera between the two frames:
-         * all that moves in it is the view (gl_stage.h) */
+         * all that moves in it is the view (gl_stage.h); the frame's own
+         * camera where it is drawn as it is */
         PortStageView between;
 
         port_GlStageMixView(
-            &between, &shown->view, &after->view, phase, PORT_TWEEN_ONE);
+            &between, &shown->view,
+            is_own || !after->has_mesh ? &shown->view : &after->view, phase,
+            PORT_TWEEN_ONE);
         port_GlStageSetView(&between);
+    } else if (is_own && shown->has_clear) {
+        /* the camera the frame's own picture was drawn with */
+        PortStageView own;
+
+        port_GlStageMixView(
+            &own, &shown->clear_view, &shown->clear_view, 0, PORT_TWEEN_ONE);
+        port_GlStageSetView(&own);
     }
     /* the fighters drawn from models of their own, their bones between
      * the two frames' (gl_fighter.h) */
     port_GlFighterTween(phase);
+    if (is_own && phase == 0) {
+        /* The frame on show drawn as it is: what is kept of the fighters
+         * and of the shadows' faces is the frame on show's and the
+         * frame's after it, but where the frame after it took none (a cut
+         * to a screen with no fighter in it) the newest kept are the
+         * frame on show's own. */
+        if (after->serial != 0 && after->takings == shown->takings) {
+            port_GlFighterTween(PORT_TWEEN_ONE);
+        }
+        if (after->serial != 0 && after->gathered == shown->gathered) {
+            port_GlShadowNewestAlone();
+        }
+    } else if (is_own) {
+        /* the frame after the one on show, the newest of all */
+        port_GlShadowNewestAlone();
+    }
     for (i = 0; i <= shown->event_count; i++) {
         const TweenEvent *event;
 
@@ -1890,6 +2061,10 @@ s32 port_TweenDraw(s32 phase) {
             }
             continue;
         }
+        if (is_own) {
+            port_TweenDrawAsIs(shown, event->at);
+            continue;
+        }
         port_TweenDrawOne(shown, after, event->at, phase);
         port_TweenDrawComing(after, event->at, phase);
     }
@@ -1907,8 +2082,123 @@ s32 port_TweenDraw(s32 phase) {
         port_PaintLetGo();
     }
     port_GlLoadCounts(aside);
+    if (is_own) {
+        port_GlLightsHoldClock(FALSE, 0.0f);
+        port_GlSkySetStageFrame(was_sky);
+    }
+    port_GlSetAside(was_aside);
+    /* its half of the colour buffer holds a picture of it now */
+    shown->has_picture = TRUE;
+}
+
+s32 port_TweenDraw(s32 phase) {
+    TweenFrame *shown;
+    const TweenFrame *after;
+
+    port_TweenJoin();
+    if (!port_TweenCanDraw()) {
+        return FALSE;
+    }
+    if (phase < 0) {
+        phase = 0;
+    }
+    if (phase > PORT_TWEEN_ONE) {
+        phase = PORT_TWEEN_ONE;
+    }
+    shown = &g_tween.frame[(g_tween.writing + TWEEN_KEPT - 2) % TWEEN_KEPT];
+    after = port_TweenAfter();
+    port_TweenPairFrames();
+    if (!g_tween.is_one_scene) {
+        g_tween.counts.cuts++;
+        return FALSE;
+    }
+    port_TweenReplay(shown, after, phase, FALSE);
     g_tween.counts.pictures++;
     return TRUE;
+}
+
+/* ---- the frame on show drawn once (gl_tween.h) ---- */
+
+void port_TweenSetOnce(s32 on) { g_tween.once = on != 0; }
+
+s32 port_TweenIsOnce(void) { return g_tween.once; }
+
+/* Of the frames finished, the latest whose own clear holds (`x`, `y`) of
+ * video memory: its picture is what that half of the colour buffer is to
+ * hold. NULL where none does. `*is_after`: it is the latest frame of all,
+ * the frame after the one on show. */
+static TweenFrame *port_TweenFrameAt(s32 x, s32 y, s32 *is_after) {
+    s32 back;
+
+    for (back = 1; back <= 2; back++) {
+        TweenFrame *frame =
+            &g_tween.frame[(g_tween.writing + TWEEN_KEPT - back) % TWEEN_KEPT];
+
+        if (frame->serial == 0 || frame->event_count == 0) {
+            continue;
+        }
+        if (frame->has_clear && x >= frame->clear_x &&
+            x < frame->clear_x + frame->clear_w && y >= frame->clear_y &&
+            y < frame->clear_y + frame->clear_h) {
+            *is_after = back == 1;
+            return frame;
+        }
+    }
+    return NULL;
+}
+
+s32 port_TweenDrawOwnAt(s32 x, s32 y) {
+    TweenFrame *frame;
+    TweenFrame *other;
+    s32 is_after = FALSE;
+
+    if (!g_tween.is_on) {
+        return FALSE;
+    }
+    port_TweenJoin();
+    frame = port_TweenFrameAt(x, y, &is_after);
+    if (frame == NULL || !frame->is_aside || frame->has_picture ||
+        !frame->is_whole) {
+        /* nothing to draw; or set aside and not whole, which its end
+         * counted as lost (port_TweenEnd) */
+        return FALSE;
+    }
+    /* What is kept of the fighters, the shadows and the lights is of the
+     * frame on show and the frame after it: the frame on show is the
+     * first of the two, phase 0, and the frame after the second. */
+    other = &g_tween.frame[(g_tween.writing + TWEEN_KEPT - (is_after ? 2 : 1)) %
+                           TWEEN_KEPT];
+    port_TweenReplay(frame, other, is_after ? PORT_TWEEN_ONE : 0, TRUE);
+    g_tween.counts.own++;
+    return TRUE;
+}
+
+s32 port_TweenDrawOwn(void) {
+    return port_TweenDrawOwnAt(g_tween.display_x, g_tween.display_y);
+}
+
+/* A frame drawn as it comes begins (port_TweenDrawPrim): the frame whose
+ * half of video memory its first primitive draws in, drawn first where
+ * it was set aside and nothing has drawn it since (a blank that showed
+ * no picture, a load hurried through). */
+static void port_TweenOwnBefore(const PortRemasterPrim *prim) {
+    if (g_tween.counts.aside != 0) {
+        (void)port_TweenDrawOwnAt(prim->clip_left, prim->clip_top);
+    }
+}
+
+void port_TweenSeen(void) {
+    TweenFrame *frame = port_TweenWriting();
+
+    if (!frame->is_aside) {
+        return;
+    }
+    if (frame->given != 0) {
+        /* primitives of it were set aside already */
+        g_tween.counts.lost++;
+    }
+    frame->is_aside = FALSE;
+    port_GlSetAside(FALSE);
 }
 
 const PortTweenCounts *port_TweenGetCounts(void) {

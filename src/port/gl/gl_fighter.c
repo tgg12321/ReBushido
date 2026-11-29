@@ -430,6 +430,7 @@ static struct {
     s32 before_weapons;
     s32 latest_weapons;
     u32 latest_serial;
+    u32 takings; /* frames' views taken so far */
     /* where each drawn thing's colour tables are, and a texture of what
      * the game has done to them */
     ClutPlace place[PLACES];
@@ -3372,7 +3373,8 @@ static s32 port_GlFighterTakesTiny(const PortRemasterPrim *prim) {
         port_GlFighterTinyModel(view->model_id) == NULL) {
         return FALSE;
     }
-    if (!g_fighter.is_tiny_drawn) {
+    /* a picture set aside draws none of it (gl.h) */
+    if (!g_fighter.is_tiny_drawn && !port_GlIsAside()) {
         g_fighter.is_tiny_drawn = TRUE;
         port_GlFlushBatch();
         PORT_GPU_BEGIN(PORT_GPU_FIGHTERS);
@@ -3469,9 +3471,10 @@ s32 port_GlFighterTakes(const PortRemasterPrim *prim) {
             port_GlFighterFindPlace(place, model);
         }
     }
-    if (!g_fighter.is_drawn) {
+    if (!g_fighter.is_drawn && !port_GlIsAside()) {
         /* drawn where the first of their primitives would have been:
-         * what was painted before is painted first */
+         * what was painted before is painted first (and in a picture
+         * set aside, not at all: gl.h) */
         g_fighter.is_drawn = TRUE;
         port_GlFlushBatch();
         PORT_GPU_BEGIN(PORT_GPU_FIGHTERS);
@@ -3773,8 +3776,11 @@ void port_GlFighterTakeViews(void) {
            sizeof(g_fighter.tiny_before));
     g_fighter.tiny_latest[0] = *port_GetFighterTinyView();
     g_fighter.latest_serial = port_FighterSerial();
+    g_fighter.takings++;
     port_GlFighterDumpFrame();
 }
+
+u32 port_GlFighterTakings(void) { return g_fighter.takings; }
 
 void port_GlFighterTween(s32 phase) {
     g_fighter.tween_phase = phase;

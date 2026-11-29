@@ -83,6 +83,10 @@ extern s32 port_GlFighterLayerDepth(s32 rect[4]);
  * bones `phase` of the way (PORT_TWEEN_ONE ths) from the frame on show to
  * the frame after it; -1 when the picture is done. */
 extern void port_GlFighterTween(s32 phase);
+/* How many frames' views have been taken so far (port_GlFighterTakeViews):
+ * a frame's own picture drawn again is of the latest where none has been
+ * taken since it (gl_tween.c). */
+extern u32 port_GlFighterTakings(void);
 
 /* The shadows cast from the models (gl_shadow.c, `shadows cast`): which
  * drawn thing of the frame on show the caster node `object` is, if it is

@@ -105,6 +105,20 @@ extern s32 port_GlShadowIsGround(const PortRemasterPrim *prim);
  * as the fighters are, and the camera with them. */
 extern void port_GlShadowSetPhase(s32 phase);
 
+/* A picture set aside (gl.h, port_GlSetAside): the frame's faces the
+ * shadows are cast from gathered as its own picture would have gathered
+ * them, and nothing drawn. `as_casters`: where the stage's mesh would
+ * have been drawn, with the sun's maps or the lights' (which take the
+ * fighters' views of the frame first); otherwise as its shadows would
+ * have been laid. */
+extern void port_GlShadowTakeAside(s32 as_casters);
+/* How many frames' faces have been gathered so far; and, for the picture
+ * begun (port_GlShadowSetPhase), the shadows cast from the newest frame
+ * gathered alone, as its own picture cast them: a frame's own picture
+ * drawn again where no frame has been gathered since it (gl_tween.c). */
+extern u32 port_GlShadowGathered(void);
+extern void port_GlShadowNewestAlone(void);
+
 /* Video memory was written into the picture (a fill, a copy, a load).
  * One that comes after the shadows covers them, so the mask gives those
  * pixels up. */

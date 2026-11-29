@@ -4892,6 +4892,77 @@ to draw a frame twice**. 4,669 pictures were shown in the run, 188 of
 them between frames. Nothing was seen; the log and the numbers are all
 there is.
 
+**The frame on show drawn once** (2026-11-28; `gl_tween.c`, "the frame
+on show drawn once"). With pictures between frames on, a blank in which
+the game draws a frame drew the whole scene twice: the game's own
+picture of the frame, as its primitives came (into its half of the colour
+buffer), and the first picture between the frame on show and it, which is
+the one shown. The game's own picture of frame k is shown only where the
+pictures between k and k+1 are not drawn: the two frames are a cut, k+1
+was too large to be written down, the pause holds the picture, a test
+asks for the game's own picture (`--shot-at N,0`). And that is known only
+once k+1 has been drawn, a frame later. So it is not decided ahead, and
+nothing is guessed:
+
+- *A frame's own picture is set aside* (`port_GlSetAside`, gl.h) where
+  the frame begins with a clear of its own -- a write of video memory as
+  large as the display before any primitive, which says that its picture
+  is all its own and which half of the colour buffer it fills -- and the
+  last two frames were one scene (`port_TweenLastIsScene`: a fight's are;
+  a menu's, a still screen's, a transition that adds to the screen frame
+  by frame are not, and their pictures are drawn as they come, as
+  before). Set aside, the renderer does for the frame what the pictures
+  after it need -- the stage's mesh built, the fighters' views taken, the
+  shadows' faces gathered (as at the mesh where the sun's or the lights'
+  maps would have cast them, `port_GlShadowTakeAside`), the mirror of
+  video memory sent and its rectangles stretched, whether the sky goes
+  over the frame decided (`port_GlSkyNoteClear`) -- and draws nothing:
+  no primitive, no mesh and its dressing, no fighter, no sky, no shadow,
+  none of the passes after the scene (`port_GlFinishFrame` ends it). The
+  frame is written down whole, as every frame already is.
+- *Where its own picture is what is shown, it is drawn again as it is*
+  (`port_TweenDrawOwn`): its primitives and writes from what was written
+  down, nothing moved, with the camera, the clock (`port_GlLightsHoldClock`,
+  the frames taken meanwhile given back), the sky's decision and the
+  fighters' and shadows' kept frames of its own (the newest of them where
+  the frame after it took none: a cut to a screen with no fighter). The
+  window draws it where the blank's first picture is not one between two
+  frames (`port_DrawOwnPicture`), and wherever it shows the picture
+  otherwise (`port_DrawPicture`: a load hurried through, a page, a still,
+  a menu); the pause's holder has the fight's last frame drawn so before
+  it keeps it, and the pause's own frames are drawn as they come
+  (`port_TweenSeen`); a frame drawn as it comes over a half whose own
+  picture was set aside and never drawn (a blank too late to show
+  anything) has that picture drawn first. A film's picture or a page's
+  shot, which read the window before the blank's pictures, have it drawn
+  there as before.
+
+So every picture shown is what it was: the pictures between frames are
+untouched, and the game's own picture drawn again is the same picture.
+`tools/port_once_prove.py` holds that, by `rebushido-gl --gl-once`, which
+sets aside every frame it can and draws the frame on show again at every
+blank: on `port_game` and `port_other_fight`, with the provers' settings,
+with the dressing, the lights, the night sky, the shadows cast and the HD
+fighters (`dressed`), and with five pictures between frames and their
+strip (`phases`), every picture the same byte for byte as the program's
+without it, and the traces the same, 697 and 817 frames set aside and
+none lost. What it took to make them the same is what the game's own
+picture had read at the time and the picture drawn again did not: the
+lights' clock, which every picture's `begin` moves on; the camera of a
+stage whose ground is not one mesh (the sky turned with the camera of the
+frame being built); the sky's decision of the frame after; and the
+shadows' faces at a cut, where the frame after gathered none. `RB_ONCE=off`
+draws the game's own picture as it comes as well, as before.
+
+*What it costs* (`port_bench.py`, the RTX 3090 at 2560 by 1440, the same
+commit with `RB_ONCE=off` beside it, 2026-11-28): the card's time of a
+blank, median, 3.98 ms to 2.34 in `ra1` and 4.61 to 2.52 in
+`ra1-dressed`, the 95th centile 5.12 to 3.22 and 5.59 to 3.32 (the
+stage 2.08 to 1.03, the dressing 0.62 to 0.31, the sky 0.59 to 0.33): the
+half that was a picture never shown. The processor's numbers of both runs
+were taken with other agents' play tests running and are not to be
+trusted; they are left for a run on a quiet machine.
+
 ### Where the time goes
 
 `--profile FILE` makes the window write, at every blank, how long each
@@ -9844,8 +9915,8 @@ pass) on stage 31 at night:
   will be is known only after its ground has been drawn. What would hold
   it is a picture of the last frame alone drawn by the tween for those
   blanks; that is the whole scene's, not the dressing's (the ground,
-  the fighters and the rest are drawn twice too), and is left for its own
-  piece of work.
+  the fighters and the rest are drawn twice too), and is done for the
+  whole scene in "The frame on show drawn once" (More pictures a second).
 - *Measured and not kept.* Each blade's colour not interpolated (`flat`:
   none), the near plane not a clip distance (none).
 

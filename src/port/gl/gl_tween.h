@@ -70,6 +70,14 @@ typedef struct {
      * from */
     u32 going;
     u32 coming;
+    /* the frame on show drawn once (port_TweenSetOnce): frames whose own
+     * picture was set aside, own pictures drawn again for them, and frames
+     * set aside that could not be drawn again (too large to be written
+     * down whole, or primitives of them set aside before the pause's
+     * holder said the frame was to be drawn as it came) */
+    u32 aside;
+    u32 own;
+    u32 lost;
 } PortTweenCounts;
 
 /* Takes the renderer that draws (port_GlBackend) and puts itself in
@@ -116,6 +124,42 @@ extern s32 port_TweenCanDraw(void);
 extern s32 port_TweenDraw(s32 phase);
 
 extern const PortTweenCounts *port_TweenGetCounts(void);
+
+/* ---- the frame on show drawn once (docs/PORT.md, "The frame on show
+ * drawn once") ----
+ *
+ * The game's own picture of a frame is drawn as the frame comes, a frame
+ * before it is shown; with pictures between frames, the picture shown is
+ * the first of those, which draws the frame again, so the scene was drawn
+ * twice. Whether the game's own picture will be shown is known only a
+ * frame later (the two frames are a cut, port_TweenDraw), so it is not
+ * decided then: a frame that begins with a clear of its own (a write of
+ * video memory as large as the display before any primitive) has its own
+ * picture set aside (gl.h, port_GlSetAside), and where its own picture is
+ * what is shown it is drawn again as it is from what was written down of
+ * it: the same picture, as the first of the pictures between two frames
+ * is. */
+
+/* Whether frames' own pictures are set aside (the window, where it draws
+ * pictures between frames; gl_main.c with --gl-once). */
+extern void port_TweenSetOnce(s32 on);
+extern s32 port_TweenIsOnce(void);
+
+/* The frame whose picture the display shows, drawn as it is where its own
+ * picture was set aside and nothing has drawn it since: where the window
+ * shows the game's own picture and not one between two frames (a cut, a
+ * pause, a load hurried through, a test's --shot-at N,0). FALSE where
+ * nothing was drawn: the colour buffer holds a picture of that frame
+ * already, or it cannot be drawn. */
+extern s32 port_TweenDrawOwn(void);
+/* The same for the frame whose clear holds (`x`, `y`) of video memory:
+ * the pause's holder keeps the fight's last frame from there (gl_pause.c),
+ * and a frame drawn as it comes over a half of video memory is drawn over
+ * that half's own picture. */
+extern s32 port_TweenDrawOwnAt(s32 x, s32 y);
+/* The frame now coming is drawn as it comes from here, not set aside: the
+ * pause's holder draws into it what no frame wrote down (gl_pause.c). */
+extern void port_TweenSeen(void);
 
 /* The pairing of two frames worked out on a thread of the host's
  * (docs/PORT.md, "The software GPU beside the game"): as soon as the
