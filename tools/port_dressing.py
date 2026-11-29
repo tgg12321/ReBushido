@@ -57,6 +57,8 @@ NAME_MOST = 31
 COUNT_MOST = 20000
 HEIGHT_MOST = 20000
 WORLD_MOST = 40000
+# a water may be the sea, carried out past the stage's edge (src/port/dressing.c)
+SEA_MOST = 150000
 KINDS = ['grass', 'bush', 'reeds', 'flowers', 'water', 'particles', 'mesh', 'wind', 'shafts']
 PARTICLES = ['dust', 'leaves', 'embers', 'snow', 'petals', 'fireflies', 'rain', 'smoke', 'motes',
              'spray', 'mist', 'gulls']
@@ -135,7 +137,10 @@ def set_value(block, name, value):
         r = wholes(value, 4)
         if r[0] >= r[2] or r[1] >= r[3]:
             raise Problem('a rectangle is X0 Z0 X1 Z1, the least first')
-        if any(abs(v) > WORLD_MOST for v in r):
+        if block['kind'] == 'water':
+            if any(abs(v) > SEA_MOST for v in r):
+                raise Problem("a water's rectangle lies within 150,000 of the middle")
+        elif any(abs(v) > WORLD_MOST for v in r):
             raise Problem('a rectangle lies within 40,000 of the middle')
         target = block['areas' if name == 'area' else 'avoids']
         if len(target) >= AREAS:
@@ -453,7 +458,8 @@ def check(args):
             for r in b['areas']:
                 inside = (lo[0] - MARGIN <= r[0] and r[2] <= hi[0] + MARGIN and
                           lo[2] - MARGIN <= r[1] and r[3] <= hi[2] + MARGIN)
-                if not inside:
+                # a water may be the sea, carried out past the stage's edge
+                if not inside and b['kind'] != 'water':
                     print('FAIL %s: %s %s: area %s is outside stage %d (%s to %s)'
                           % (rel, b['kind'], b['name'], r, stage, lo, hi))
                     failed += 1

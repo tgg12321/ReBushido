@@ -41,6 +41,7 @@
 #include "gl.h"
 #include "gl_bench.h"
 #include "gl_dressing.h"
+#include "gl_edge.h"
 #include "gl_light.h"
 #include "gl_light_list.h"
 #include "gl_scene.h"
@@ -54,6 +55,7 @@
 #include "port_gpu.h"
 #include "port_arenas.h"
 #include "port_remaster.h"
+#include "port_stage_choice.h"
 
 /* the game's own headers, for the shapes of what the mesh is built from:
  * a tile, a light setup and the coprocessor. The names themselves come
@@ -98,12 +100,19 @@ typedef ptrdiff_t GLsizeiptr;
 #define GL_LINK_STATUS 0x8B82
 #define GL_BLEND 0x0BE2
 #define GL_SCISSOR_TEST 0x0C11
+#define GL_SRC_ALPHA 0x0302
+#define GL_ONE_MINUS_SRC_ALPHA 0x0303
+#define GL_ZERO 0
+#define GL_ONE 1
 
 #define PORT_GL_STAGE_FUNCTIONS                                                \
     GL(void, glViewport, (GLint, GLint, GLsizei, GLsizei))                     \
     GL(void, glScissor, (GLint, GLint, GLsizei, GLsizei))                      \
     GL(void, glEnable, (GLenum))                                               \
     GL(void, glDisable, (GLenum))                                              \
+    GL(void, glEnablei, (GLenum, GLuint))                                      \
+    GL(void, glDisablei, (GLenum, GLuint))                                     \
+    GL(void, glBlendFuncSeparatei, (GLuint, GLenum, GLenum, GLenum, GLenum))   \
     GL(void, glCullFace, (GLenum))                                             \
     GL(void, glFrontFace, (GLenum))                                            \
     GL(void, glClear, (GLbitfield))                                            \
@@ -242,6 +251,12 @@ PORT_GL_STAGE_FUNCTIONS
  * number (port_GlStageSeams): sixteen steps of the depth buffer's, which
  * holds a 64th of a unit. */
 #define SEAM_STEP 0.25f
+/* How far from the camera, on the level, the skirt past the ground's edge
+ * begins to fade into the sky and is gone, where the stage's fog has not
+ * taken it first (gl_edge.h): inside the ring's reach whichever way the
+ * camera looks from the stage. */
+#define EDGE_FADE_FROM 30000.0f
+#define EDGE_FADE_TO 80000.0f
 
 /* The most tiles a stage has (STAGE_MAX_TILES), rounded up so that which
  * of them are drawn opened up fits in whole words. */
@@ -353,6 +368,14 @@ static struct {
     GLint at_see_axis;
     GLint at_see_radius;
     GLint at_tone_on;
+    /* the ground carried on past its edge (gl_edge.h): the setting, the
+     * shader's switch and its fade, and where the skirt's vertices are in
+     * the buffer, after the ground's and the pieces' */
+    s32 is_edge_on;
+    GLint at_edge;
+    GLint at_edge_fade;
+    s32 edge_first;
+    s32 edge_count;
     /* the mesh as it stands */
     s32 version; /* which stage's data it was built from */
     PortAddress tiles;
@@ -542,7 +565,8 @@ static const char g_stage_vertex_text[] =
     "    float far = max(max(c0.z, c1.z), max(c2.z, c3.z));\n"
     "    bool front = dot(c0, cross(c1, c2)) < 0.0;\n"
     "    v_cull = (!front ||\n"
-    "              slot_of(int(clamp(far, 0.0, 65535.0))) < u_cutoff)\n"
+    "              (a_tile != 65535u\n"
+    "               && slot_of(int(clamp(far, 0.0, 65535.0))) < u_cutoff))\n"
     "             ? 1 : 0;\n"
     /* the slot is also what a fighter is held against (gl_draw.c,
      * port_GlGroundSlotsBegin) */
@@ -664,6 +688,10 @@ static const char g_stage_fragment_text[] =
     "uniform mat3 u_light;\n"
     "uniform mat3 u_color;\n"
     "uniform vec3 u_back;\n"
+    /* the skirt past the ground's edge is being drawn (gl_edge.h), and
+     * how far from the camera, on the level, it fades out at the most */
+    "uniform int u_edge;\n"
+    "uniform vec2 u_edge_fade;\n"
     "in vec3 v_smooth_normal;\n"
     "in vec2 v_texture;\n"
     "in float v_depth;\n"
@@ -774,6 +802,18 @@ static const char g_stage_fragment_text[] =
     "    int order[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6,\n"
     "                            3, 11, 1, 9, 15, 7, 13, 5);\n"
     "    return (float(order[at.y * 4 + at.x]) + 0.5) / 16.0;\n"
+    "}\n"
+    /* The skirt's texture points run on past its source face's texels
+     * (gl_edge.c): read, they are folded back into the face's own box, so
+     * the face's texture is laid again and again across the land, each
+     * time mirrored, which leaves no seam where one ends and the next
+     * begins. */
+    "vec2 edge_wrap(vec2 at) {\n"
+    "    if (u_edge == 0) { return at; }\n"
+    "    vec2 size = max(v_box.zw - v_box.xy, vec2(1.0));\n"
+    "    vec2 folded = mod(at - v_box.xy, 2.0 * size);\n"
+    "    folded = min(folded, 2.0 * size - folded);\n"
+    "    return v_box.xy + clamp(folded, vec2(0.0), size - vec2(0.001));\n"
     "}\n"
     "ivec2 g_clut;\n"      /* the colours this fragment reads */
     "ivec2 g_clut_near;\n" /* ... and the level before it, for the fog */
@@ -929,8 +969,9 @@ static const char g_stage_fragment_text[] =
     "        color += lights_add(v_place, v_smooth_normal / length_of);\n"
     "    }\n"
     "    uint texel;\n"
-    "    vec3 one_color = texel_color(int(floor(v_texture.x)),\n"
-    "                                 int(floor(v_texture.y)), texel);\n"
+    "    vec2 own_texture = edge_wrap(v_texture);\n"
+    "    vec3 one_color = texel_color(int(floor(own_texture.x)),\n"
+    "                                 int(floor(own_texture.y)), texel);\n"
     "    vec3 shown;\n"
     /* The texels this fragment covers, averaged, as the renderer does
      * it for a polygon of the scene (gl_draw.c, `steps`): the ground
@@ -948,7 +989,7 @@ static const char g_stage_fragment_text[] =
      * own texels, its colours following the fog's */
     "    int layer = scene_layer(v_page, v_info.x);\n"
     "    if (layer >= 0) {\n"
-    "        vec4 got = scene_color(layer, v_page, v_info.x, v_texture,\n"
+    "        vec4 got = scene_color(layer, v_page, v_info.x, own_texture,\n"
     "                               wide_across, wide_down, v_box);\n"
     "        if (got.a < 0.5) { discard; }\n"
     "        shown = got.rgb;\n"
@@ -961,8 +1002,8 @@ static const char g_stage_fragment_text[] =
     "            for (int i = 0; i < steps; i++) {\n"
     "                vec2 off = (vec2(float(i), float(j)) + vec2(0.5))\n"
     "                         * part - vec2(0.5);\n"
-    "                vec2 at = v_texture + off.x * wide_across\n"
-    "                        + off.y * wide_down;\n"
+    "                vec2 at = edge_wrap(v_texture + off.x * wide_across\n"
+    "                                    + off.y * wide_down);\n"
     "                uint one;\n"
     "                vec3 got = texel_color(int(floor(at.x)),\n"
     "                                       int(floor(at.y)), one);\n"
@@ -980,6 +1021,24 @@ static const char g_stage_fragment_text[] =
     "        if (texel == 0u) { discard; }\n"
     "        shown = one_color;\n"
     "    }\n"
+    "    if (u_edge != 0 && span > 2.0) {\n"
+    "        vec3 mean = vec3(0.0);\n"
+    "        float many = 0.0;\n"
+    "        vec2 size = max(v_box.zw - v_box.xy, vec2(1.0));\n"
+    "        for (int j = 0; j < 4; j++) {\n"
+    "            for (int i = 0; i < 4; i++) {\n"
+    "                vec2 at = v_box.xy\n"
+    "                        + (vec2(float(i), float(j)) + 0.5) * 0.25 * size;\n"
+    "                uint one;\n"
+    "                vec3 got = texel_color(int(floor(at.x)),\n"
+    "                                       int(floor(at.y)), one);\n"
+    "                if (one != 0u) { mean += got; many += 1.0; }\n"
+    "            }\n"
+    "        }\n"
+    "        if (many > 0.5 && layer < 0) {\n"
+    "            shown = mix(shown, mean / many, smoothstep(2.0, 6.0, span));\n"
+    "        }\n"
+    "    }\n"
     "    if ((v_flags.w & 2u) != 0u) {\n"
     /* a face the game drew unlit: three quarters of the time of day's
      * change, as the scene's (gl_draw.c) */
@@ -992,10 +1051,31 @@ static const char g_stage_fragment_text[] =
     "        color = tone_map(shown * base_light / 16.0, shown * color / 16.0);\n"
     "    }\n"
     "    color = mix(color, u_time_fog.rgb * 255.0, time_fog);\n"
+    /* The skirt (gl_edge.h) is mixed into what is behind it, the sky, as
+     * the stage's fog closes over it, and in any case towards the
+     * distance: the land fades into the sky's own distance instead of
+     * stopping at a line of its own. */
+    "    float kept = 1.0;\n"
+    "    if (u_edge != 0) {\n"
+    "        if (u_fog_levels > 0) {\n"
+    "            int level = fog_level(slot);\n"
+    "            int low = (level > 0) ? u_fog_slot[level - 1] : 0;\n"
+    "            int high = (level < u_fog_levels) ? u_fog_slot[level] : low;\n"
+    "            float part = (high > low)\n"
+    "                       ? clamp(float(slot - low) / float(high - low),\n"
+    "                               0.0, 1.0) : 1.0;\n"
+    "            float fogged = clamp((float(level) + part - 0.5)\n"
+    "                                 / float(u_fog_levels), 0.0, 1.0);\n"
+    "            kept = 1.0 - smoothstep(0.55, 0.97, fogged);\n"
+    "        }\n"
+    "        kept = min(kept, 1.0 - smoothstep(u_edge_fade.x, u_edge_fade.y,\n"
+    "                                          length(v_place.xz - u_eye.xz)));\n"
+    "        if (kept < 0.004) { discard; }\n"
+    "    }\n"
     /* the alpha says the ground painted this pixel, and how much it
      * reflects (gl_post.h); the shadows' mask keeps its own */
     "    o_color = vec4(color / 255.0, u_occluding != 0 ? 1.0\n"
-    "                   : 0.6 + 0.25 * v_reflect);\n"
+    "                   : u_edge != 0 ? kept : 0.6 + 0.25 * v_reflect);\n"
     "    if (u_occluding != 0) {\n"
     "        uint kept = texelFetch(u_slots, ivec2(gl_FragCoord.xy), 0).r;\n"
     "        if ((v_info.w & 1u) == 0u || kept != uint(v_slot)) { discard; }\n"
@@ -1228,6 +1308,8 @@ const char *port_GlStageStart(void *(*getproc)(const char *name)) {
     AT(at_occluding, "u_occluding");
     AT(at_samples, "u_samples");
     AT(at_slots, "u_slots");
+    AT(at_edge, "u_edge");
+    AT(at_edge_fade, "u_edge_fade");
 #undef AT
     port_GlSunLocate(g_stage.program, &g_stage.sun);
     port_GlLightsLocate(g_stage.program, &g_stage.lights);
@@ -1298,6 +1380,8 @@ static const u8 g_stage_props_proved[STAGE_COUNT] = {
     1, 1, 1, 1, 1, 1, 1, 1, /* 24 to 31 */
     1, 1, 1, 1, 1, 1,       /* the modes' and the practice's own */
 };
+
+void port_GlStageSetEdgeOn(s32 on) { g_stage.is_edge_on = on != 0; }
 
 void port_GlStageSetPropsOn(s32 on) {
     g_stage.is_props_on = on != 0;
@@ -2503,6 +2587,81 @@ static s32 port_GlStagePieceOf(PortAddress object) {
 }
 
 /* The whole of the stage's ground into one vertex buffer. */
+/* The skirt of the ground past its edge (gl_edge.h), on a stage that has
+ * one, as vertices of the mesh after the ground's and the pieces': each
+ * quad of it a copy of its source face's first vertex -- its texture page,
+ * colour table, light and texels -- at the quad's corners. It is built
+ * whatever the setting says, which decides picture by picture whether it
+ * is drawn. Not of an arena, whose ground is a mod's own. */
+static void port_GlStageEdgeBuild(void) {
+    static PortGlEdgeQuad quads[PORT_GL_EDGE_QUADS_MOST];
+    s32 stage = port_RemasterStageNumber();
+    s32 count;
+    s32 i;
+
+    g_stage.edge_first = g_stage.built;
+    g_stage.edge_count = 0;
+    if (port_GlEdgeKind(stage) == PORT_GL_EDGE_NONE ||
+        port_GlStageArena(stage) != NULL || g_stage.piece_first <= 0) {
+        return;
+    }
+    count = port_GlEdgeBuild(
+        &g_stage.building[0].x, &g_stage.building[0].u,
+        (s32)(sizeof(StageVertex) / sizeof(GLfloat)), g_stage.piece_first,
+        quads, PORT_GL_EDGE_QUADS_MOST);
+    for (i = 0; i < count; i++) {
+        const PortGlEdgeQuad *quad = &quads[i];
+        /* the source's vertex is moved when the buffer grows: copied */
+        StageVertex source = g_stage.building[quad->source * 3];
+        static const u8 order_up[6] = {0, 1, 2, 0, 2, 3};
+        static const u8 order_down[6] = {0, 3, 2, 0, 2, 1};
+        const u8 *order;
+        float a[3];
+        float b[3];
+        StageVertex *to;
+        s32 k;
+
+        /* wound as the source face is, so that it is seen from the side
+         * the ground is (render_FaceFront, in the vertex shader) */
+        for (k = 0; k < 3; k++) {
+            a[k] = source.corner[1][k] - source.corner[0][k];
+            b[k] = source.corner[2][k] - source.corner[0][k];
+        }
+        order = (a[2] * b[0] - a[0] * b[2]) < 0.0f ? order_up : order_down;
+        to = port_GlStageRoom(6);
+        if (to == NULL) {
+            break;
+        }
+        for (k = 0; k < 6; k++) {
+            const PortGlEdgeCorner *corner = &quad->corner[order[k]];
+            s32 c;
+
+            to[k] = source;
+            to[k].x = corner->x;
+            to[k].y = corner->y;
+            to[k].z = corner->z;
+            to[k].u = corner->u;
+            to[k].v = corner->v;
+            /* drawn whole, never mixed, not a tile the game opens nor a
+             * piece, and pushed behind the ground where the two meet */
+            to[k].color[3] = (u8)(to[k].color[3] & ~FLAG_HALF);
+            to[k].tile = 0xFFFF;
+            to[k].info[2] = 0xFF;
+            to[k].info[3] = 0;
+            to[k].reflect = 0;
+            for (c = 0; c < 4; c++) {
+                const PortGlEdgeCorner *at =
+                    &quad->corner[order[c < 3 ? c : 5]];
+
+                to[k].corner[c][0] = at->x;
+                to[k].corner[c][1] = at->y;
+                to[k].corner[c][2] = at->z;
+            }
+        }
+        g_stage.edge_count += 6;
+    }
+}
+
 static void port_GlStageBuild(const PortStageView *view) {
     s32 count = 0;
     const StageTile *tiles = (const StageTile *)port_RemasterStageTiles(&count);
@@ -2514,6 +2673,7 @@ static void port_GlStageBuild(const PortStageView *view) {
     g_stage.faces = 0;
     g_stage.missed = 0;
     g_stage.vertex_count = 0;
+    g_stage.edge_count = 0;
     g_stage.built = 0;
     if (tiles == NULL || count <= 0 || count > TILES_MAX) {
         return;
@@ -2595,6 +2755,9 @@ static void port_GlStageBuild(const PortStageView *view) {
         }
     }
     g_stage.vertex_count = g_stage.built;
+    /* the ground carried on past its edge, after everything else in the
+     * buffer, drawn alone where it is shown (port_GlStageEdge) */
+    port_GlStageEdgeBuild();
     g_stage.tiles = (PortAddress)tiles;
     g_stage.tile_count = count;
     glBindBuffer(GL_ARRAY_BUFFER, g_stage.buffer);
@@ -2828,6 +2991,7 @@ static void port_GlStageUniforms(
     glUniform1i(g_stage.at_occluding, 0);
     glUniform1i(g_stage.at_samples, picture->samples);
     glUniform1i(g_stage.at_slots, 1);
+    glUniform1i(g_stage.at_edge, 0);
 }
 
 /* The view the mesh is drawn with, as the dressing is given it
@@ -2871,6 +3035,37 @@ static void port_GlStageDressingView(
         out->standing[i] = view->standing[i];
         out->queued[i] = view->pieces[i] & view->standing[i];
     }
+}
+
+/* The skirt past the ground's edge (gl_edge.h) shows where the setting
+ * is on, on a Remastered Classic stage (a feature of the stage's dressing,
+ * as its sky is), never on an arena. */
+static s32 port_GlStageEdgeIsShown(void) {
+    s32 stage = port_RemasterStageNumber();
+
+    return g_stage.is_edge_on && g_stage.edge_count > 0 &&
+           port_StageIsDressed() && port_GlStageArena(stage) == NULL;
+}
+
+/* The skirt, after the ground and held against its depth: where the ground
+ * is nearer it hides the skirt, and where the skirt is nearer -- over the
+ * sides the floor drops away by -- the skirt hides them. Its colour is
+ * mixed over the sky by how much of it is kept (the shader's `kept`), and
+ * the alpha the sky left is kept for the passes after the scene; its slots
+ * and its depth are written whole, as the ground's. */
+static void port_GlStageDrawEdge(void) {
+    if (!port_GlStageEdgeIsShown()) {
+        return;
+    }
+    glUniform1i(g_stage.at_edge, 1);
+    glUniform2f(g_stage.at_edge_fade, EDGE_FADE_FROM, EDGE_FADE_TO);
+    glEnablei(GL_BLEND, 0);
+    glBlendFuncSeparatei(
+        0, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    glDrawArrays(GL_TRIANGLES, g_stage.edge_first, g_stage.edge_count);
+    glDisablei(GL_BLEND, 0);
+    glUniform1i(g_stage.at_edge, 0);
+    g_stage.drawn_vertices += (u32)g_stage.edge_count;
 }
 
 static void port_GlStageDrawMesh(
@@ -2991,6 +3186,7 @@ static void port_GlStageDrawMesh(
         }
         glDepthFunc(GL_LESS);
     }
+    port_GlStageDrawEdge();
     /* the dressing that stands on the ground, into its slots and depth
      * (gl_dressing.h) */
     is_dressed = port_GlDressingIsShown();

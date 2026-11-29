@@ -1273,7 +1273,10 @@ counts as night, as the light files'), `solid`.
   bare. The colour of each thing is that texture's own, a little richer,
   unless the block gives one. So a dressing names no colour of the disc
   and carries none: it says where and how much, the stage says the rest.
-- **Water** is a level quad of each `area` at height `y`; or, with `on`,
+- **Water** is a level quad of each `area` at height `y` (a water's
+  rectangles may reach 150,000 units from the middle, every other kind's
+  40,000: the sea carried out past the stage's edge, PORT.md, "The far
+  edge of the ground"); or, with `on`,
   laid on the ground's own faces of that colour in its areas, `y` above
   them (a stream's bed, whatever its shape). `color` is the water's own
   where one looks down into it, `clarity` how much of what is under it

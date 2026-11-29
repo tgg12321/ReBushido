@@ -656,6 +656,20 @@ PORT_SETTING(dressing,
     .help = "Grass, bushes, water, dust, leaves and embers on Remastered "
             "Classic stages")
 
+/* The ground carried on past its edge on a Remastered Classic stage
+ * (src/port/gl/gl_edge.h; docs/PORT.md, "The far edge of the ground"):
+ * level land about the stage's floor, in its texture, fading into the sky
+ * as the fog closes, where the stage's ground stopped in a line. The
+ * picture's alone. */
+PORT_SETTING(stage_edge,
+    .name = "stage_edge", .value = "on",
+    .note = "on: the ground carried on past the stage's\n"
+            "edge into the distance (Remastered);\n"
+            "off: the stage's ground ends where it ends",
+    .menu = PORT_MENU_REMASTER, .rank = 156, .takes = PORT_TAKES_NOW,
+    .label = "Land past the edge",
+    .help = "The ground carried on past the stage's edge into the distance")
+
 /* The kind every stage starts as on the stage select, and the kind the
  * modes with no stage page fight on (include/port_stage_choice.h;
  * docs/PLAYING.md, "Kinds of stage"): 0 Classic, the disc's stage with

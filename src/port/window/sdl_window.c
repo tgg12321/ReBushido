@@ -1016,6 +1016,7 @@ static void port_GlOptionsFor(s32 scale, PortGlOptions *options) {
     options->see_through = g_port_settings.see_through;
     /* a Remastered Classic stage's dressing (gl_dressing.h) */
     options->is_dressing = g_port_settings.dressing;
+    options->is_stage_edge = g_port_settings.stage_edge;
     /* the lights beside the stage's own, which are no option of the
      * backend's: told to their list here (gl_light_list.h) */
     port_GlLightListSetStageOn(g_port_settings.stage_lights);
@@ -3320,6 +3321,7 @@ void port_WindowApplyChoice(s32 choice) {
          strcmp(name, "effects") == 0 || strcmp(name, "sky") == 0 ||
          strcmp(name, "see_through") == 0 ||
          strcmp(name, "stage_lights") == 0 || strcmp(name, "dressing") == 0 ||
+         strcmp(name, "stage_edge") == 0 ||
          strcmp(name, "effect_lights") == 0 ||
          strcmp(name, "reflections") == 0 ||
          strcmp(name, "ambient_occlusion") == 0 || strcmp(name, "bloom") == 0 ||

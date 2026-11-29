@@ -180,6 +180,8 @@ static const char g_usage[] =
     "  --dressing W   off (the default here) or on: a Remastered Classic\n"
     "                 stage's dressing, its grass, water and particles\n"
     "                 (gl_dressing.h)\n"
+    "  --stage-edge W off (the default here) or on: the ground carried\n"
+    "                 on past its edge (gl_edge.h)\n"
     "  --stage-lights W  off (the default here) or on: the lights of\n"
     "                 the stage's files and flames (gl_light_list.h)\n"
     "  --effect-lights W  off (the default here) or on: the lights of\n"
@@ -1497,6 +1499,10 @@ int main(int argc, char **argv) {
             port_GlLightListSetEffectsOn(!strcmp(argv[++i], "on"));
         } else if (!strcmp(word, "--see-through")) {
             options.see_through = !strcmp(argv[++i], "on");
+        } else if (!strcmp(word, "--stage-edge")) {
+            /* off with nothing said: the provers hold the ground to the
+             * stage's own */
+            options.is_stage_edge = !strcmp(argv[++i], "on");
         } else if (!strcmp(word, "--dressing")) {
             /* off with nothing said: the provers hold the picture to the
              * stage as it was */
