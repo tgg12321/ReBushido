@@ -190,7 +190,9 @@ BLOB_LD_TEXT = '''/* Written by tools/port_sdl_build.py: the game and the port a
         %(under)sg_port_game_data = .;
 %(data)s
         %(under)sg_port_game_data_end = .;
-        EXCLUDE_FILE(%(outside)s %(run)s) *(.data .data%(dot)s*)
+        EXCLUDE_FILE(%(outside)s %(bulk)s %(run)s) *(.data .data%(dot)s*)
+        %(under)sg_port_link_data_end = .;
+%(bulk_data)s
         %(under)sg_port_run_data = .;
 %(run_data)s
         %(under)sg_port_state_data_end = .;
@@ -205,7 +207,9 @@ BLOB_LD_TEXT = '''/* Written by tools/port_sdl_build.py: the game and the port a
         %(under)sg_port_game_bss = .;
 %(bss)s
         %(under)sg_port_game_bss_end = .;
-        EXCLUDE_FILE(%(outside)s %(run)s) *(.bss .bss%(dot)s*) *(COMMON)
+        EXCLUDE_FILE(%(outside)s %(bulk)s %(run)s) *(.bss .bss%(dot)s*) *(COMMON)
+        %(under)sg_port_link_bss_end = .;
+%(bulk_bss)s
         %(under)sg_port_run_bss = .;
 %(run_bss)s
         %(under)sg_port_state_bss_end = .;
@@ -497,6 +501,9 @@ def write_blob_script(target, objects, path):
              'run': port_build.run_state_patterns(),
              'run_data': port_build.run_state_sections(['.data'], target.dot),
              'run_bss': port_build.run_state_sections(['.bss'], target.dot),
+             'bulk': port_build.bulk_state_patterns(),
+             'bulk_data': port_build.group_sections('bulk', ['.data'], target.dot),
+             'bulk_bss': port_build.group_sections('bulk', ['.bss'], target.dot),
              # an object, not a program: MinGW's linker takes a script of its
              # own for the second unless it is told
              'format': ('OUTPUT_FORMAT(%s)\n' % ('pe-x86-64' if target.bits == 64 else 'pe-i386')

@@ -51,8 +51,16 @@ extern char g_port_state_data_end[];
 extern char g_port_game_bss[];
 extern char g_port_game_bss_end[];
 extern char g_port_state_bss_end[];
-/* ... and the state's last files in each kind are the run's own
- * (config/port_state.txt's `run`), from these marks to the second. */
+/* ... and the state's last files in each kind are first those whose
+ * variables hold no primitive (config/port_state.txt's `bulk`: video
+ * memory, the sound chip's, the cards' images), from these marks, which
+ * end the part of the state an ordering table's link may name (src/port/
+ * main.c, port_AddLinkRegion; docs/PORT.md, "Where the program's
+ * variables are") ... */
+extern char g_port_link_data_end[];
+extern char g_port_link_bss_end[];
+/* ... and then the run's own (config/port_state.txt's `run`), from these
+ * marks to the second. */
 extern char g_port_run_data[];
 extern char g_port_run_bss[];
 /* ... and each kind's part of the game's object that is its core: the

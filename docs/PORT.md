@@ -12885,28 +12885,43 @@ console's RAM (`0x80000000`, 2 MB: low bits `0x000000` to `0x1FFFFF`),
 the scratchpad (`0x1F800000`, 1 KB: `0x800000`), the game's stack
 (`0x7FC00000`, 1 MB: `0xC00000`) and the port's own primitive buffers
 (`0x7ED00000`, 2 MB: `0xD00000`). The others are **the game's state's two
-runs of variables**, its data and its bss (from `g_port_game_data` to
-`g_port_state_data_end`, from `g_port_game_bss` to
-`g_port_state_bss_end`: `include/port_state.h`), which are also what a
-snapshot saves (`NETPLAY.md`, section 7). Nothing else of the program
-holds a primitive: what cannot be written cannot be linked, and what is
-outside the state (`config/port_state.txt`: the remastered side channel,
-the window's, SDL's) is the picture's and the host's.
+runs of variables**, its data and its bss, as far as the state's files
+whose variables hold no primitive (from `g_port_game_data` to
+`g_port_link_data_end`, from `g_port_game_bss` to `g_port_link_bss_end`:
+`include/port_state.h`). Nothing else of the program holds a primitive:
+what cannot be written cannot be linked; what is outside the state
+(`config/port_state.txt`: the remastered side channel, the window's,
+SDL's) is the picture's and the host's; and the state's last files in
+each kind, its `bulk` (video memory, the sound chip's, the cards'
+images, the movie decoder's tables) and the run's own (a play test's
+plan), are memory no ordering table links into. Those are still the
+state's and a snapshot saves them as before, the runs whole to
+`g_port_state_data_end` and `g_port_state_bss_end` (`NETPLAY.md`,
+section 7); they only lie past the part the link space holds to.
 
-So only the state's variables are held to the 24-bit space, and between
-the RAM and the scratchpad they have 6 MB of it. Every program is linked
-at `0x08200000` (`PROGRAM_BASE`, `tools/port_build.py`; the window's
-builds take it from there), and its state begins past the RAM's 2 MB.
-Each build works out where the two runs fall against the four places
+So only those of the state's variables that may hold a primitive are
+held to the 24-bit space, and between the RAM and the scratchpad they
+have 6 MB of it. Every program is linked at `0x08200000`
+(`PROGRAM_BASE`, `tools/port_build.py`; the window's builds take it from
+there), and its state begins past the RAM's 2 MB. Each build works out
+where the two runs fall against the four places
 (`port_build.check_link_space`) and **fails, naming the run, the place
-and by how much**, where they would meet; where they do not it says how
-much room is left. In November 2026 that was 2.8 MB for the headless
-programs, 2.4 MB for the window's on Linux and about the same on
-Windows, where the MinGW object puts the zeroed variables among the
-data. A state that outgrows it: put a large buffer that holds no
-primitive outside the state, or in memory the system gives, or move
-`PROGRAM_BASE` (the band from the scratchpad to the stack has 4 MB
-more, but a run may not cross the scratchpad's kilobyte).
+and by how much**, where they would meet; where they do not it says, on
+every build, how large the two runs are and how much room is left. On
+29 November 2026 the bss of the state had come within 2 KB of the
+scratchpad's place on the window's build for Linux (3.2 MB of it, video
+memory's and the sound chip's 2 MB among them); with the `bulk` files
+past the mark the runs are 207 KB of data and 499 KB of bss, and the
+room is 4.3 MB for the headless programs, 2.7 MB for the window's on
+Linux and 3.4 MB on Windows, where the MinGW object puts the zeroed
+variables among the data (708 KB there, and no bss). A state that
+outgrows it: put a large buffer of the state that holds no primitive in
+a file of the `bulk` group, one that is not the state's outside it or in
+memory the system gives, or move `PROGRAM_BASE` (the band from the
+scratchpad to the stack has 4 MB more, but a run may not cross the
+scratchpad's kilobyte). A file of `bulk` must never be where the game or
+the port builds a primitive: a link into it stops the program ("in no
+memory the port knows").
 
 Until then the whole of the program's variables was one place, with the
 remastered side channel's 2.4 MB in it, and the window's builds were held
