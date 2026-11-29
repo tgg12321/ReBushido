@@ -179,9 +179,13 @@ DATA_KINDS = ('.rodata', '.data', '.bss')
 # has to have low 24 bits that no other such place has (src/port/gpu.c,
 # port_AddLinkRegion). Four places are fixed (include/port_platform.h);
 # the others are the game's state's two runs of variables, its data and
-# its bss (include/port_state.h), and they have to fall between them:
-# check_link_space. The program begins 2 MB up so that they start past the
-# RAM's 2 MB, and the window's build begins at the same place.
+# its bss, each as far as its mark g_port_link_data_end or
+# g_port_link_bss_end (include/port_state.h), and they have to fall
+# between them: check_link_space. What the state holds past those marks
+# (the files of config/port_state.txt's `bulk` and `run`) holds no
+# primitive and may lie anywhere. The program begins 2 MB up so that the
+# runs start past the RAM's 2 MB, and the window's build begins at the
+# same place.
 PROGRAM_BASE = 0x08200000
 LINK_MASK = 0xFFFFFF
 LINK_PLACES = [
@@ -222,7 +226,9 @@ SECTIONS
         g_port_game_data = .;
 %(data)s
         g_port_game_data_end = .;
-        EXCLUDE_FILE(%(outside)s %(run)s) *(.data .data.*)
+        EXCLUDE_FILE(%(outside)s %(bulk)s %(run)s) *(.data .data.*)
+        g_port_link_data_end = .;
+%(bulk_data)s
         g_port_run_data = .;
 %(run_data)s
         g_port_state_data_end = .;
@@ -234,7 +240,9 @@ SECTIONS
         g_port_game_bss = .;
 %(bss)s
         g_port_game_bss_end = .;
-        EXCLUDE_FILE(%(outside)s %(run)s) *(.bss .bss.*) *(COMMON)
+        EXCLUDE_FILE(%(outside)s %(bulk)s %(run)s) *(.bss .bss.*) *(COMMON)
+        g_port_link_bss_end = .;
+%(bulk_bss)s
         g_port_run_bss = .;
 %(run_bss)s
         g_port_state_bss_end = .;
@@ -252,12 +260,15 @@ SECTIONS
 # snapshot's own bookkeeping). The variables of the files outside are
 # linked after the rest of their kind, so that what src/port/state.c saves
 # of the program's variables is two runs of memory (include/port_state.h).
+# The state's own files are of three kinds: `state`; `bulk`, whose
+# variables hold no primitive, linked after it; and `run`, the run's own,
+# linked last.
 STATE_GROUPS = 'config/port_state.txt'
-GROUPS = ('state', 'run', 'outside')
+GROUPS = ('state', 'bulk', 'run', 'outside')
 
 
 def state_groups():
-    """{path: 'state', 'run' or 'outside'} of config/port_state.txt."""
+    """{path: 'state', 'bulk', 'run' or 'outside'} of config/port_state.txt."""
     groups = {}
     with open(STATE_GROUPS, encoding='utf-8') as f:
         for number, line in enumerate(f, 1):
@@ -265,8 +276,8 @@ def state_groups():
             if not words or words[0].startswith('#'):
                 continue
             if words[0] not in GROUPS or len(words) < 2 or words[1] in groups:
-                raise SystemExit('port: %s:%d: not "state PATH", "run PATH" nor "outside PATH", or a path said twice: %s'
-                                 % (STATE_GROUPS, number, line.strip()))
+                raise SystemExit('port: %s:%d: not "state PATH", "bulk PATH", "run PATH" nor "outside PATH", '
+                                 'or a path said twice: %s' % (STATE_GROUPS, number, line.strip()))
             groups[words[1]] = words[0]
     return groups
 
@@ -277,19 +288,24 @@ def check_state_groups(paths, folder):
     a line for each that is not, or none."""
     groups = state_groups()
     named = [path for path in groups if os.path.dirname(path) == folder.rstrip('/')]
-    problems = ['%s is in no group of %s: put it in "state", "run" or "outside" (docs/NETPLAY.md, '
+    problems = ['%s is in no group of %s: put it in "state", "bulk", "run" or "outside" (docs/NETPLAY.md, '
                 '"State apart from presentation")' % (path, STATE_GROUPS)
                 for path in paths if path not in groups]
     problems += ['%s names %s, which is not built' % (STATE_GROUPS, path) for path in named if path not in paths]
     return problems
 
 
-def outside_state_patterns():
-    """The objects of the files outside the state, as a link script's
-    EXCLUDE_FILE names them: by the object's name (object_of), in whatever
-    folder."""
+def group_patterns(group):
+    """The objects of the files of one group of config/port_state.txt, as
+    a link script's EXCLUDE_FILE names them: by the object's name
+    (object_of), in whatever folder."""
     return ' '.join('*%s.o' % path[:-2].replace('/', '_')
-                    for path, group in sorted(state_groups().items()) if group == 'outside')
+                    for path, kind in sorted(state_groups().items()) if kind == group)
+
+
+def outside_state_patterns():
+    """The objects of the files outside the state."""
+    return group_patterns('outside')
 
 
 def run_state_patterns():
@@ -298,18 +314,33 @@ def run_state_patterns():
     state, between the marks g_port_run_data and g_port_state_data_end
     (and the same of the zeroed): a replay's start keeps this run's own
     there (src/port/replay.c)."""
-    return ' '.join('*%s.o' % path[:-2].replace('/', '_')
-                    for path, group in sorted(state_groups().items()) if group == 'run')
+    return group_patterns('run')
+
+
+def bulk_state_patterns():
+    """The objects of the files whose variables are the state's but hold
+    no primitive (`bulk`: video memory, the sound chip's, the cards'
+    images), which are linked after the rest of the state and before the
+    run's own, between the marks g_port_link_data_end and g_port_run_data
+    (and the same of the zeroed): past the part of the state that has to
+    keep to the ordering tables' link space (check_link_space)."""
+    return group_patterns('bulk')
+
+
+def group_sections(group, kinds, dot='.'):
+    """The sections of `kinds` (`.data`, or `.bss`) of one group's
+    objects, as a link script's lines."""
+    patterns = group_patterns(group)
+    if not patterns:
+        return ''
+    names = ' '.join('%s %s%s*' % (kind, kind, dot) for kind in kinds)
+    return '\n'.join('        %s(%s)' % (pattern, names) for pattern in patterns.split())
 
 
 def run_state_sections(kinds, dot='.'):
-    """Those objects' sections of `kinds` (`.data`, or `.bss`), as a
-    link script's lines."""
-    run = run_state_patterns()
-    if not run:
-        return ''
-    names = ' '.join('%s %s%s*' % (kind, kind, dot) for kind in kinds)
-    return '\n'.join('        %s(%s)' % (pattern, names) for pattern in run.split())
+    """The run's own objects' sections of `kinds`, as a link script's
+    lines."""
+    return group_sections('run', kinds, dot)
 
 
 HOST_PROBE ='void _start(void) { for (;;) { } }\n'
@@ -574,7 +605,9 @@ def write_ld_script(objects):
                 if sec['name'].startswith(kind + '.') and sec['name'][len(kind) + 1:] in playstation:
                     found[kind].add(sec['name'][len(kind) + 1:])
     lines = {'outside': outside_state_patterns(), 'run': run_state_patterns(), 'base': PROGRAM_BASE,
-             'run_data': run_state_sections(['.data']), 'run_bss': run_state_sections(['.bss'])}
+             'run_data': run_state_sections(['.data']), 'run_bss': run_state_sections(['.bss']),
+             'bulk': bulk_state_patterns(), 'bulk_data': group_sections('bulk', ['.data']),
+             'bulk_bss': group_sections('bulk', ['.bss'])}
     for kind in DATA_KINDS:
         ordered = sorted(found[kind], key=lambda name: playstation[name])
         lines[kind[1:]] = '\n'.join('        *(%s.%s)' % (kind, name) for name in ordered)
@@ -609,21 +642,25 @@ def linked_since(objects, stamp):
 
 
 def check_link_space(symbols):
-    """Whether the state's two runs of variables (`symbols`: the program's
-    names and addresses, with or without the `_` 32-bit Windows puts
-    before a name) have low 24 bits that none of LINK_PLACES has, as
-    port_AddLinkRegion needs: (problems, a line of how much room is
-    left)."""
+    """Whether the state's two runs of variables that may hold a primitive
+    (`symbols`: the program's names and addresses, with or without the `_`
+    32-bit Windows puts before a name) have low 24 bits that none of
+    LINK_PLACES has, as port_AddLinkRegion needs: (problems, a line of how
+    much room is left). Each run ends at its mark g_port_link_..._end:
+    what the state holds after it (config/port_state.txt's `bulk` and
+    `run`) holds no primitive, and src/port/main.c names no more of it to
+    the ordering tables' walk."""
     places = [(name, address & LINK_MASK, (address & LINK_MASK) + size) for name, address, size in LINK_PLACES]
-    problems, room, nearest = [], None, None
-    for run, first, last in (('data', 'g_port_game_data', 'g_port_state_data_end'),
-                             ('bss', 'g_port_game_bss', 'g_port_state_bss_end')):
+    problems, room, nearest, sizes = [], None, None, []
+    for run, first, last in (('data', 'g_port_game_data', 'g_port_link_data_end'),
+                             ('bss', 'g_port_game_bss', 'g_port_link_bss_end')):
         start = symbols.get(first, symbols.get('_' + first))
         end = symbols.get(last, symbols.get('_' + last))
         if start is None or end is None:
             problems.append('the marks %s and %s are not in the program' % (first, last))
             continue
         low, high = start & LINK_MASK, (start & LINK_MASK) + (end - start)
+        sizes.append('%s %d KB' % (run, (end - start) // 1024))
         if high > LINK_MASK + 1:
             problems.append("the state's %s, 0x%X to 0x%X, goes round the 16 MB of an ordering table's link"
                             % (run, start, end))
@@ -632,18 +669,21 @@ def check_link_space(symbols):
             if low < place_high and place_low < high:
                 problems.append(
                     "the state's %s (0x%X to 0x%X, %d KB) has the low 24 bits of %s (0x%06X to 0x%06X), "
-                    'by %d KB: an ordering table\'s link would name both. Make the state smaller (a large '
-                    'buffer that holds no primitive can be in a file of config/port_state.txt\'s outside '
-                    'group, or in memory the system gives), or link the program elsewhere '
+                    'by %d KB: an ordering table\'s link would name both. Make that part of the state '
+                    'smaller (a large buffer that holds no primitive can be in a file of '
+                    'config/port_state.txt\'s bulk group if it is the state\'s, or of its outside group, '
+                    'or in memory the system gives), or link the program elsewhere '
                     '(docs/PORT.md, "Where the program\'s variables are")'
                     % (run, start, end, (end - start) // 1024, name, place_low, place_high,
                        (min(high, place_high) - max(low, place_low) + 1023) // 1024))
             elif place_low >= high and (room is None or place_low - high < room) and end > start:
                 room, nearest = place_low - high, name
+        if not any(place_low >= high for _, place_low, _ in places) and (room is None or LINK_MASK + 1 - high < room):
+            room, nearest = LINK_MASK + 1 - high, "the link's 16 MB"
     if problems:
         return problems, None
-    return [], "the state's variables have %d KB to grow before they reach the link space of %s" % (
-        (room or 0) // 1024, nearest)
+    return [], ("the state's variables that may hold a primitive (%s) have %d KB to grow before they reach the "
+                'link space of %s' % (', '.join(sizes), (room or 0) // 1024, nearest))
 
 
 def check_layout(grown=()):

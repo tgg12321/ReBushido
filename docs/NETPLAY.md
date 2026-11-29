@@ -791,6 +791,13 @@ into the game's object, in one of the link's groups, with a line
 saying why: **state** (the console's machine as the game sees it: the
 clock, drive, disc reader, XA, sound chip and mixer, pads, card, events,
 GPU and video memory, GTE, the movie's decoder, the stubs' counts),
+**bulk** (state as well, but files whose variables hold no primitive:
+the card's images, the movie's decoder, the GPU's video memory, the
+sound chip's memory; linked after the rest of the state and before the
+run's own, past the marks `g_port_link_data_end` / `g_port_link_bss_end`
+where the part of the state an ordering table may link into ends:
+[`PORT.md`](PORT.md), "Where the program's variables are"; saved, put
+back and hashed as the rest of the state is),
 **run** (state as well, but the run's own and never carried into another
 run: a play test's plan, linked last in the state between
 `g_port_run_data` / `g_port_run_bss` and the state's end, which a
