@@ -174,10 +174,19 @@ const char *port_OpenDisc(PortDisc *disc, const char *path) {
     disc->sector_count = 0;
     disc->first = 0;
     if (port_TextEndsWith(path, ".cue")) {
-        static char cue[CUE_BYTES_MAX + 1];
+        /* (read once as the program starts: memory of the system's, not
+         * of the state, which has no room to spare below the link space;
+         * PORT.md, "Where the program's variables are") */
+        char *cue = port_HostAllocate(CUE_BYTES_MAX + 1);
         s32 file = port_HostOpen(path);
         u32 cue_size;
 
+        if (cue == NULL) {
+            if (file >= 0) {
+                port_HostClose(file);
+            }
+            return "no memory for the cue sheet";
+        }
         if (file < 0) {
             return "the cue sheet cannot be opened";
         }

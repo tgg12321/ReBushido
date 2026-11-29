@@ -163,6 +163,14 @@ s32 port_HostOpen(const char *path) {
 
 void port_HostClose(s32 file) {}
 
+/* the cue sheet's buffer (disc.c): one block, given again each time,
+ * as the tests read one sheet at a time */
+void *port_HostAllocate(u32 size) {
+    static u8 block[0x4001];
+
+    return size <= sizeof(block) ? block : NULL;
+}
+
 u32 port_HostFileSize(s32 file) { return g_made_files[file].size; }
 
 u32 port_HostReadAt(s32 file, u32 offset, void *dest, u32 count) {
