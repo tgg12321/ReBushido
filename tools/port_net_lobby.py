@@ -1875,8 +1875,12 @@ def tournament_room(case, spec, entrants, more_of=None, seconds=SECONDS * 2, pro
             '--net-seed', str(TOURNAMENT_SEED), '--plan', plan, '--trace', '--room-until-champion'] + TROUBLE
 
     def member(label, *more):
-        return case.start(label, base + ['--out', os.path.join(case.folder, label), '--player', label.capitalize()] +
-                          list(more) + list(more_of.get(label, ())))
+        # each its record (port_stats.h): the tournament kept whole, a room's
+        stats = room_stats_path(case, label)
+        if os.path.exists(stats):
+            os.remove(stats)
+        return case.start(label, base + ['--out', os.path.join(case.folder, label), '--player', label.capitalize(),
+                                         '--stats', stats] + list(more) + list(more_of.get(label, ())))
 
     procs = [member('ayame', '--room-open', 'Cup', '--room-rule', 'off', '--room-tournament', spec,
                     *(('--room-size', '4') if four else ()))]
@@ -1901,6 +1905,86 @@ def tournament_room(case, spec, entrants, more_of=None, seconds=SECONDS * 2, pro
             case.fail('%s found a desync' % label)
         segments[label] = room_segments(err)
     return segments
+
+
+def room_stats_path(case, label):
+    return os.path.join(case.folder, label + '-stats.txt')
+
+
+def judge_room_records(case, labels, members, leaver=None, by_name=None):
+    """Each program's record (port_stats.h) once the room's tournament is
+    over: one tournament's line, a room's (room=1), its entrants the
+    members (`member`) and CPUs, its places and champion the log's, `you`
+    the entrant this program's player was (none for a spectator); every
+    fight in it the tournament's (`tournament=` its `begun`), and no
+    room match's own tournament of two kept beside it. `members`: label
+    -> the entrant's name as the log says it (a team's "A and B").
+    `by_name`: the label whose log's results (one fight a match, names of
+    a word) each member's fights won and lost are held to."""
+    import port_stats  # noqa: F401 (the record's reader's version)
+    for label in labels:
+        if label == leaver:
+            continue
+        path = room_stats_path(case, label)
+        if not os.path.exists(path):
+            case.fail('%s kept no record' % label.capitalize())
+            continue
+        with open(path, encoding='utf-8') as f:
+            lines = [line for line in f.read().split('\n') if line]
+        head = lines[0].split()
+        tournaments = [dict(w.split('=', 1) for w in line.split(' ')[1:]) for line in lines[1:]
+                       if line.startswith('tournament ')]
+        fights = [dict(w.split('=', 1) for w in line.split(' ')[1:]) for line in lines[1:]
+                  if line.startswith('fight ')]
+        if head != ['rebushido-stats', str(port_stats.VERSION)] or len(tournaments) != 1:
+            case.fail('%s\'s record: %s, %d tournaments (one wanted)' % (label.capitalize(), head, len(tournaments)))
+            continue
+        t = tournaments[0]
+        count = int(t.get('entrants', '0'))
+        places = {}
+        whos = {}
+        for i in range(1, count + 1):
+            who, place, _lost, _seed, name = t['e%d' % i].split(':', 4)
+            name = re.sub(r'%([0-9A-F]{2})', lambda m: chr(int(m.group(1), 16)), name)
+            places[name] = int(place)
+            whos[i] = who
+        log = case.err(label)
+        said = dict((name.strip(), int(place)) for place, name, _ in
+                    re.findall(r'room tournament: place (\d+): (.+) \((\d+) lost\)', log))
+        you = int(t.get('you', '0'))
+        mine = members.get(label)
+        if t.get('room') != '1' or places != said:
+            case.fail('%s\'s record: the tournament\'s line not a room\'s or not the log\'s places: %r / %r'
+                      % (label.capitalize(), t, said))
+        if mine is not None and (you < 1 or you > count or t['e%d' % you].split(':', 4)[4] == '' or
+                                 re.sub(r'%([0-9A-F]{2})', lambda m: chr(int(m.group(1), 16)),
+                                        t['e%d' % you].split(':', 4)[4]) != mine):
+            case.fail('%s\'s record: you=%d is not %s' % (label.capitalize(), you, mine))
+        if mine is None and you != 0:
+            case.fail('%s\'s record: a spectator\'s, and you=%d' % (label.capitalize(), you))
+        if any(w not in ('member', 'novice', 'adept', 'veteran', 'master', 'original') for w in whos.values()):
+            case.fail('%s\'s record: an entrant not a member nor a CPU: %r' % (label.capitalize(), whos))
+        if t.get('teams') == 'two' and any(t.get('p%d' % i) is None for i in range(1, count + 1)):
+            case.fail('%s\'s record: two on two without every partner' % label.capitalize())
+        wrong = [f for f in fights if f.get('tournament') != t['begun'] or f.get('online') != 'room']
+        if wrong:
+            case.fail('%s\'s record: fights not the room tournament\'s: %r' % (label.capitalize(), wrong[:1]))
+        if mine is not None and not fights:
+            case.fail('%s\'s record: none of his fights' % label.capitalize())
+        if mine is None and fights:
+            case.fail('%s\'s record: a spectator\'s, with %d fights' % (label.capitalize(), len(fights)))
+        if mine is not None and by_name:
+            results = re.findall(r'room tournament: match \d+ \([^)]*\): (\w+) beat (\w+)', case.err(by_name))
+            won = sum(1 for w, _ in results if w == mine)
+            lost = sum(1 for _, l in results if l == mine)
+            got = (sum(1 for f in fights if f.get('result') == 'won'),
+                   sum(1 for f in fights if f.get('result') == 'lost'))
+            if got != (won, lost):
+                case.fail('%s\'s record: %d fights won and %d lost, the log\'s matches %d and %d'
+                          % (label.capitalize(), got[0], got[1], won, lost))
+    if not case.problems:
+        case.said.append('every record keeps the room\'s tournament once (room=1, the places the log\'s, you the '
+                         'player\'s entrant) and the fights of it each played')
 
 
 def judge_tournament(case, segments, matches, leaver=None):
@@ -1976,6 +2060,7 @@ def case_rooms_tournament(case):
     if segments is None:
         return
     judge_tournament(case, segments, 3)
+    judge_room_records(case, list(segments), {e: e.capitalize() for e in entrants}, by_name='ayame')
 
 
 def case_rooms_tournament_leave(case):
@@ -2118,6 +2203,9 @@ def case_rooms_tournament_teams(case):
     if segments is None:
         return
     host, permuted = judge_tournament_teams(case, segments)
+    judge_room_records(case, list(segments), {'ayame': 'Ayame and Bunta', 'bunta': 'Ayame and Bunta',
+                                              'chie': 'Chie and Dai', 'dai': 'Chie and Dai',
+                                              'eiji': 'Eiji and CPU'})
     if len(segments.get('ayame', {})) != 3:
         case.fail('%d room matches were played, not 3' % len(segments.get('ayame', {})))
     if not permuted:

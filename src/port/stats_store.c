@@ -14,7 +14,9 @@
  * whose first line is not this format's, of a newer version, or with a
  * line that is neither a fight nor a tournament, is renamed aside
  * (PATH.broken-DATE) and kept; what was read from it is kept in the new
- * one. A file of version 1 is read as it is (it has no tournaments).
+ * one. A file of version 1 or 2 is read as it is (1 has no tournaments;
+ * neither has a second player's lines, `player=`, nor a room's
+ * tournament).
  *
  * Outside the state (config/port_state.txt): nothing here is the game's,
  * and the game never reads it. */
@@ -88,8 +90,9 @@ static const char * const g_part_words[] = {
 #define PART_WORDS 4
 static const char * const g_seeding_words[] = {"random", "order"};
 #define SEEDING_WORDS 2
-static const char * const g_pad_words[] = {"pad1", "pad2", "pad3", "pad4"};
-#define PAD_WORDS 4
+static const char * const g_pad_words[] = {
+    "pad1", "pad2", "pad3", "pad4", "member"};
+#define PAD_WORDS 5
 
 static struct {
     char path[PORT_STATS_PATH_BYTES];
@@ -285,7 +288,8 @@ u32 port_StatsFormat(const PortStatsFight *fight, char *out, u32 room) {
         out, room,
         FIGHT_WORD
         " date=%04d-%02d-%02dT%02d:%02d:%02d mode=%s online=%s "
-        "teams=%d cpu=%s side=%d rule=%s count=%d match=%u "
+        "teams=%d cpu=%s side=%d player=%d against=%d rule=%s count=%d "
+        "match=%u "
         "match_fight=%d match_result=%s stage=%d me=%d:%d "
         "them=%d:%d result=%s how=%s kills=%d:%d given=%s taken=%s "
         "wounds_given=%d:%d:%d:%d wounds_taken=%d:%d:%d:%d "
@@ -294,6 +298,7 @@ u32 port_StatsFormat(const PortStatsFight *fight, char *out, u32 room) {
         fight->second, port_WordOf(g_mode_words, MODE_WORDS, fight->mode),
         port_WordOf(g_online_words, ONLINE_WORDS, fight->online), fight->teams,
         port_WordOf(g_cpu_words, CPU_WORDS, fight->cpu + 1), fight->side,
+        port_StatsPlayerOf(fight), fight->against,
         port_WordOf(g_rule_words, RULE_WORDS, fight->rule), fight->count,
         fight->match, fight->match_fight,
         port_WordOf(g_result_words, RESULT_WORDS, fight->match_result),
@@ -427,11 +432,11 @@ static s32 port_GetValue(PortStatsFight *fight, const char *key, u32 key_length,
             fight->tournament, sizeof(fight->tournament), value, length);
         return TRUE;
     }
-    if (!KEY_IS("teams") && !KEY_IS("side") && !KEY_IS("count") &&
-        !KEY_IS("match") && !KEY_IS("match_fight") && !KEY_IS("stage") &&
-        !KEY_IS("me") && !KEY_IS("them") && !KEY_IS("kills") &&
-        !KEY_IS("wounds_given") && !KEY_IS("wounds_taken") &&
-        !KEY_IS("frames")) {
+    if (!KEY_IS("teams") && !KEY_IS("side") && !KEY_IS("player") &&
+        !KEY_IS("against") && !KEY_IS("count") && !KEY_IS("match") &&
+        !KEY_IS("match_fight") && !KEY_IS("stage") && !KEY_IS("me") &&
+        !KEY_IS("them") && !KEY_IS("kills") && !KEY_IS("wounds_given") &&
+        !KEY_IS("wounds_taken") && !KEY_IS("frames")) {
         /* a later version's key, passed over */
         return TRUE;
     }
@@ -442,6 +447,17 @@ static s32 port_GetValue(PortStatsFight *fight, const char *key, u32 key_length,
         fight->teams = (u8)numbers[0];
     } else if (KEY_IS("side")) {
         fight->side = (u8)(numbers[0] != 0);
+    } else if (KEY_IS("player")) {
+        if (numbers[0] < PORT_STATS_PLAYER_FIRST ||
+            numbers[0] > PORT_STATS_PLAYERS) {
+            return FALSE;
+        }
+        fight->player = (u8)numbers[0];
+    } else if (KEY_IS("against")) {
+        if (numbers[0] < 0 || numbers[0] > PORT_STATS_PLAYERS) {
+            return FALSE;
+        }
+        fight->against = (u8)numbers[0];
     } else if (KEY_IS("count")) {
         fight->count = (u8)numbers[0];
     } else if (KEY_IS("match")) {
@@ -481,6 +497,7 @@ s32 port_StatsParse(const char *line, u32 length, PortStatsFight *out) {
         ((u8 *)out)[i] = 0;
     }
     out->teams = 1;
+    out->player = PORT_STATS_PLAYER_FIRST;
     out->cpu = PORT_STATS_PERSON;
     out->match_result = PORT_STATS_GOING;
     if (length < at || !port_IsWord(line, at, FIGHT_WORD) ||
@@ -583,6 +600,13 @@ u32 port_StatsFormatTournament(
                 ? port_WordOf(g_pad_words, PAD_WORDS, entrant->partner_pad)
                 : port_WordOf(
                       g_cpu_words, CPU_WORDS, entrant->partner_cpu + 1));
+    }
+    if (tournament->room) {
+        if (at + 1 >= room) {
+            return 0;
+        }
+        at += port_StoreText(
+            out + at, room - at, " room=1 you=%d", tournament->you);
     }
     for (i = 0; i < tournament->played && i < PORT_STATS_TOURNAMENT_MATCHES;
          i++) {
@@ -794,7 +818,7 @@ static s32 port_GetTournamentValue(
         return word >= 1;
     }
     if (!KEY_IS("count") && !KEY_IS("entrants") && !KEY_IS("champion") &&
-        !KEY_IS("played")) {
+        !KEY_IS("played") && !KEY_IS("room") && !KEY_IS("you")) {
         /* a later version's key, passed over */
         return TRUE;
     }
@@ -808,6 +832,11 @@ static s32 port_GetTournamentValue(
         return number <= PORT_STATS_TOURNAMENT_ENTRANTS;
     } else if (KEY_IS("champion")) {
         tournament->champion = (u8)(number - 1);
+    } else if (KEY_IS("room")) {
+        tournament->room = (u8)(number != 0);
+    } else if (KEY_IS("you")) {
+        tournament->you = (u8)number;
+        return number <= PORT_STATS_TOURNAMENT_ENTRANTS;
     } else {
         tournament->played = (u8)number;
         return number <= PORT_STATS_TOURNAMENT_MATCHES;
@@ -1121,7 +1150,17 @@ void port_SetStatsFile(const char *path) {
 /* A fight added, its match numbered, and the file written (port_stats.h). */
 s32 port_StatsAdd(PortStatsFight *fight) {
     if (fight->match == 0) {
-        const PortStatsFight *last = port_StatsFightAt(g_store.count - 1);
+        /* the same player's last fight (another player's lines come
+         * between his: a local fight of two people has a line each) */
+        const PortStatsFight *last = NULL;
+        s32 i;
+
+        for (i = g_store.count - 1; i >= 0 && last == NULL; i--) {
+            if (port_StatsPlayerOf(&g_store.fights[i]) ==
+                port_StatsPlayerOf(fight)) {
+                last = &g_store.fights[i];
+            }
+        }
 
         fight->match =
             fight->match_fight > 1 && last != NULL &&
@@ -1211,8 +1250,10 @@ static void port_ScoreOpponent(
         PortStatsOpponent *of = &tally->opponents[i];
 
         if ((of->online != 0) == online &&
-            (online ? port_SameName(of->name, fight->opponent)
-                    : of->cpu == fight->cpu)) {
+            (online
+                 ? port_SameName(of->name, fight->opponent)
+                 : of->cpu == fight->cpu && (of->cpu != PORT_STATS_PERSON ||
+                                             of->against == fight->against))) {
             port_Score(&of->score, fight->result);
             return;
         }
@@ -1224,12 +1265,35 @@ static void port_ScoreOpponent(
             of->name, online ? fight->opponent : "", sizeof(of->name));
         of->cpu = online ? (s8)PORT_STATS_PERSON : fight->cpu;
         of->online = (u8)online;
+        of->against = (u8)(online ? 0 : fight->against);
         port_Score(&of->score, fight->result);
     }
 }
 
-/* Every fight of the record counted (port_stats.h). */
+s32 port_StatsPlayerOf(const PortStatsFight *fight) {
+    return fight->player >= PORT_STATS_PLAYER_FIRST &&
+                   fight->player <= PORT_STATS_PLAYERS
+               ? fight->player
+               : PORT_STATS_PLAYER_FIRST;
+}
+
+u32 port_StatsPlayers(void) {
+    u32 players = 0;
+    s32 i;
+
+    for (i = 0; i < g_store.count; i++) {
+        players |= (u32)1 << port_StatsPlayerOf(&g_store.fights[i]);
+    }
+    return players;
+}
+
+/* The PC's player's fights counted (port_stats.h). */
 void port_StatsTally(PortStatsTally *out) {
+    port_StatsTallyOf(PORT_STATS_PLAYER_FIRST, out);
+}
+
+/* One player's fights of the record counted (port_stats.h). */
+void port_StatsTallyOf(s32 player, PortStatsTally *out) {
     u32 run = 0;
     s32 i;
     u32 j;
@@ -1240,6 +1304,10 @@ void port_StatsTally(PortStatsTally *out) {
     for (i = 0; i < g_store.count; i++) {
         const PortStatsFight *fight = &g_store.fights[i];
         s32 w;
+
+        if (port_StatsPlayerOf(fight) != player) {
+            continue;
+        }
 
         port_Score(&out->fights, fight->result);
         if (fight->match_result < PORT_STATS_RESULTS) {

@@ -11270,7 +11270,9 @@ menu. With `--menu-shots` a test's picture is taken each time it comes
 up (`bracket-NNN.png`).
 
 **The record.** A fight a person plays in a tournament is counted as any
-versus fight (the person's side; the CPU's level the entrant's), with a
+versus fight (the person's side, his line his pad's player's, `player=`,
+and a match of two players a line for each: "Stats", below, "Two
+players at one PC"; the CPU's level the entrant's), with a
 word more, `tournament=`, the tournament's date; the Stats page counts
 those fights under *Tournament* besides their mode. A fight of two CPUs
 counts nothing there, as before. When the tournament is over its own
@@ -11278,8 +11280,9 @@ line goes into the record: `tournament`, the date over and begun, the
 elimination, the seeding, the rule, the entrants (`eN=who:place:losses:
 seed:name`, `who` `pad1` to `pad4` or the CPU's level) and every match
 played in order (`mN=part:round:first:second:winner`). The file's
-version is 2 (a program of version 1 keeps a file of 2 aside, as it
-keeps any later one's; this one reads both). The Stats page's last list,
+version was 2 for these (a program of version 1 keeps a file of 2 aside,
+as it keeps any later one's); it is 3 since the second player's lines
+and a room's tournaments ("Stats", below). The Stats page's last list,
 **Tournaments**, has each, newest first, its line under the rows every
 entrant's place. A tournament left is not kept; one the program closed
 on is resumed (below).
@@ -12713,7 +12716,31 @@ person plays (both fighters the CPU's). A run of Slash is one fight,
 decided where the fight's screen ends (lost where the player fell), with
 every opponent cut down a kill of it. The player's side: online the
 lowest of the program's own pads (`port_NetplayLocalPads`; in two on two
-a team is a slot), otherwise the first fighter unless the CPU plays him.
+a team is a slot), or in a room's tournament's match the side of the
+entrant one of the program's pads plays (the tournament seats the
+sides, a player first against the CPU), none where the program only
+carries the CPU's part for others.
+
+**Two players at one PC** (2026-11-29). At one PC every side a person
+plays is a line of its own, `player=` whose record it is: where both
+fighters are people (versus, a local tournament's match between two
+players, two on two with a person on each side), side 0's line is
+Player 1's and side 1's Player 2's, each the fight from his side (his
+fighter first, his result, the kills and wounds given and taken his
+way) and `against=` the other's player; in a local tournament the player
+is the pad of the entrant who plays the side (Player 1 to 4, his line
+whoever he meets). A fight of one person (against the CPU, Story,
+Slash) is Player 1's whichever pad plays it, and online every line is
+the program's own player's, Player 1. The two lines of a fight are made
+together at its end and counted together, and both are given its replay.
+One record and not a file a player: the program has no profiles of
+players, only pads, and the pads are what the game seats; one file keeps
+the writing, the keeping aside of a broken file and the replays' names
+in one place, and a line keyed by its player is what the page already
+counts (`port_StatsTallyOf`, the totals and lists of one player's lines;
+`port_StatsPlayers`, who has any). A match is numbered by the same
+player's last line (`port_StatsAdd`), so that the other's lines between
+his do not part a match.
 
 **The replay's file.** A fight's replay is written after its end, a
 slice at each boundary (or, for a kaishaku, before the fight is decided):
@@ -12723,11 +12750,14 @@ boundary and end hold it, or waits for that fight to be counted.
 
 **The file**, `rebushido-stats.txt` beside the settings (as the ranked
 identity is; `--stats FILE` in any run, the window's in a player's run
-only): text, the first line `rebushido-stats 2` (1 before the local
-tournament's lines), then a line a fight,
+only): text, the first line `rebushido-stats 3` (1 before the local
+tournament's lines, 2 before the second player's lines and a room's
+tournaments: a program of version 2 keeps a file of 3 aside rather than
+count Player 2's fights as its own; this one reads all three, a line
+without `player=` Player 1's), then a line a fight,
 oldest first, of words `key=value`:
 
-    fight date=2026-11-27T08:07:01 mode=vs online=local teams=1 cpu=person side=0 rule=stock count=2 match=1
+    fight date=2026-11-27T08:07:01 mode=vs online=local teams=1 cpu=person side=0 player=1 against=2 rule=stock count=2 match=1
       match_fight=1 match_result=going stage=29 me=3:0 them=18:0 result=won how=kill kills=1:0
       given=strike:head:0:0 taken=none:none:0:0 wounds_given=0:3:0:0 wounds_taken=0:0:0:0 frames=1016
       opponent= replay=2026-11-27_080657_vs.rbr
@@ -12756,10 +12786,33 @@ has the player rated), then a row for each list: by fighter (as and
 against), by weapon, by stage, by mode, by opponent (a CPU's level, a
 person beside the player, an online name), the kills by blow and place,
 and the history, the newest 255 first in the Replays page's two lines a row,
-whose Enter plays the fight's replay through `port_PlayReplay`. It is
+whose Enter plays the fight's replay through `port_PlayReplay`, and the
+tournaments, at this PC and a room's (below). Where the record has
+another player's lines than Player 1's, the totals' first row is **Whose
+record**, Player N, stepped by Left and Right (and Enter) through the
+players who have lines (`port_StatsPlayers`): the totals and every list
+but the tournaments are his (`port_StatsTallyOf`, the history his
+lines), the title says whose ("Stats: Player 2"), the ladder's rating
+only on Player 1's (the PC's own); by opponent a person beside is
+"Player N, beside you" (`against=`). It is
 drawn as every page of the settings menu is (`page_look.c`), the same
 over both pictures; it is built again where a fight is counted while it
 is up (`port_StatsGeneration`).
+
+**A room's tournament** (2026-11-29). Every member's program keeps the
+room's tournament when it is over (`port_RtOver`, room_tournament.c,
+the spectator's too): its line has `room=1`, its members' entrants
+`member` (and a team's members its seconds, `pN=member`), the CPUs'
+their levels, `teams=two` for two on two, and `you=N`, the entrant this
+program's player was (0 for a spectator); the page says "a room's:" and
+your place. The fights of it carry the room tournament's date
+(`port_RoomTournamentDate`, the date its line has as `begun`), so that
+they count under *Tournament*. A room's match is a tournament of two in
+the session's state: that one is never kept as a tournament of its own
+(tournament_ask.c, `port_TournamentBoundary`, a local tournament's only;
+before, nothing kept a room match's own tournament of two, once decided, from
+being kept as one as a local tournament is), and a member who carries the CPU's side of a match of others
+counts no fight of it.
 
 **Proved** by `tests/port/stats.c` (`python3 tests/run.py --rebushido
 port/stats`, both sizes: a line written and read back with every field,
@@ -12786,14 +12839,31 @@ machine): every fight in both, once, online, the host the first side and
 the guest the second, one's win the other's loss, the fighters, kills,
 wounds and frames the other way round (versus, the sample arena, two on
 two, both sizes). The page's pictures, both pictures, of a made-up
-record: `tmp/stats/` (the owner's).
+record: `tmp/stats/` (the owner's). The second player's record and the
+room's tournaments (2026-11-29): `tests/port/stats.c`'s `player=` and
+`against=` read back and refused out of range, a version 2 line Player
+1's, two players' lines of a Stock match interleaved, each player's match
+numbered alone, `port_StatsTallyOf` of each apart, a room's two on two
+tournament's line read back; `tools/port_stats.py`'s `kill`, `surrender`,
+`rollback` and `replay` now hold Player 2's lines too (the same fights
+the other way round, his match his own, the same replays);
+`tools/port_tournament.py`'s `people`, a local tournament of Player 1
+and Player 2 met at versus mode's select screen, each with his pad: the
+fight once as each one's line, the tournament's; and
+`tools/port_net_lobby.py`'s `rooms-tournament` and
+`rooms-tournament-teams`, every program's record (`--stats`) with the
+room's tournament once, `room=1`, its places the log's, `you` the
+player's entrant (none for the spectator, who counts no fight), every
+fight the tournament's, and in `rooms-tournament` each member's fights
+won and lost his matches'. The page's pictures of a made-up record of
+two players and both kinds of tournament: `tmp/stats2/`.
 
 **Left**: a fight the program ends in the middle of is not counted (nor
 is a session's last fight where a player leaves before its end is
 final); a fight that ended between a guest's parting and the resync,
 in the host's game, is counted on the host and lost on that guest (the
 state put in is past its end); a CPU's level is the run's setting as the fight ends; local
-versus is the first player's record alone. A local tournament's result
+versus keeps both players' records (above). A local tournament's result
 is kept here since version 2 of the file ("A local tournament", above).
 
 ## Rooms of several

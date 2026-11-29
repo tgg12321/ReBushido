@@ -40,6 +40,13 @@ The cases:
             (Gengoro and the yari, as set), a stage; the CPU wins. The
             record: that one fight, lost, against the CPU's level, the
             tournament's date in it, and the tournament's line.
+  people    Player 1 against Player 2 (the second pad), one match at
+            versus mode's select screen, each picking with his own pad, a
+            stage, and the first striking until the second falls. The
+            record (port_stats.h's `player`): the fight twice, once as
+            each player's line, Player 1's won against Player 2 and Player
+            2's lost against Player 1, the other way round; both the
+            tournament's; and the tournament's line.
   rollback  byes' tournament with the rollback self-test (--rollback-test 8
             --rollback-every 24) and run-ahead 2: the same matches, places
             and record as byes'.
@@ -110,8 +117,10 @@ sys.path.insert(0, os.path.join(REPO, 'tools'))
 from port_match import RB_OPENING, RB_START  # noqa: E402
 from port_stage_select import HEAD  # noqa: E402
 
-CASES = ['window', 'cpu8', 'byes', 'person', 'rollback', 'resume', 'windowresume', 'crew', 'crewdraw', 'crewperson',
-         'teams', 'teamsperson', 'teamsresume', 'teamswindow']
+CASES = ['window', 'cpu8', 'byes', 'person', 'people', 'rollback', 'resume', 'windowresume', 'crew', 'crewdraw',
+         'crewperson', 'teams', 'teamsperson', 'teamsresume', 'teamswindow']
+# the record's version (port_stats.h, PORT_STATS_VERSION)
+RECORD_VERSION = 3
 PROGRAMS = {64: 'build/port/rebushido', 32: 'build/port32/rebushido'}
 WINDOW = 'build/port-sdl/linux/rebushido'
 SECONDS = 2400
@@ -120,6 +129,7 @@ EIGHT = 'double,random,one,seed:2026,cpu:4/Kenshin,cpu:3/Musashi,cpu:2/Kojiro,cp
         'cpu:4/Tsukahara,cpu:3/Inshun,cpu:2/Sekishusai,cpu:1/Ittosai'
 BYES = 'single,order,one,seed:5,cpu:4,cpu:3,cpu:2,cpu:1,cpu:4'
 PERSON = 'single,order,one,seed:9,p1/Trial,cpu:4:gengoro:yari/Shainto,cpu:2:gengoro:yari/Adept'
+PEOPLE = 'single,order,one,seed:9,p1/Trial,p2/Second'
 RESUME = 'double,random,one,seed:31,cpu:4/Kenshin,cpu:3/Musashi,cpu:2/Kojiro,cpu:1/Bokuden'
 RESUME_QUIT_IN = 3
 CREW = 'single,order,crew:3,seed:12,cpu:4:kannuki:katana/Kenshin,cpu:3/Musashi,cpu:2/Kojiro,cpu:1/Bokuden'
@@ -131,8 +141,8 @@ TEAMS = 'single,order,one,teams,seed:21,cpu:4/Kenshin,cpu:3+cpu:1/Musashi,' \
         'cpu:2:kannuki:katana+cpu:4:jo:yari/Kojiro,cpu:1/Bokuden'
 TEAMS_PERSON = 'single,order,one,teams,seed:9,p1+cpu:4:jo:yari/Trial,cpu:4:gengoro:yari+cpu:2:kaun:katana/Shainto'
 TEAMS_RESUME = 'double,random,one,teams,seed:31,cpu:4/Kenshin,cpu:3/Musashi,cpu:2/Kojiro,cpu:1/Bokuden'
-SPECS = {'cpu8': EIGHT, 'byes': BYES, 'person': PERSON, 'rollback': BYES, 'crew': CREW, 'crewdraw': CREW_DRAW,
-         'crewperson': CREW_PERSON, 'teams': TEAMS, 'teamsperson': TEAMS_PERSON}
+SPECS = {'cpu8': EIGHT, 'byes': BYES, 'person': PERSON, 'people': PEOPLE, 'rollback': BYES, 'crew': CREW,
+         'crewdraw': CREW_DRAW, 'crewperson': CREW_PERSON, 'teams': TEAMS, 'teamsperson': TEAMS_PERSON}
 # the CPUs' words in the record, by the names above
 PERSON_LEVELS = {'Shainto': 'master', 'Adept': 'adept'}
 AUTO = 40
@@ -194,6 +204,19 @@ expect = ["mode == FIGHT_MODE_VS", "p1_cpu == 0", "p2_cpu == 1", "port_tournamen
           "p2_roster == %(roster)d", "p2_weapon == %(weapon)d"]
 ''' % {'roster': ROSTER_GENGORO, 'weapon': WEAPON_YARI}
 PERSON_PRESSES = ['"select+300 CROSS"', '"select+520 CROSS"', '"stages+60 CROSS"']
+
+# Two people, the tournament's one match: both pick at versus mode's
+# select screen, each with his own pad, the first a stage; in the fight the
+# first walks in and strikes, the second presses nothing.
+PEOPLE_PLAN = PERSON_PLAN.replace('"port_tournament_decided == 1", ', '"port_tournament_decided == 0", ').replace(
+    '"p2_cpu == 1", "port_tournament_side1 == 0",\n          "p2_roster == %d", "p2_weapon == %d"'
+    % (ROSTER_GENGORO, WEAPON_YARI), '"p2_cpu == 0", "port_tournament_side1 == 0"')
+
+
+def people_presses():
+    from port_stage_select import fight_presses
+    return ['"select+300 CROSS"', '"select+330 P2 CROSS"', '"select+520 CROSS"', '"select+550 P2 CROSS"',
+            '"stages+60 CROSS"', fight_presses()]
 
 # Crew 2 of two CPUs: the first fight and the second each a draw (the
 # first fighter written fallen once the second has: a `poke`), the
@@ -502,12 +525,12 @@ def check_bracket(report, case, entrants, is_double, matches, places, champion, 
 
 
 def check_record(report, case, stats, matches, places, champion, fights_wanted):
-    """The record: version 2, the fights a person played, the tournament's
-    line the log's result."""
+    """The record: its version, the fights a person played, the
+    tournament's line the log's result."""
     if not report.check(os.path.exists(stats), '%s: the record was written' % case):
         return None
     version, fights, tournaments = record_of(stats)
-    report.check(version == 2, '%s: the record is version 2' % case)
+    report.check(version == RECORD_VERSION, '%s: the record is version %d' % (case, RECORD_VERSION))
     if fights_wanted is not None:
         report.check(len(fights) == fights_wanted, '%s: %d fights in the record (%d wanted)'
                      % (case, len(fights), fights_wanted))
@@ -798,8 +821,10 @@ def main(argv):
         spec = SPECS[case]
         presses = {'person': PERSON_PRESSES, 'crewperson': CREW_PERSON_PRESSES,
                    'teamsperson': TEAMS_PERSON_PRESSES}.get(case, [])
-        middle = {'person': PERSON_PLAN, 'crewperson': CREW_PERSON_PLAN, 'crewdraw': CREW_DRAW_PLAN,
-                  'teams': TEAMS_PLAN, 'teamsperson': TEAMS_PERSON_PLAN}.get(case, '')
+        if case == 'people':
+            presses = people_presses()
+        middle = {'person': PERSON_PLAN, 'people': PEOPLE_PLAN, 'crewperson': CREW_PERSON_PLAN,
+                  'crewdraw': CREW_DRAW_PLAN, 'teams': TEAMS_PLAN, 'teamsperson': TEAMS_PERSON_PLAN}.get(case, '')
         extra = ['--rollback-test', '8', '--rollback-every', '24', '--run-ahead', '2'] if case == 'rollback' else []
         sizes = (64, 32) if case in ('cpu8', 'byes', 'crew', 'teams') else (64,)
         logs = {}
@@ -825,7 +850,35 @@ def main(argv):
             check_bracket(report, '%s %d-bit' % (case, bits), entrants, spec.startswith('double'), matches,
                           places, champion, played)
             got = check_record(report, '%s %d-bit' % (case, bits), stats, matches, places, champion,
-                               {'person': 1}.get(case, 0) if case not in ('crewperson', 'teamsperson') else None)
+                               {'person': 1, 'people': 2}.get(case, 0)
+                               if case not in ('crewperson', 'teamsperson') else None)
+            if case == 'people' and got:
+                t, fights = got
+                mine = [f for f in fights if f.get('player') == '1']
+                theirs = [f for f in fights if f.get('player') == '2']
+                report.check(len(mine) == 1 and len(theirs) == 1,
+                             'people: the fight once as each player\'s line (players %s)'
+                             % [f.get('player') for f in fights])
+                if len(mine) == 1 and len(theirs) == 1:
+                    a, b = mine[0], theirs[0]
+                    mirror = {'won': 'lost', 'lost': 'won', 'draw': 'draw', 'going': 'going'}
+                    report.check(a['side'] == '0' and b['side'] == '1' and a['against'] == '2' and
+                                 b['against'] == '1' and a['cpu'] == 'person' and b['cpu'] == 'person',
+                                 'people: Player 1 the first side against Player 2, Player 2 the second against '
+                                 'Player 1')
+                    report.check(a['result'] == ('won' if champion == 'Trial' else 'lost') and
+                                 mirror[a['result']] == b['result'] and
+                                 mirror[a['match_result']] == b['match_result'],
+                                 'people: one\'s win the other\'s loss (%s, %s; the champion %s)'
+                                 % (a['result'], b['result'], champion))
+                    report.check(a['me'] == b['them'] and a['them'] == b['me'] and a['given'] == b['taken'] and
+                                 a['taken'] == b['given'] and a['wounds_given'] == b['wounds_taken'] and
+                                 a['frames'] == b['frames'] and a['how'] == b['how'] and
+                                 a['kills'] == ':'.join(reversed(b['kills'].split(':'))),
+                                 'people: the same fight the other way round (fighters, blows, wounds, frames)')
+                report.check(t.get('e1', '').startswith('pad1:') and t.get('e2', '').startswith('pad2:'),
+                             'people: the tournament\'s entrants the first pad and the second (%s, %s)'
+                             % (t.get('e1'), t.get('e2')))
             if case in ('teams', 'teamsperson'):
                 sides = sides_of(log)
                 report.check(len(sides) == len(matches) and all(len(s[2]) == 2 and len(s[4]) == 2 for s in sides),

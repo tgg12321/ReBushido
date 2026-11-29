@@ -3,7 +3,9 @@
  * entrants and matches, read back the same, kept beside the fights), the file
  * written whole through a temporary file and a rename, read again at the start,
  * a file of a later version or with a broken line kept aside (and its good
- * fights kept), and the counting the Stats page shows. The host's files are the
+ * fights kept), and the counting the Stats page shows, each player's of a
+ * record two players at one PC keep apart (`player`), a room's tournament's
+ * line (`room`, `member`, `you`). The host's files are the
  * test's own, in memory; nothing on the disk is read or written. */
 #include "common.h"
 #include "port_host.h"
@@ -223,6 +225,7 @@ static PortStatsFight test_Fight(s32 result, s32 fighter, s32 weapon) {
     fight.second = 7;
     fight.mode = 4; /* versus */
     fight.teams = 1;
+    fight.player = PORT_STATS_PLAYER_FIRST;
     fight.cpu = PORT_STATS_PERSON;
     fight.match_fight = 1;
     fight.match_result = (u8)result;
@@ -253,6 +256,8 @@ static void test_Line(void) {
     fight.teams = 2;
     fight.cpu = PORT_CPU_LEVELS_TEST;
     fight.side = 1;
+    fight.player = 2;
+    fight.against = 1;
     fight.rule = PORT_MATCH_STOCK_TEST;
     fight.count = 3;
     fight.match = 41;
@@ -290,6 +295,15 @@ static void test_Line(void) {
     CHECK_EQ(back.teams, 1);
     CHECK_EQ(back.cpu, PORT_STATS_PERSON);
     CHECK_EQ(back.match_result, PORT_STATS_GOING);
+    /* a line before version 3 has no player: the first's */
+    CHECK_EQ(back.player, PORT_STATS_PLAYER_FIRST);
+    CHECK_EQ(back.against, 0);
+    CHECK(!port_StatsParse("fight player=0", 14, &back));
+    CHECK(!port_StatsParse("fight player=5", 14, &back));
+    CHECK(!port_StatsParse("fight against=9", 15, &back));
+    CHECK(port_StatsParse("fight player=4 against=2", 24, &back));
+    CHECK_EQ(back.player, 4);
+    CHECK_EQ(back.against, 2);
     /* what is not a fight */
     CHECK(!port_StatsParse("fighter result=won", 18, &back));
     CHECK(!port_StatsParse("fight result=wonn", 17, &back));
@@ -323,7 +337,7 @@ static void test_File(void) {
     CHECK(test_Find(TEST_PATH_PART) == NULL);
     CHECK_EQ(test_Lines(TEST_PATH), 4);
     CHECK(test_BytesEqual(
-        test_Find(TEST_PATH)->bytes, "rebushido-stats 2\n", 18));
+        test_Find(TEST_PATH)->bytes, "rebushido-stats 3\n", 18));
     kept[0] = first;
     kept[1] = second;
     kept[2] = third;
@@ -361,7 +375,7 @@ static void test_File(void) {
 
 /* A file that cannot be read is kept aside, never written over. */
 static void test_Broken(void) {
-    static const char later[] = "rebushido-stats 3\nfight result=won\n";
+    static const char later[] = "rebushido-stats 4\nfight result=won\n";
     static const char other[] = "this is not a record\n";
     static const char torn[] =
         "rebushido-stats 1\nfight result=won how=kill\nfight resu\n"
@@ -507,6 +521,37 @@ static void test_Tournaments(void) {
         CHECK(test_BytesEqual(&teams, &back, sizeof(teams)));
         CHECK(!port_StatsParseTournament(
             "tournament entrants=2 p1=pad9", 29, &back));
+    }
+    /* a room's, two on two: its members, a member's CPU partner, and the
+     * entrant this PC's player was */
+    {
+        PortStatsTournament room = t;
+
+        room.room = 1;
+        room.you = 3;
+        room.teams = 1;
+        room.entrant[0].pad = PORT_STATS_MEMBER_PAD;
+        room.entrant[0].partner_cpu = PORT_STATS_PERSON;
+        room.entrant[0].partner_pad = PORT_STATS_MEMBER_PAD;
+        room.entrant[1].partner_cpu = 2;
+        room.entrant[1].partner_pad = 0xFF;
+        room.entrant[2].cpu = PORT_STATS_PERSON;
+        room.entrant[2].pad = PORT_STATS_MEMBER_PAD;
+        room.entrant[2].partner_cpu = 1;
+        room.entrant[2].partner_pad = 0xFF;
+        length = port_StatsFormatTournament(&room, line, sizeof(line));
+        CHECK(length > 0);
+        CHECK(port_StatsParseTournament(line, length - 1, &back));
+        CHECK(test_BytesEqual(&room, &back, sizeof(room)));
+        CHECK(!port_StatsParseTournament(
+            "tournament entrants=2 you=9", 27, &back));
+        /* a local one says neither */
+        length = port_StatsFormatTournament(&t, line, sizeof(line));
+        line[length] = 0;
+        for (length = 0; line[length] != 0; length++) {
+            CHECK(line[length] != 'r' || line[length + 1] != 'o' ||
+                  line[length + 2] != 'o' || line[length + 3] != 'm');
+        }
     }
     /* no room: nothing */
     CHECK_EQ(port_StatsFormatTournament(&t, line, 60), 0);
@@ -674,10 +719,94 @@ static void test_Tally(void) {
         test_StringsEqual(port_StatsModeWord(PORT_STATS_BY_RANKED), "Ranked"));
 }
 
+/* Two players at one PC: each side a person plays a line, kept apart. */
+static void test_Players(void) {
+    PortStatsTally first;
+    PortStatsTally second;
+    PortStatsFight a;
+    PortStatsFight b;
+    s32 i;
+
+    test_Clear();
+    port_SetStatsFile(TEST_PATH);
+    CHECK_EQ(port_StatsPlayers(), 0);
+    /* a Stock match of two fights between them, each a line for each
+     * (the first player's first), then a fight of the first's alone */
+    for (i = 0; i < 2; i++) {
+        a = test_Fight(PORT_STATS_WON, 3, 1);
+        b = test_Fight(PORT_STATS_LOST, 18, 2);
+        a.against = 2;
+        b.player = 2;
+        b.side = 1;
+        b.against = 1;
+        b.fighter[1] = 3;
+        b.weapon[1] = 1;
+        a.rule = b.rule = PORT_MATCH_STOCK_TEST;
+        a.count = b.count = 2;
+        a.match_fight = b.match_fight = (u8)(i + 1);
+        a.match_result = (u8)(i == 0 ? PORT_STATS_GOING : PORT_STATS_WON);
+        b.match_result = (u8)(i == 0 ? PORT_STATS_GOING : PORT_STATS_LOST);
+        a.kills_given = b.kills_taken = 1;
+        a.given.blow = b.taken.blow = PORT_STATS_BLOW_STRIKE;
+        a.given.place = b.taken.place = PORT_STATS_PLACE_HEAD;
+        CHECK(port_StatsAdd(&a));
+        CHECK(port_StatsAdd(&b));
+    }
+    a = test_Fight(PORT_STATS_LOST, 5, 4);
+    a.cpu = PORT_CPU_LEVELS_TEST;
+    CHECK(port_StatsAdd(&a));
+    CHECK_EQ(port_StatsCount(), 5);
+    CHECK_EQ(port_StatsPlayers(), (1u << 1) | (1u << 2));
+    /* each player's match numbered by his own last fight: the match the
+     * same over both its fights, though the other's lines come between */
+    CHECK_EQ(port_StatsFightAt(0)->match, port_StatsFightAt(2)->match);
+    CHECK_EQ(port_StatsFightAt(1)->match, port_StatsFightAt(3)->match);
+    CHECK(port_StatsFightAt(0)->match != port_StatsFightAt(1)->match);
+    CHECK(port_StatsFightAt(4)->match != port_StatsFightAt(0)->match);
+    /* the first player's tally, and the second's, apart */
+    port_StatsTallyOf(1, &first);
+    port_StatsTallyOf(2, &second);
+    CHECK_EQ(first.fights.fights, 3);
+    CHECK_EQ(first.fights.won, 2);
+    CHECK_EQ(first.fights.lost, 1);
+    CHECK_EQ(first.matches.won, 1);
+    CHECK_EQ(first.longest_run, 2);
+    CHECK_EQ(first.kills_given, 2);
+    CHECK_EQ(first.by_fighter[3].fights, 2);
+    CHECK_EQ(first.opponent_count, 2);
+    CHECK_EQ(first.opponents[0].cpu, PORT_STATS_PERSON);
+    CHECK_EQ(first.opponents[0].against, 2);
+    CHECK_EQ(second.fights.fights, 2);
+    CHECK_EQ(second.fights.lost, 2);
+    CHECK_EQ(second.matches.lost, 1);
+    CHECK_EQ(second.kills_taken, 2);
+    CHECK_EQ(second.taken_by_place[PORT_STATS_PLACE_HEAD], 2);
+    CHECK_EQ(second.by_fighter[18].fights, 2);
+    CHECK_EQ(second.by_against[3].fights, 2);
+    CHECK_EQ(second.opponent_count, 1);
+    CHECK_EQ(second.opponents[0].against, 1);
+    /* port_StatsTally is the first player's */
+    port_StatsTally(&second);
+    CHECK(test_BytesEqual(&first, &second, sizeof(first)));
+    /* read again, the same; a version 2 record's lines are the first
+     * player's */
+    port_SetStatsFile(TEST_PATH);
+    CHECK_EQ(port_StatsCount(), 5);
+    CHECK_EQ(port_StatsFightAt(1)->player, 2);
+    CHECK_EQ(port_StatsFightAt(1)->against, 1);
+    test_Clear();
+    test_Put(TEST_PATH, "rebushido-stats 2\nfight result=won side=1\n");
+    port_SetStatsFile(TEST_PATH);
+    CHECK_EQ(port_StatsCount(), 1);
+    CHECK_EQ(port_StatsPlayers(), 1u << 1);
+    CHECK(test_Find(TEST_PATH_ASIDE) == NULL);
+}
+
 void test_Main(void) {
     test_Line();
     test_File();
     test_Broken();
     test_Tournaments();
     test_Tally();
+    test_Players();
 }
