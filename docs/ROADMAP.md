@@ -804,9 +804,28 @@ the stage").
     after; the tournament's matches of two CPUs none judged, before (since
     round one) and after. The order stands, each level over the one below;
     the game's own CPU frame for frame the same; determinism on both sizes.
-    Left: the master over the veteran (64%) the thinnest step; levels
-    learned from replays of real players; a person's test of how it feels
-    to fight.
+    His strings (2026-11-29, round four; CPU.md, "His strings", "Round
+    four measured"): by fighters, the master won some pairings nearly
+    always and lost others four times in five, by the blows that come
+    straight out of another (a string's next blow, a dash's slash), whose
+    blade comes three to six frames into its motion. A player knows the
+    move list: the master now reads, of the move it sees him in, the
+    soonest blade of an attack it may go on into (the move's commands and
+    next move, never what he has pressed for), learns how often and how
+    soon each lead of his has gone on in the match, times its guard from
+    the lead, gives it up where it sees he did not go on, and guards a
+    blow once (a guard is a blow of its own: a second one was struck into
+    the next). The master over the veteran 68% of 864 fights (64% of the
+    same before; 65.2% to 71.6% at two standard errors; 99 fights won that
+    were lost, 59 the other way); over the original 65% (59% before), the
+    adept 73%, the novice 73% (96 each). On all 31 stages the master over
+    the veteran 61% of 384, as before: the strings are the open ground's.
+    No fight of the port's levels to the clock; the order stands; the
+    other levels and the game's own CPU fight for fight the same;
+    determinism on both sizes.
+    Left: the master over the veteran on stages with walls and heights;
+    levels learned from replays of real players; a person's test of how it
+    feels to fight.
 28. **A resync button** (the owner, 2026-11-26, instead of a desync
     report): when an online session finds the machines' hashes parted, a
     press (any player's, or offered on its own) puts the host's state on

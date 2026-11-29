@@ -143,10 +143,15 @@ lessons still holds unless this section says otherwise.
   two); the master timing its guard from the veteran's crouching steps and
   circling given up pressing hard (round three: the master over the
   veteran 64% of 864, 58% before; none of 960 fights on every stage to the
-  clock, CPU.md "Round three measured").
-  Left: the master over the veteran a point short of the 65% asked for,
-  levels learned from real players' replays; the owner's hands on how
-  each level feels.
+  clock, CPU.md "Round three measured"); the master timing its guard from
+  the dash or blow that leads into the next of his strings, by the move
+  list and by what it learned, giving it up where he is seen not to go
+  on, and guarding a blow once (round four, 2026-11-29: the master over
+  the veteran 68% of 864, 64% before; on all 31 stages 61% as before;
+  none to the clock, CPU.md "His strings", "Round four measured").
+  Left: the master over the veteran on stages with walls and heights
+  (61%), levels learned from real players' replays; the owner's hands on
+  how each level feels.
 - ROADMAP 24's leftovers: four real PCs. (Partners' own voices, mods'
   pages on the second bank, the silent guest and a leave between fights
   are done, 2026-11-25: NETPLAY.md, section 19; MODS.md, "A fighter's

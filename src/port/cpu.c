@@ -43,7 +43,12 @@
  * crouching steps in come (port_CpuNoteSteps: how soon after the step his
  * blade comes, which guard meets it) and times its guard from the step,
  * which a guard timed from the blow itself is too late for (docs/CPU.md,
- * "Reading his steps"). Every level has the
+ * "Reading his steps"). It knows his strings as well (docs/CPU.md, "His
+ * strings"): the blow a dash ends in or one blow of a string goes on into
+ * comes too soon after its first frames to be guarded from them, so its
+ * guard is timed from the lead (port_CpuNoteLeads, port_CpuFollowBlade:
+ * how soon it has come in the match, or the move list's soonest), and
+ * given up where he is seen not to go on. Every level has the
  * game's means from afar and at an edge (port_CpuFromAfar, port_CpuDodge:
  * a sub-weapon or dirt thrown, the leap, a gun; a step aside from a thing
  * thrown; circling off an edge, but not pressing hard), each as readily as
@@ -161,6 +166,45 @@ typedef struct {
     /* the frames after the soonest a crouching step's blade has come that
      * its guard timed from one is pressed (reads_steps) */
     s8 step_guard_late;
+    /* of 256: the chance to time its guard from a motion of his that it
+     * has seen lead straight into an attack (an attack of a string that
+     * goes on into the next, a dash in): the next blow's blade comes too
+     * soon after its own first frames to be guarded from them, so the
+     * guard is timed by how long it has taken after the lead's first
+     * frame in the match (port_CpuNoteLeads); and the frames after that
+     * it is pressed */
+    u8 reads_leads;
+    s8 lead_guard_late;
+    /* of 256: the chance to time its guard, where it has not yet seen the
+     * lead go on into an attack, by the move list (port_CpuFollowBlade:
+     * the soonest a blow of a string or a dash's slash can come); and the
+     * frames after that soonest it is pressed */
+    u8 reads_moves;
+    s8 moves_guard_late;
+    /* TRUE: a blade seen whose frames will be over before it could answer
+     * it (it saw it late) is not guarded: the guard, a blow of its own,
+     * would only be struck into the next */
+    u8 skips_past;
+    /* not 0: an attack of its own after which it is hurt within this many
+     * frames of its end (its recovery punished) is counted as hurt by it,
+     * and each attack of its list is picked the less for having been */
+    u8 own_after;
+    /* not 0: a guard (seen coming, or planned) is not pressed where he
+     * will be this far off or further as its blade comes, by where it saw
+     * him and how fast it saw him close (port_CpuDistanceAt): the blow
+     * falls short, and the guard, a blow of its own, would only leave it
+     * open to the next */
+    s16 guard_far;
+    /* TRUE: a guard planned from a lead is pressed only if he is still
+     * seen in it or in what it led to (an attack, a dash): seen standing
+     * or walking, it did not go on, and the guard would be a blow struck
+     * at a man free to answer it */
+    u8 lead_busy;
+    /* TRUE: an attack seen that began before the guard it last pressed
+     * (one planned from a step or a lead, pressed before the attack could
+     * be seen) is the one that guard was for, and is not guarded again: a
+     * second guard is a blow struck after the first has met his */
+    u8 guards_once;
 } PortCpuLevel;
 
 static PortCpuLevel g_port_cpu_levels[PORT_CPU_LEVELS + 1] = {
@@ -247,7 +291,9 @@ static PortCpuLevel g_port_cpu_levels[PORT_CPU_LEVELS + 1] = {
      * and lunges in; times its guard from his crouching steps, and strikes
      * a man free to answer only with its quickest blows (18 frames: at 22,
      * 63% of 576 fights against the veteran; at 18, 64% of 864; at 26, 60%
-     * of 288: docs/CPU.md, "Reading his steps") */
+     * of 288: docs/CPU.md, "Reading his steps"); times its guard from
+     * the lead into a blow of his strings as well, and guards a blow
+     * once (docs/CPU.md, "His strings") */
     {.reaction = 6,
      .jitter = 1,
      .read = 230,
@@ -280,7 +326,11 @@ static PortCpuLevel g_port_cpu_levels[PORT_CPU_LEVELS + 1] = {
      .circles = TRUE,
      .reads_answers = TRUE,
      .reads_steps = 250,
-     .step_guard_late = 1},
+     .step_guard_late = 1,
+     .reads_leads = 250,
+     .reads_moves = 250,
+     .lead_busy = TRUE,
+     .guards_once = TRUE},
 };
 
 /* No level reacts quicker than this: a sixth of a second. */
@@ -399,6 +449,10 @@ static PortCpuLevel g_port_cpu_levels[PORT_CPU_LEVELS + 1] = {
 /* before it has seen one: the soonest a crouching step's blade comes, as
  * a player knows the game (16 to 25 frames, measured) */
 #define STEP_BLADE_GUESS 16
+/* a lead of his is guarded from begun within this past his reach; the
+ * guard is given up as it comes if he is not within his reach and the
+ * threat's margin */
+#define LEAD_NEAR 1500
 /* the place it likes is drawn again this often */
 #define MARGIN_FRAMES 60
 /* this far past where it likes to be it runs */
@@ -461,6 +515,13 @@ typedef struct {
     s16 projectile;
     /* 1: his weapon is a gun, with shots in it */
     u8 gun;
+    /* what the move list says of his move (port_CpuFollowBlade): the frames
+     * from this one to the soonest blade of an attack it may go on into
+     * (PROJECTILE_NONE: none), whether it goes on by itself, that
+     * attack's kind */
+    s16 follow;
+    u8 follow_itself;
+    u8 follow_kind;
 } PortCpuSeen;
 
 typedef struct {
@@ -480,6 +541,22 @@ typedef struct {
 
 /* His crouching steps it tells apart. */
 #define KNOWN_STEPS 6
+
+/* What it knows of a motion of his that leads into an attack (a dash in,
+ * an attack of a string), by its motion: how often it saw it begin, how
+ * many of those went straight on into an attack, the frames from its
+ * first frame to that attack's blade (a running median), how many of
+ * those were met by the frontal guard. */
+typedef struct {
+    u16 motion;
+    u8 begun;
+    u8 count;
+    u8 blade;
+    u8 frontal;
+} PortCpuLead;
+
+/* His leads it tells apart. */
+#define KNOWN_LEADS 12
 
 /* The scripts of presses it plays (cpu.h's form: a button's number, a
  * wait, a release, the end). */
@@ -572,6 +649,8 @@ typedef struct {
     /* its own attacks: begun and landed */
     u8 tried[OWN_STANCES][OWN_ATTACKS];
     u8 landed[OWN_STANCES][OWN_ATTACKS];
+    /* and hurt in or just after (the levels that count that: own_after) */
+    u8 hurt_by[OWN_STANCES][OWN_ATTACKS];
     /* the attack of its own under way: which, and the opponent's wounds
      * as it began */
     s8 own_stance;
@@ -581,6 +660,9 @@ typedef struct {
     /* and: seen to have begun (a list's attack may begin with a crouching
      * step), frames since it was picked, its own wounds then, why */
     u8 own_begun;
+    /* frames since it ended, watching for its recovery punished (0: not
+     * ended) */
+    u8 own_over;
     u8 own_age;
     u8 own_my_wounds;
     u8 own_why;
@@ -634,6 +716,19 @@ typedef struct {
     /* a guard planned: the frames till it presses it, and which */
     u8 planned_guard;
     u8 planned_frontal;
+    u8 planned_lead; /* (planned from a lead: given up if he is out of reach) */
+    u16 planned_motion; /* (and that lead's motion) */
+    u32 guard_at; /* the frame (its own) it last pressed a guard, 0 none */
+    /* his leads into an attack (port_CpuNoteLeads): what it knows of each;
+     * the one it watches (1: under way; 2 up: frames since it ended, and
+     * one), when it began (in its frames), its motion and the frame of it
+     * last seen, and whether it has planned its guard from it */
+    PortCpuLead leads[KNOWN_LEADS];
+    u8 lead_watch;
+    u8 lead_answered;
+    u16 lead_motion;
+    s16 lead_last_frame;
+    u32 lead_began;
 } PortCpuMind;
 
 static PortCpuMind g_port_cpu[PORT_DUO_FIGHTERS];
@@ -701,6 +796,15 @@ s32 port_CpuTune(s32 level, const char *field, s32 value) {
     TUNE(quick)
     TUNE(reads_steps)
     TUNE(step_guard_late)
+    TUNE(reads_leads)
+    TUNE(lead_guard_late)
+    TUNE(reads_moves)
+    TUNE(moves_guard_late)
+    TUNE(skips_past)
+    TUNE(own_after)
+    TUNE(guard_far)
+    TUNE(lead_busy)
+    TUNE(guards_once)
 #undef TUNE
     return FALSE;
 }
@@ -781,6 +885,10 @@ void port_CpuInit(s32 fighter_index) {
     mind->step_watch = 0;
     mind->step_answered = 0;
     mind->planned_guard = 0;
+    mind->lead_watch = 0;
+    mind->lead_answered = 0;
+    mind->planned_lead = 0;
+    mind->guard_at = 0;
     /* what it learned of the opponent it keeps from fight to fight of the
      * match; another opponent (another fighter, another weapon), or
      * another fighter of its own, starts it afresh */
@@ -798,6 +906,10 @@ void port_CpuInit(s32 fighter_index) {
         }
         byte = (u8 *)mind->landed;
         for (i = 0; i < (s32)sizeof(mind->landed); i++) {
+            byte[i] = 0;
+        }
+        byte = (u8 *)mind->hurt_by;
+        for (i = 0; i < (s32)sizeof(mind->hurt_by); i++) {
             byte[i] = 0;
         }
         for (i = 0; i < TACTICS; i++) {
@@ -820,6 +932,10 @@ void port_CpuInit(s32 fighter_index) {
         mind->step_frontal = 0;
         for (i = 0; i < KNOWN_STEPS; i++) {
             mind->steps[i].count = 0;
+        }
+        for (i = 0; i < KNOWN_LEADS; i++) {
+            mind->leads[i].begun = 0;
+            mind->leads[i].count = 0;
         }
         mind->opponent_roster = g_fighters[fighter_index].other->roster_id;
         mind->opponent_weapon = g_fighters[fighter_index].other->weapon_id;
@@ -917,7 +1033,12 @@ static const u8 *port_CpuScriptBytes(Fighter *fighter, PortCpuMind *mind) {
     return g_port_cpu_scripts[mind->script];
 }
 
+/* Begins a script, for a reason (WHY_...), anything held let go; a guard's
+ * frame kept (guards_once). */
 static void port_CpuStart(PortCpuMind *mind, s32 script, s32 why) {
+    if (script == SCRIPT_GUARD_FRONTAL || script == SCRIPT_GUARD_REVERSE) {
+        mind->guard_at = mind->frames;
+    }
     mind->script = (u8)script;
     mind->why = (u8)why;
     mind->script_at = 0;
@@ -1032,6 +1153,149 @@ static s32 port_CpuProjectile(const Fighter *fighter) {
     return nearest;
 }
 
+/* ---- the move list, as a player knows it ---- */
+
+/* The move a move id of `who`'s stands for, read as motion_GetMove reads
+ * it but changing nothing: NULL for the ids that change the stance (none
+ * of those is an attack) and for a move of the other's file. */
+static const MoveScript *port_CpuMoveOf(
+    const Fighter *who, u32 id, s32 *is_common) {
+    *is_common = 0;
+    if (id >= MOVE_ID_DEFAULT_STANCE && id < MOVE_ID_PER_STANCE) {
+        return NULL;
+    }
+    if (id >= MOVE_ID_PER_STANCE &&
+        id < MOVE_ID_PER_STANCE + MOVE_ID_PER_STANCE_COUNT) {
+        return (const MoveScript *)&g_motion_fighter_sections[who->motion_slot]
+            .moves[g_motion_fighter_files[who->motion_slot]->per_stance_moves
+                       [id - MOVE_ID_PER_STANCE][who->stance]];
+    }
+    if (id & MOVE_ID_OWN_FILE) {
+        return (const MoveScript *)&g_motion_fighter_sections[who->motion_slot]
+            .moves[id & MOVE_ID_INDEX];
+    }
+    *is_common = 1;
+    return (const MoveScript *)&g_motion_common_sections.moves[id];
+}
+
+/* The frames from a move's beginning to its blade's first, if it is an
+ * attack (its motion's kind and marks, as fighter_ReadMarks reads them),
+ * else -1. */
+static s32 port_CpuMoveBlade(
+    const Fighter *who, const MoveScript *move, s32 is_common) {
+    const MotionSections *sections =
+        is_common ? &g_motion_common_sections
+                  : &g_motion_fighter_sections[who->motion_slot];
+    const u8 *head =
+        sections->metadata + sections->entries[move->motion_index * 2 + 1];
+    const u8 *marks = head + MOTION_HEAD_SIZE;
+    s32 blade = -1;
+    u8 mark;
+
+    if (!MOVE_IS_ATTACK(head[MOTION_HEAD_KIND])) {
+        return -1;
+    }
+    while ((mark = *marks++) != 0) {
+        if (mark == MOVE_MARK_FOR_SOME) {
+            marks += MOVE_MARK_MASK_SIZE + 2;
+        } else if (mark < MOVE_MARK_FIRST) {
+            marks++;
+        } else {
+            s32 frame = *marks++;
+
+            if ((mark == MOVE_MARK_HIT_START ||
+                 mark == MOVE_MARK_BLADE_2_HIT_START) &&
+                (blade < 0 || frame < blade)) {
+                blade = frame;
+            }
+        }
+    }
+    return blade >= move->first_frame ? blade - move->first_frame : -1;
+}
+
+/* What the move list says of the move `who` is in, if it is an attack or a
+ * dash: the soonest an attack it may go straight on into brings its blade,
+ * in his frames from now (PROJECTILE_NONE if none can), and whether it
+ * goes on into one by itself (the move that follows it when nothing is
+ * asked for is an attack), and that attack's kind (which guard meets it). A
+ * player who knows the game knows a string's next blow and a dash's slash; not
+ * whether he will press for it. The move's commands only, never what he has
+ * asked for. */
+static s32 port_CpuFollowBlade(const Fighter *who, s32 *by_itself, s32 *kind) {
+    const MoveScript *move = who->cur_move;
+    const MoveScript *next;
+    const u16 *commands;
+    s32 is_common;
+    s32 best = PROJECTILE_NONE;
+    s32 blade;
+
+    *by_itself = 0;
+    *kind = who->attack_kind & 1;
+    if (move == NULL ||
+        (!MOVE_IS_ATTACK(who->move_kind) && who->move_kind != MOVE_KIND_MOVE &&
+         who->move_kind != MOVE_KIND_STEP)) {
+        return PROJECTILE_NONE;
+    }
+    next = port_CpuMoveOf(who, move->next_move_id, &is_common);
+    if (next != NULL &&
+        (blade = port_CpuMoveBlade(who, next, is_common)) >= 0) {
+        s32 left = move->last_frame - who->move_frame + 1;
+
+        best = (left > 0 ? left : 0) + blade;
+        *by_itself = 1;
+    }
+    if (who->move_frame > move->last_command_frame) {
+        return best;
+    }
+    for (commands = move->commands; commands[0] != 0;
+         commands += (commands[0] & MOVE_COMMAND_WIDE) ? 4 : 2) {
+        u32 command = commands[0];
+        s32 start;
+
+        if (command & (MOVE_COMMAND_FOLLOW | MOVE_COMMAND_PAIRED |
+                       MOVE_COMMAND_BORROWED)) {
+            continue;
+        }
+        if ((command & MOVE_COMMAND_FOR_SOME) &&
+            !((commands[2] | ((u32)commands[3] << 16)) &
+              (1U << who->character))) {
+            continue;
+        }
+        next = port_CpuMoveOf(who, commands[1], &is_common);
+        if (next == NULL ||
+            (blade = port_CpuMoveBlade(who, next, is_common)) < 0) {
+            continue;
+        }
+        /* a move that queues lets the next begin once it takes no more */
+        start = (move->flags & MOVE_QUEUES)
+                    ? move->last_command_frame + 1 - who->move_frame
+                    : 0;
+        if (start < 0) {
+            start = 0;
+        }
+        if (start + blade < best) {
+            best = start + blade;
+            /* (the button that begins an attack is its kind: fighter.c) */
+            *kind =
+                (command & MOVE_COMMAND_BUTTON) != MOVE_COMMAND_BUTTON_FRONTAL;
+        }
+    }
+    return best;
+}
+
+/* (the log's mark of a follow-up that comes by itself) */
+#define LOG_FOLLOW_ITSELF 1000
+
+s32 port_CpuLogFollow(s32 fighter_index) {
+    s32 by_itself;
+    s32 kind;
+    s32 follow =
+        port_CpuFollowBlade(&g_fighters[fighter_index], &by_itself, &kind);
+
+    return follow == PROJECTILE_NONE ? -1
+                                     : follow + LOG_FOLLOW_ITSELF * by_itself;
+}
+
 /* What can be seen of the opponent now, written down. */
 static void port_CpuLook(Fighter *fighter, PortCpuMind *mind) {
     Fighter *other = fighter->other;
@@ -1058,6 +1322,17 @@ static void port_CpuLook(Fighter *fighter, PortCpuMind *mind) {
     seen->y = other->ground_y;
     seen->projectile = (s16)port_CpuProjectile(fighter);
     seen->gun = WEAPON_IS_GUN(other->weapon_id) && other->ammo != 0;
+    {
+        s32 itself;
+        s32 kind;
+        s32 follow = port_CpuFollowBlade(other, &itself, &kind);
+
+        seen->follow = (s16)(follow == PROJECTILE_NONE
+                                 ? PROJECTILE_NONE
+                                 : follow * FIGHTER_SPEED_ONE / seen->speed);
+        seen->follow_itself = (u8)itself;
+        seen->follow_kind = (u8)kind;
+    }
 }
 
 /* What it saw `ago` frames back, or the oldest it has. A fighter played
@@ -1083,6 +1358,19 @@ static s32 port_CpuDistance(const Fighter *fighter, const PortCpuSeen *seen) {
     s32 dz = seen->z - fighter->world_pos.z;
 
     return SquareRoot0(dx * dx + dz * dz);
+}
+
+/* How far off he will be `ahead` frames from now, by where it saw him
+ * `ago` frames back and how fast he was closing then (over two frames;
+ * never further than it saw him). */
+static s32 port_CpuDistanceAt(
+    Fighter *fighter, PortCpuMind *mind, s32 ago, s32 ahead) {
+    s32 then = port_CpuDistance(fighter, port_CpuSeenAgo(fighter, mind, ago));
+    s32 before =
+        port_CpuDistance(fighter, port_CpuSeenAgo(fighter, mind, ago + 2));
+    s32 closing = before > then ? (before - then) / 2 : 0;
+
+    return then - closing * (ago + (ahead > 0 ? ahead : 0));
 }
 
 /* How far round from straight ahead it sees the opponent. */
@@ -1364,7 +1652,12 @@ static s32 port_CpuPickAttack(Fighter *fighter, PortCpuMind *mind, s32 distance,
             s32 tried = mind->tried[fighter->stance][index];
             s32 landed = mind->landed[fighter->stance][index];
 
-            /* how well it has done, (landed + 1) / (tried + 2), as a weight */
+            /* how well it has done, (landed + 1) / (tried + 2), as a weight;
+             * and (the levels that count it) each time it got it hurt as
+             * two tries more */
+            if (level->own_after != 0) {
+                tried += 2 * mind->hurt_by[fighter->stance][index];
+            }
             score = score * (4 * landed + 4) / (tried + 2);
         }
         if (score > best_score) {
@@ -1398,6 +1691,7 @@ static s32 port_CpuStrikeWithin(
     mind->own_wounds = (u8)port_CpuWounds(fighter->other);
     mind->own_live = 1;
     mind->own_begun = 0;
+    mind->own_over = 0;
     mind->own_age = 0;
     mind->own_my_wounds = (u8)port_CpuWounds(fighter);
     mind->own_why = (u8)why;
@@ -1418,15 +1712,39 @@ static s32 port_CpuStrike(
     return port_CpuStrikeWithin(fighter, mind, distance, -1, why);
 }
 
+/* Its attack under way hurt it: counted against the attack and its way in. */
+static void port_CpuOwnHurt(PortCpuMind *mind, s32 known) {
+    if (known && mind->hurt_by[mind->own_stance][mind->own_attack] < 0xFF) {
+        mind->hurt_by[mind->own_stance][mind->own_attack]++;
+    }
+    if (mind->own_why < TACTICS && mind->tactic_hurt[mind->own_why] < 0xFF) {
+        mind->tactic_hurt[mind->own_why]++;
+    }
+}
+
 /* Its own attack, once a frame: the frames to its blade as it begins,
- * and at its end, landed if he is the worse for it, or hurt if it is. */
+ * and at its end, landed if he is the worse for it, or hurt if it is
+ * (for a level that counts it, hurt within `own_after` frames of the end
+ * as well: its recovery punished). */
 static void port_CpuOwnAttackDone(Fighter *fighter, PortCpuMind *mind) {
+    const PortCpuLevel *level = &g_port_cpu_levels[mind->level];
     s32 known = mind->own_stance >= 0 && mind->own_stance < OWN_STANCES &&
                 mind->own_attack >= 0 && mind->own_attack < OWN_ATTACKS;
     s32 landed;
     s32 hurt;
 
     if (!mind->own_live) {
+        return;
+    }
+    if (mind->own_over != 0) {
+        /* ended, and not landed: watched for its recovery punished */
+        if (port_CpuWounds(fighter) > mind->own_my_wounds ||
+            fighter->is_defeated) {
+            mind->own_live = 0;
+            port_CpuOwnHurt(mind, known);
+        } else if (++mind->own_over > level->own_after) {
+            mind->own_live = 0;
+        }
         return;
     }
     if (mind->own_age < 0xFF) {
@@ -1465,13 +1783,15 @@ static void port_CpuOwnAttackDone(Fighter *fighter, PortCpuMind *mind) {
         mind->landed[mind->own_stance][mind->own_attack] < 0xFF) {
         mind->landed[mind->own_stance][mind->own_attack]++;
     }
-    if (mind->own_why < TACTICS) {
-        if (landed && mind->tactic_landed[mind->own_why] < 0xFF) {
-            mind->tactic_landed[mind->own_why]++;
-        }
-        if (hurt && mind->tactic_hurt[mind->own_why] < 0xFF) {
-            mind->tactic_hurt[mind->own_why]++;
-        }
+    if (landed && mind->own_why < TACTICS &&
+        mind->tactic_landed[mind->own_why] < 0xFF) {
+        mind->tactic_landed[mind->own_why]++;
+    }
+    if (hurt) {
+        port_CpuOwnHurt(mind, known);
+    } else if (!landed && level->own_after != 0) {
+        mind->own_live = 1;
+        mind->own_over = 1;
     }
 }
 
@@ -1651,6 +1971,122 @@ static void port_CpuNoteSteps(Fighter *fighter, PortCpuMind *mind) {
         mind->step_watch = 0;
     } else if (++mind->step_watch > STEP_ATTACK_FRAMES) {
         mind->step_watch = 0;
+    }
+}
+
+/* What it knows of his lead `motion`; with `make`, a new entry in place of
+ * the least seen if it has none, else NULL. */
+static PortCpuLead *port_CpuLeadOf(PortCpuMind *mind, s32 motion, s32 make) {
+    PortCpuLead *least = &mind->leads[0];
+    s32 i;
+
+    for (i = 0; i < KNOWN_LEADS; i++) {
+        if (mind->leads[i].begun != 0 && mind->leads[i].motion == motion) {
+            return &mind->leads[i];
+        }
+        if (mind->leads[i].begun < least->begun) {
+            least = &mind->leads[i];
+        }
+    }
+    if (!make) {
+        return NULL;
+    }
+    least->motion = (u16)motion;
+    least->begun = 0;
+    least->count = 0;
+    least->frontal = 0;
+    return least;
+}
+
+/* A motion of his that may lead straight into an attack: a dash or a step
+ * in (not a crouching step: port_CpuNoteSteps has those), or an attack,
+ * which may go on into the next of a string. */
+static s32 port_CpuSeenLead(const PortCpuSeen *seen) {
+    return seen->move_kind == MOVE_KIND_MOVE ||
+           seen->move_kind == MOVE_KIND_STEP || MOVE_IS_ATTACK(seen->move_kind);
+}
+
+/* TRUE if what it sees of him now still lets the lead it planned a guard
+ * from go on: he is seen in another attack or a dash (what it led to), or
+ * still in the lead with the move list's next blow still to be had
+ * (PortCpuSeen.follow: past the last frame that takes a command, with
+ * none to follow by itself, it cannot). */
+static s32 port_CpuLeadGoesOn(
+    const PortCpuMind *mind, const PortCpuSeen *seen) {
+    if (seen->motion_index != mind->planned_motion) {
+        return port_CpuSeenLead(seen) ||
+               seen->move_kind == MOVE_KIND_CROUCH_STEP;
+    }
+    return seen->follow != PROJECTILE_NONE;
+}
+
+/* Once a frame, for the levels that read his leads: each lead seen begun,
+ * and the attack that came straight after it (within STEP_ATTACK_FRAMES of
+ * its end): how often it does, the frames from the lead's first to that
+ * attack's blade, and which guard meets it, as it saw them. */
+static void port_CpuNoteLeads(Fighter *fighter, PortCpuMind *mind) {
+    const PortCpuSeen *seen = port_CpuSeenAgo(fighter, mind, mind->reaction);
+    u32 seen_at = mind->frames - mind->reaction;
+    s32 same;
+
+    if (!g_port_cpu_levels[mind->level].reads_leads &&
+        !g_port_cpu_levels[mind->level].reads_moves) {
+        return;
+    }
+    /* the one it watches still under way (begun again: not the same) */
+    same = mind->lead_watch == 1 && seen->motion_index == mind->lead_motion &&
+           seen->move_frame >= mind->lead_last_frame;
+    if (same) {
+        mind->lead_last_frame = seen->move_frame;
+        return;
+    }
+    if (mind->lead_watch != 0) {
+        if (MOVE_IS_ATTACK(seen->move_kind) && seen->hit_start != 0xFF) {
+            /* it led into this attack */
+            s32 blade = (s32)(seen_at - mind->lead_began) +
+                        (seen->hit_start - seen->move_frame) *
+                            FIGHTER_SPEED_ONE / seen->speed;
+            PortCpuLead *lead = port_CpuLeadOf(mind, mind->lead_motion, FALSE);
+
+            if (lead != NULL && blade > 0 && blade < STEP_BLADE_MOST) {
+                /* a running median: the first, then a frame towards each */
+                if (lead->count == 0) {
+                    lead->blade = (u8)blade;
+                } else if (blade > lead->blade) {
+                    lead->blade++;
+                } else if (blade < lead->blade) {
+                    lead->blade--;
+                }
+                if (lead->count < 0xFF) {
+                    lead->count++;
+                    lead->frontal += (u8)(seen->attack_kind & 1);
+                }
+            }
+            mind->lead_watch = 0;
+        } else if (mind->lead_watch == 1) {
+            mind->lead_watch = 2;
+        } else if (++mind->lead_watch > STEP_ATTACK_FRAMES + 1) {
+            mind->lead_watch = 0;
+        }
+    }
+    /* a lead begun: watched */
+    if ((mind->lead_watch == 0 || !MOVE_IS_ATTACK(seen->move_kind)) &&
+        port_CpuSeenLead(seen)) {
+        PortCpuLead *lead = port_CpuLeadOf(mind, seen->motion_index, TRUE);
+
+        if (lead->begun == 0xFF) {
+            /* (halved, so that what it shows stays the share) */
+            lead->begun /= 2;
+            lead->count /= 2;
+            lead->frontal /= 2;
+        }
+        lead->begun++;
+        mind->lead_began =
+            seen_at - seen->move_frame * FIGHTER_SPEED_ONE / seen->speed;
+        mind->lead_motion = seen->motion_index;
+        mind->lead_last_frame = seen->move_frame;
+        mind->lead_watch = 1;
+        mind->lead_answered = 0;
     }
 }
 
@@ -2067,13 +2503,64 @@ static u32 port_CpuDecide(Fighter *fighter, PortCpuMind *mind) {
 
     /* -- a guard planned from his crouching step: pressed as its blade
      * comes, unless the attack seen comes first (below) -- */
-    if (mind->planned_guard != 0 && --mind->planned_guard == 0) {
+    if (mind->planned_guard != 0 && --mind->planned_guard == 0 &&
+        (!mind->planned_lead ||
+         (distance < his_reach + THREAT_MARGIN &&
+          (!level->lead_busy || port_CpuLeadGoesOn(mind, seen)))) &&
+        (!level->guard_far ||
+         port_CpuDistanceAt(fighter, mind, ago, 0) < level->guard_far)) {
         port_CpuStart(
             mind,
             mind->planned_frontal ? SCRIPT_GUARD_FRONTAL : SCRIPT_GUARD_REVERSE,
             WHY_GUARD);
         mind->threat_answered = 1;
         return 0;
+    }
+
+    /* -- a lead of his into an attack seen begun (a dash in, an attack
+     * that goes on into the next of a string): the guard timed for the
+     * attack it leads to, by how its blade has come after it in the match
+     * where it has gone on into one more often than not, or, where it has
+     * not yet seen it go on, by the move list's soonest -- */
+    if ((level->reads_leads || level->reads_moves) && mind->lead_watch == 1 &&
+        !mind->lead_answered && seen->motion_index == mind->lead_motion &&
+        distance < his_reach + LEAD_NEAR) {
+        const PortCpuLead *lead =
+            port_CpuLeadOf(mind, mind->lead_motion, FALSE);
+        s32 in = 0;
+        s32 frontal = 0;
+        s32 chance = 0;
+
+        mind->lead_answered = 1;
+        if (level->reads_leads && lead != NULL && lead->count != 0 &&
+            2 * lead->count >= lead->begun) {
+            in = lead->blade - (s32)(mind->frames - mind->lead_began) - 1 +
+                 level->lead_guard_late;
+            frontal = 2 * lead->frontal >= lead->count;
+            chance = level->reads_leads;
+        } else if (level->reads_moves && seen->follow != PROJECTILE_NONE &&
+                   (seen->follow_itself || lead == NULL ||
+                    2 * (lead->count + 1) >= lead->begun + 1)) {
+            /* (seen `ago` frames back; it may yet not go on: once it has
+             * been seen not to more often than to, it is not looked for) */
+            in = seen->follow - ago - 1 + level->moves_guard_late;
+            frontal = seen->follow_kind;
+            chance = level->reads_moves;
+        }
+        if (in >= 1 &&
+            (mind->planned_guard == 0 || in < mind->planned_guard ||
+             mind->planned_lead) &&
+            port_CpuChance(mind, chance, CHANCE_BYTE)) {
+            if (!port_CpuChance(mind, level->read, CHANCE_BYTE)) {
+                frontal = !frontal;
+            }
+            mind->lunging = 0;
+            mind->feinting = 0;
+            mind->planned_guard = (u8)(in < 0xFF ? in : 0xFF);
+            mind->planned_frontal = (u8)frontal;
+            mind->planned_lead = 1;
+            mind->planned_motion = mind->lead_motion;
+        }
     }
 
     /* -- a threat -- */
@@ -2085,7 +2572,14 @@ static u32 port_CpuDecide(Fighter *fighter, PortCpuMind *mind) {
             PortCpuKnown *known = port_CpuKnown(mind, seen->motion_index);
 
             mind->threat_motion = seen->motion_index;
-            mind->threat_answered = 0;
+            /* (begun before the guard it pressed last, a frame's grace:
+             * that guard was for it) */
+            mind->threat_answered =
+                level->guards_once && mind->guard_at != 0 &&
+                (s32)(mind->frames - (u32)ago -
+                      (u32)(seen->move_frame * FIGHTER_SPEED_ONE /
+                            seen->speed) -
+                      mind->guard_at) <= 1;
             /* seen once more: the better known */
             if (known->count < 0xFF) {
                 known->count++;
@@ -2108,6 +2602,14 @@ static u32 port_CpuDecide(Fighter *fighter, PortCpuMind *mind) {
                 return 0;
             }
 
+            /* seen too late: its blade will be past before a guard could
+             * meet it (missed, or landed already); a guard now would be a
+             * blow struck into whatever comes next */
+            if (level->skips_past &&
+                port_CpuFramesTo(seen, seen->hit_end, ago) < 0) {
+                mind->threat_answered = 1;
+                return 0;
+            }
             /* time enough to be out of reach: a step back */
             if (to_hit >= 6 && distance + 1500 > seen->reach &&
                 port_CpuClear(fighter, CPU_PROBE_AWAY) &&
@@ -2117,9 +2619,14 @@ static u32 port_CpuDecide(Fighter *fighter, PortCpuMind *mind) {
                 port_CpuStart(mind, SCRIPT_STEP_AWAY, WHY_EVADE);
                 return 0;
             }
-            /* the guard, as the blade comes */
+            /* the guard, as the blade comes (where it will reach) */
             if (to_hit <= 1) {
                 mind->threat_answered = 1;
+                if (level->guard_far &&
+                    port_CpuDistanceAt(fighter, mind, ago, to_hit) >=
+                        level->guard_far) {
+                    return 0;
+                }
                 if (!port_CpuChance(
                         mind, read < CHANCE_MOST ? read : CHANCE_MOST,
                         CHANCE_BYTE)) {
@@ -2170,6 +2677,7 @@ static u32 port_CpuDecide(Fighter *fighter, PortCpuMind *mind) {
             }
             mind->planned_guard = (u8)(in < 0xFF ? in : 0xFF);
             mind->planned_frontal = (u8)frontal;
+            mind->planned_lead = 0;
         }
     }
     /* (waiting for the guard it planned, it stands) */
@@ -2446,6 +2954,7 @@ void port_CpuBuildPad(s32 fighter_index, PadState *pad_out) {
     port_CpuOwnAttackDone(fighter, mind);
     port_CpuNoteQuiet(fighter, mind);
     port_CpuNoteSteps(fighter, mind);
+    port_CpuNoteLeads(fighter, mind);
     /* a new reaction time for each thing it answers */
     if (mind->frames % 32 == 0) {
         mind->reaction = (u8)(g_port_cpu_levels[mind->level].reaction +
