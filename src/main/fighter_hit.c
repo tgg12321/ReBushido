@@ -1768,6 +1768,13 @@ static void fighter_TestShot(
     PTR(scr->shape_points[1])->y += dir_y * 4;
     PTR(scr->shape_points[1])->z += dir_z * 4;
     if (off_aim < ANGLE_TURN / 4) {
+#if RB_PORT
+        /* the shot's line, for training's hit areas (port_training.h) */
+        if (g_port_training.is_on) {
+            port_TrainingNoteShot(other->index, PTR(scr->shape_points[0]),
+                                  PTR(scr->shape_points[1]));
+        }
+#endif
         hit_FrameSegment(scr);
 
         point = g_fighter_body_points[target_index];
@@ -2112,6 +2119,18 @@ static void fight_TestBladesOnBodies(s32 paired) {
                         scr->bbox_max.z = PTR(scr->shape_points[j])->z;
                     }
                 }
+#if RB_PORT
+                /* the triangle, for training's hit areas (port_training.h) */
+                if (g_port_training.is_on) {
+                    port_TrainingNoteTested(
+                        other->index,
+                        blade != 0      ? PORT_TRAINING_SWEEP_OFF_HAND
+                        : near_end != 0 ? PORT_TRAINING_SWEEP_SHAFT
+                                        : PORT_TRAINING_SWEEP_BLADE,
+                        PTR(scr->shape_points[0]), PTR(scr->shape_points[1]),
+                        PTR(scr->shape_points[2]));
+                }
+#endif
                 fighter_TestBodyInSweep(
                     fighter, hit_FrameTriangle(scr), test_cores);
                 hits |= scr->body_hits;
@@ -2314,6 +2333,12 @@ static void fight_TestBladesOnBodies(s32 paired) {
         if (shaft_hits & (1 << index) & ~edge_hits) {
             kills = 0;
         }
+#if RB_PORT
+        /* a blow landed: what training's guard looks for (port_training.h) */
+        if (g_port_training.is_on) {
+            port_TrainingNoteReached(fighter->index, TRUE);
+        }
+#endif
         /* which blade, in the argument that is a thrown object's kind:
          * fighter_TakeHit reads it as 0 or not when no object struck. No
          * place is given for what it writes first (the original's
@@ -2618,6 +2643,13 @@ void fight_UpdateFighterPair(void) {
         }
         if (g_fight_blades_met >= 0 &&
             (first->attack_armed || second->attack_armed)) {
+#if RB_PORT
+            /* an armed blow met a blade: training's guard looks for that
+             * too (port_training.h) */
+            if (g_port_training.is_on) {
+                port_TrainingNoteReached(first->attack_armed ? 1 : 0, FALSE);
+            }
+#endif
             fighter_ResolveBladeContact(
                 first, &SPAD->tail.weapon_hit.contact_point.x);
             fighter_ResolveBladeContact(

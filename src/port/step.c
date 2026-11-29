@@ -208,6 +208,49 @@ s32 port_RunLook(const void *from, s32 frames, const void *back) {
     return !g_port_ahead_given_up;
 }
 
+/* Steps run unseen and unheard from the state as it is, and the state put
+ * back after them (port_platform.h): as frames run ahead are run, but
+ * painted by nothing and given to no card (a step run again's quiet), the
+ * window given no turn but the ahead blank's. Up to `steps`, ending after
+ * the first that `stop` says is the last. TRUE where they were not given
+ * up (a load). */
+s32 port_RunUnseen(s32 steps, s32 (*stop)(void)) {
+    static u8 *g_unseen_state;
+    s32 was = port_ProfileSwitch(PORT_PROFILE_AHEAD);
+    s32 was_unseen = g_port_unseen;
+    s32 was_rerun = g_port_rerun;
+    s32 i;
+
+    if (g_unseen_state == NULL) {
+        g_unseen_state = port_HostAllocate(port_StateSize());
+        if (g_unseen_state == NULL) {
+            port_ProfileSwitch(was);
+            return FALSE;
+        }
+    }
+    port_StateSave(g_unseen_state);
+    g_port_unseen = FALSE;
+    g_port_rerun = TRUE;
+    g_port_ahead = TRUE;
+    g_port_ahead_kept = TRUE;
+    g_port_ahead_given_up = FALSE;
+    g_port_ahead_blanks = 0;
+    g_port_ahead_running = steps;
+    for (i = 0; i < steps && !g_port_ahead_given_up; i++) {
+        port_StepGame();
+        if (stop != NULL && stop()) {
+            break;
+        }
+    }
+    g_port_ahead_kept = FALSE;
+    g_port_ahead = FALSE;
+    g_port_rerun = was_rerun;
+    port_StateLoad(g_unseen_state);
+    g_port_unseen = was_unseen;
+    port_ProfileSwitch(was);
+    return !g_port_ahead_given_up;
+}
+
 /* ---- the step itself as the first frame ahead ---- */
 
 s32 (*g_port_held_blank_hook)(u32 blank);

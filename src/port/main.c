@@ -354,6 +354,7 @@ void port_Quit(s32 code) {
         port_PrintStubs();
         port_PrintRollbackReport();
         port_PrintAheadReport();
+        port_PrintTrainingReport();
         port_ReplayAtQuit();
         port_EndNetplay();
         port_PrintNetReport();

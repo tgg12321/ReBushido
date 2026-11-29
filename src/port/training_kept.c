@@ -132,13 +132,137 @@ static void port_TrainingPutBack(void) {
     g_port_training.last = g_port_training_held;
 }
 
+/* ---- the guard's look ---- */
+
+/* What the looks saw, the newest last: for the fight's frames `first` to
+ * `last` (PortTraining.frames), whether the blow reaches the dummy. A
+ * frame run again (the rollback self-test) or ahead finds it there as the
+ * frame did; a moment put back, which takes the count of frames back, and a
+ * boundary out of training forget them all. */
+#define LOOKS_KEPT 16
+/* the steps a look runs at most: a blow's frames of hitting are fewer */
+#define LOOK_STEPS_MOST 24
+
+typedef struct {
+    u32 first;
+    u32 last;
+    u8 reaches;
+} TrainingLook;
+
+/* What a look saw of the blow (port_TrainingNoteReached). */
+enum {
+    LOOK_SAW_NOTHING = 0,
+    LOOK_SAW_BLADE = 1, /* it met the dummy's blade, which stood in its way */
+    LOOK_SAW_BODY = 2,  /* it landed on the dummy's body */
+};
+
+static TrainingLook g_port_training_looks[LOOKS_KEPT];
+static s32 g_port_training_look_count;
+static s32 g_port_training_looking;
+static s32 g_port_training_saw;
+static u32 g_port_training_looks_made;
+static u32 g_port_training_looks_body;
+static u32 g_port_training_looks_blade;
+static u32 g_port_training_looks_given_up;
+
+s32 port_TrainingLooking(void) { return g_port_training_looking; }
+
+/* What the looks saw for the fight's frame `frame` (port_training.h):
+ * whether the blow reaches the dummy, or -1 where nothing was looked for
+ * it. */
+s32 port_TrainingLookedAt(u32 frame) {
+    s32 i;
+
+    for (i = g_port_training_look_count - 1; i >= 0; i--) {
+        const TrainingLook *look = &g_port_training_looks[i];
+
+        if (frame >= look->first && frame <= look->last) {
+            return look->reaches;
+        }
+    }
+    return -1;
+}
+
+/* fighter_hit.c's moments of a blow reaching the fighter of `side`
+ * (port_training.h), which a look watches the dummy for. */
+void port_TrainingNoteReached(s32 side, s32 body) {
+    if (g_port_training_looking && side == 1 &&
+        g_port_training_saw != LOOK_SAW_BODY) {
+        g_port_training_saw = body ? LOOK_SAW_BODY : LOOK_SAW_BLADE;
+    }
+}
+
+static s32 port_TrainingLookStops(void) {
+    return g_port_training_saw != LOOK_SAW_NOTHING;
+}
+
+/* Where the dummy guards and an attack is about to land: the fight run on
+ * from here with the dummy standing, unseen, and what it saw kept for the
+ * frames the guard answers in. Once for a blow: a boundary whose next frame
+ * has been looked for runs nothing. A look given up before it saw the blow
+ * reach (a step that loads, a test's plan ending in it) keeps nothing, and
+ * the guard judges by the CPU's estimate (training.c). */
+static void port_TrainingLook(void) {
+    TrainingLook *look;
+    u32 first;
+    u32 last;
+    s32 steps;
+    s32 ran;
+    s32 i;
+
+    if (!port_TrainingGuardDue(&first, &last, &steps) ||
+        port_TrainingLookedAt(first) >= 0) {
+        return;
+    }
+    g_port_training_looking = TRUE;
+    g_port_training_saw = LOOK_SAW_NOTHING;
+    ran = port_RunUnseen(steps < LOOK_STEPS_MOST ? steps : LOOK_STEPS_MOST,
+                         port_TrainingLookStops);
+    g_port_training_looking = FALSE;
+    if (!ran && g_port_training_saw == LOOK_SAW_NOTHING) {
+        g_port_training_looks_given_up++;
+        return;
+    }
+    if (g_port_training_look_count == LOOKS_KEPT) {
+        for (i = 1; i < LOOKS_KEPT; i++) {
+            g_port_training_looks[i - 1] = g_port_training_looks[i];
+        }
+        g_port_training_look_count--;
+    }
+    look = &g_port_training_looks[g_port_training_look_count++];
+    look->first = first;
+    look->last = last;
+    look->reaches = (u8)(g_port_training_saw != LOOK_SAW_NOTHING);
+    g_port_training_looks_made++;
+    g_port_training_looks_body += g_port_training_saw == LOOK_SAW_BODY;
+    g_port_training_looks_blade += g_port_training_saw == LOOK_SAW_BLADE;
+}
+
+/* The run's looks, at its end (port_training.h): how many, and where
+ * the blows they looked at would have gone. */
+void port_PrintTrainingReport(void) {
+    if (g_port_training_looks_made != 0) {
+        port_Log("rebushido: training: the guard looked ahead at %u blows: "
+                 "%u would land, %u would meet the dummy's blade, %u would "
+                 "not reach it (%u looks given up)\n",
+                 g_port_training_looks_made, g_port_training_looks_body,
+                 g_port_training_looks_blade,
+                 g_port_training_looks_made - g_port_training_looks_body -
+                     g_port_training_looks_blade,
+                 g_port_training_looks_given_up);
+    }
+}
+
 /* At a frame's boundary, between two steps, where the state is whole: the
- * moment kept, or put back. */
+ * moment kept, or put back; then the guard's look. */
 void port_TrainingBoundary(void) {
     s32 what = g_port_training_asked;
 
     g_port_training_asked = 0;
-    if (what == 0 || port_ReplayIsPlaying()) {
+    if (!g_port_training.is_on) {
+        g_port_training_look_count = 0;
+    }
+    if (port_ReplayIsPlaying()) {
         return;
     }
     if (what == PORT_TRAINING_KEEP) {
@@ -156,8 +280,11 @@ void port_TrainingBoundary(void) {
     } else if (what == PORT_TRAINING_PUT_BACK && g_port_training_has_moment) {
         port_TrainingPutBack();
         g_port_training_put_back++;
+        /* the fight's count of frames is back where it was kept */
+        g_port_training_look_count = 0;
         port_Log("rebushido: training: the moment put back\n");
     }
+    port_TrainingLook();
 }
 
 u32 port_TrainingMomentsKept(void) { return g_port_training_kept; }

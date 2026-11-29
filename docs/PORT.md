@@ -11053,12 +11053,44 @@ armed and its first hit frame is this frame or the next, the frontal
 attack's button against an attack of the second kind, the reverse's
 against the first, as `cpu.c`'s threat answers with
 `g_cpu_script_guard_a`/`_b`; it reads the Fighter, it is no part of the
-CPU's decisions; and only where the blow reaches, as the CPU judges an
-attack coming, `CPU_THREAT_NEAR`: the reach `cpu_PortBlowReach` gives,
-`cpu.c`'s `cpu_AttackReach` by the table of the attacker's own move, at
-least `g_fight_distance`; a blow out of reach is let by, counted in
-`let_by`, a guard in `guards`); a slot's frame; or, recording, the first pad's own
-(which its fighter does not get). Both pads' buttons as given are pushed
+CPU's decisions; and only a blow that would reach the dummy, by the
+guard's look below; a blow that would not is let by, counted in
+`let_by`, a guard in `guards`); a slot's frame; or, recording, the first
+pad's own (which its fighter does not get).
+
+**The guard's look.** Where the blade will be, not an estimate of it: at
+the host's boundary before the dummy's first frame of answering
+(`port_TrainingLook` in `training_kept.c`, from `port_TrainingBoundary`,
+after the moment's keep or put back; `port_TrainingGuardDue` says when),
+the fight is run on from there unseen, the dummy standing, to the blow's
+last frame of hitting (`port_RunUnseen`, `step.c`: the state saved, the
+steps run as frames ahead are, `g_port_ahead`, and as quietly as a step
+run again, `g_port_rerun`, so that nothing is painted, heard, given to the
+card or written outside the state, and the state put back). The look
+watches `fighter_hit.c` for the blow reaching the dummy
+(`port_TrainingNoteReached`): on its body (where `fighter_TakeHit` is
+called), or meeting its blade while the attack is armed (where
+`fight_UpdateFighterPair` resolves blade on blade: its standing blade
+in the way). Either is a blow that reaches it and
+is answered; one that reaches neither (swung from too far, or past it) is
+let by. Measured on `train_guard`, the player walking in and striking: of
+three blows, two from 3,300 and 2,400 apart reach nothing and the third
+would land; the same blows at a dummy that stands (`train_guard_stand`)
+first wound it with that third blow, a few frames after the guard's
+answer. What a look saw is kept outside the state for the fight's frames
+it is for (`PortTraining.frames`, the frames the guard presses in), so
+that a frame run again (the rollback self-test) or ahead finds the same
+answer without looking; a moment put back, and a boundary out of
+training, forget them. A look runs once for a blow (a boundary whose
+next frame has been looked for runs none), and none while the fight is
+held; a look's own frames hold nothing (`port_TrainingHolds` is FALSE
+while it runs) and note no hit areas. A look given up before it saw the
+blow reach (a step that loads; a test's plan ending in it) keeps
+nothing, and so does a frame run ahead of the boundary that looks: there
+the CPU's estimate stands in (`cpu_PortBlowReach`, `cpu.c`'s
+`cpu_AttackReach` by the table of the attacker's own move, the threat's
+`CPU_THREAT_NEAR`). The end of a run says the looks
+(`rebushido: training: the guard looked ahead at N blows: ...`). Both pads' buttons as given are pushed
 onto the input display's lists (`shown`, the newest first with the
 frames it was held). The slots (four of `PORT_TRAINING_SLOT_FRAMES`, a
 minute) are kept outside the state in `src/port/training_kept.c`, with
@@ -11115,18 +11147,24 @@ GTE's plane and offset), each point's sphere by its radius and its core
 (`g_fighter_body_points`, `BodyPoint.radius`, `core_radius`: the head,
 the chest and the hips have one; a blade that reaches it kills, one that
 reaches the sphere wounds, `fighter_TakeHit`), into
-`g_port_training_areas` (outside the state: the picture's). With them,
-each weapon's sweep as `fight_TestBladesOnBodies` tested it that frame:
-`port_TrainingNoteSweep`, just before `fight_UpdateFighterPair`, notes
-where the blade was the frame before (`prev_weapon_points`, which the
-pair's update then overwrites) and whether the frame's test is the plain
-one (not a lock's or a paired move's) and the weapon is out; after it,
-`port_TrainingNoteAreas` makes each segment's triangles of its six
-corners (the segment now and before and the halves between) as the test
-does, two, or four where the far end moved `SWEEP_SPLIT_DISTANCE` or
-more, none where the blades met (`g_fight_blades_met`), a pole arm's
-blade and shaft each; the window fills them (top-left rule, so that two
-sharing an edge do not lay it twice) under the blade's line. The canvas
+`g_port_training_areas` (outside the state: the picture's); and an off
+hand's blade where it is out (a second sword in the two-sword stance,
+`SPAD->second_weapon_points`). With them, what each weapon was tested by
+that frame, as `fighter_hit.c` made it: `fight_TestBladesOnBodies` hands
+each triangle of each sweep to `port_TrainingNoteTested` as it sets it up
+(the main blade's, a pole arm's shaft's, an off hand's blade's; two, or
+four where the far end moved `SWEEP_SPLIT_DISTANCE`, between where the
+segment was the frame before and where it is), in the plain frame and in
+a paired move's blow alike, and `fighter_TestShot` the line of a shot it
+casts at a body (`port_TrainingNoteShot`). `port_TrainingNoteSweep`, just
+before `fight_UpdateFighterPair`, begins the frame's afresh; after it,
+`port_TrainingNoteAreas` projects them. Nothing is noted where nothing was
+tested (the weapon not out, the blades met and either attack armed, a
+lock), so what is drawn is the test itself, not a copy of its rules. The
+window fills the triangles (top-left rule, so that two sharing an edge do
+not lay it twice), the blade's in its side's colour or red while it can
+hit, a shaft's grey, an off hand's violet, under the blades' lines, and a
+shot's line in yellow. The canvas
 of the areas is as large as they are, beyond the 4:3 area where the
 picture is wider. It is drawn over either picture, the software one and
 the remastered one alike, and not over the pause menu. With run-ahead the
@@ -11149,14 +11187,27 @@ blanks where 60 ran before), puts the moment back (the fight's count of
 frames back to where it was kept, the recording kept), strikes until the
 dummy falls (both start again: still the fight, nobody fallen, one
 restart), and leaves by the pause menu's Return to Main Menu (training
-off); `train_guard`, the dummy guarding the first fighter's strikes (its
-answer pressed, and the strike's sweep noted, one segment of two or four
-triangles); `train_guard_far`, the first fighter stepping back before
-each swing where he starts, out of reach, and the dummy guarding none of
-them (`guards` 0, `let_by` 8 and more); `train_playback`, a recording of 30 frames played round and round by
-itself. The `train` plan run with `--run-ahead 2` prints the same trace
-as without, its moments kept and put back included. `--rollback` runs
-`train` through `tools/port_rollback.py`, moments and all: rolled back
+off); `train_guard`, the first fighter walking in and striking: the
+guard looks ahead at three blows, lets the two that reach nothing by
+(`let_by`) and answers the third, which would land (the run's log line
+held: one landing, none given up), and the first blow's sweep is noted
+as tested (a katana's blade, two or four triangles, no shaft, no off
+hand); `train_guard_stand`, the same blows at a dummy that stands,
+unhurt at the frame the guard answered at and wounded by that blow
+within 8 frames: the look saw what the fight does; `train_guard_far`,
+the first fighter stepping back before each swing where he starts, and
+the dummy guarding none of them (every look sees the blow reach nothing;
+`guards` 0, `let_by` 8 and more); `train_pole`, the first side's
+naginata, its blade's and its shaft's triangles; `train_two_swords`,
+Tatsumi's stances changed through to the two-sword stance and the off
+hand's blade's triangles beside the main blade's; `train_gun`, Tsubame's
+long gun (`--unlock-all`), its shot's line; `train_playback`, a recording
+of 30 frames played round and round by itself. The `train` and
+`train_guard` plans run with `--run-ahead 2` print the same trace as
+without (the hit areas' own values apart in `train`, which are the
+picture's, of the last frame computed), its moments kept and put back and
+the guard's looks included. `--rollback` runs `train` and `train_guard`
+through `tools/port_rollback.py`, moments and looks and all: rolled back
 every 8 frames, run again and quietly, on both sizes, the same. It
 first failed twice, both training's own and neither a gap in
 `state.c`: the moment was kept or put back after the self-test's own
@@ -11166,21 +11217,23 @@ nothing (`g_port_rerun` was taken for a frame ahead); then the driver's
 read put back with the moment kept the moment again (above). The same
 run with every page put back (`port_StateForget` before the load)
 failed the same way, which cleared the pages' epochs. Pictures for the owner: `tmp/training/window/` (the
-window's own pixels, headless, the remastered picture on llvmpipe).
+window's own pixels, headless, the remastered picture on llvmpipe), and of
+the guard's looks and the sweeps of a pole arm, a second sword and a
+gun's shot, `tmp/training3/`.
 
 **What is left.** A recording needs no mirroring when the fighters
 change sides: the game turns the second fighter's left and right by
 its place in the fight, not by where it stands on the screen
 (`fighter_ReadPad`: the second fighter's pad always has left and right
 exchanged, so that its "towards" is a fixed button), and a slot plays
-back towards and away as they were recorded. The guard weighs the
-distance by the CPU's estimate of a move's reach (its motion's and its
-weapon's), not by where the blade will be: a blow whose reach the
-estimate gets wrong is answered or let by wrongly, as the CPU's is. No
-replay of a training fight; a recording does not outlive the program.
-The sweep drawn is the main weapon's; an off hand's blade (a sidearm's)
-and a gun's shot are not, and nor is a paired move's blow, which tests
-one fighter's blade alone. Pictures of the sweep: `tmp/training2/`.
+back towards and away as they were recorded. The guard's look assumes
+the player's buttons held as they are while it looks (as run-ahead
+does): a blow changed in its last frames by a press is judged as it was
+going. No replay of a training fight; a recording does not outlive the
+program. A paired move's blow is noted by the same hook as any sweep,
+but no plan drives one (it needs a character's command at a set
+distance); a thrown object (`object.c`) is not drawn. Pictures of the
+first sweep: `tmp/training2/`.
 
 ## A local tournament
 
