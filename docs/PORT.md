@@ -5427,18 +5427,83 @@ against Kaun (`frame_rate original`, 142 pictures at 640 by 360) are the
 same as before but for one, by at most 8 of 255 in a channel.
 
 **The budget** (`tools/port_budget.py`, a step of `tools/gate.py`): the
-window's build, the player's settings and the hd mod, the fight above,
-`--profile` with `run_ahead` 0, 1 and 2 side by side. It fails where,
-with nothing run ahead, the game, the software GPU, the sound and the
-cloth take more than 26 ms of the window's thread's own processor time
-in a fight frame (`RB_PROFILE_CPU`, which another program on the machine
-does not lengthen; 20.5 here, of it the cloth 10; the gate also runs
-this step alone, after every other); where
-`run_ahead 1` costs more over `run_ahead 0` than a bare step of the game
-and the state kept and put back by more than 4 ms; where `run_ahead 2`
-costs more than twice `run_ahead 0`, or the cloth more than a fifth of
-it; where the cloth is kept out more than once a frame written down
-(0.4 here); or where more than 64 colour tables are sent (4 here).
+window's build, the player's settings and the mods as the owner plays
+with them (the main checkout's `mods/`, the fighters' own models of
+`mods/fighters/` and so their smooth cloth among them; it says which mods
+it read, and where there are no fighters' models that the cloth went
+unmeasured), the fight above, `--profile` with `run_ahead` 0, 1 and 2
+side by side, by each thread's own processor time (`RB_PROFILE_CPU`,
+which another program on the machine does not lengthen; the gate runs
+this step alone, after every other). A fight frame is the blanks from
+one in which the game drew a frame to the next, and its parts are both
+threads' over them: the window's (`b` lines) and the step's (`s` lines,
+where run-ahead runs the step and the frames ahead on a thread of their
+own: "The step on a thread of its own"). It fails where, with nothing
+run ahead, the game, the software GPU, the sound and the cloth take more
+than 12 ms of a fight frame; where `run_ahead 1` costs more than 2 ms
+over `run_ahead 0` (in the window the step itself is the frame ahead, its
+blanks held: no step more); where `run_ahead 2` costs more over
+`run_ahead 1` than a bare step of the game and the state kept and put
+back by more than 4 ms, or more than twice `run_ahead 0`, or the cloth
+more than a fifth of it; where the cloth is kept out more than once a
+frame written down; or where more than 64 colour tables are sent.
+
+**What was stale, and the cloth's ten milliseconds** (2026-11-29). With
+the fighters' own models (the owner's `fighters` mod, geo-01 of all 18
+since 2026-11-19) the budget failed on the cloth's share of `run_ahead 2`
+(0.94 of it: game 1.7, software GPU 2.4, side channel 1.6, cloth 9.8 ms),
+and its run-ahead rows counted almost nothing (`run_ahead 1` 0.6 ms
+besides the cloth, "over 0" negative). Two things:
+
+- *The run-ahead rows read only the window's thread.* Since the step runs
+  on a thread of its own with run-ahead on, the game, the software GPU,
+  the side channel, the sound and the frames ahead are that thread's
+  (`s` lines), which the budget did not read. It reads both now, over
+  the whole frame (a fight frame is two blanks, and the blank between
+  has its own pictures and sound). Its run-ahead checks were made for
+  frames ahead run before the step; in the window `run_ahead 1` is the
+  step itself held (`port_BeforeStep`), so `run_ahead 1` is held to
+  `run_ahead 0` and the frame ahead of `run_ahead 2` to `run_ahead 1`.
+- *The cloth's ten milliseconds are the card's work run by Mesa.* Since
+  "The HD fighters on the card" the cloth is kept out of the body by
+  compute shaders; the budget runs on Mesa's software renderer, whose
+  dispatches run those shaders on the processor, much of it on the
+  calling thread (groups of 32 threads meeting at barriers, which a
+  processor pays for dearly). On the owner's RTX 3090
+  (`port_bench.py --mod fighters`, the same fight at 2,560 by 1,440, this
+  build) the processor's `cloth` is 0.03, 0.11 and 0.03 ms a fight frame
+  with `run_ahead` 0, 1 and 2, and the card's passes `cloth` 0.39 to 0.40
+  ms and `skin` 0.07. The time inside the card's dispatches
+  (`port_GlFighterCardPoses`, `port_GlFighterCardHolds`) is now counted
+  to `card`, as any batch's is, and `cloth` is the processor's own part
+  (the views asked, the bones' matrices, the keys): 0.05 ms here.
+  The budget reports `card` and the other parts of Mesa's drawing beside
+  its rows and holds none of them; the card's time is `port_bench.py`'s.
+
+Nothing drawn changed (the profile's parts are counted, nothing else),
+so no prover was needed for the look. Measured here (the owner's PC,
+WSL, Mesa's llvmpipe at 320 by 240, a fight frame's median ms, both
+threads):
+
+| | game | software GPU | side channel | sound | window | ahead | cloth | all | of it the step's thread | Mesa's drawing (not held) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `run_ahead 0`, before (the window's thread, frames' blanks alone) | 1.83 | 2.65 | 1.72 | 0.41 | 0.57 | 0 | 10.43 | 17.66 | not read | |
+| `run_ahead 2`, before | 0.07 | 0 | 0 | 0 | 0.54 | 0 | 10.13 | 10.81 | not read | |
+| `run_ahead 0`, now | 1.75 | 2.46 | 1.61 | 1.25 | 1.07 | 0 | 0.05 | 8.26 | 0 | 43.5 |
+| `run_ahead 1`, now | 1.89 | 2.64 | 1.31 | 1.20 | 1.07 | 0 | 0.05 | 8.21 | 6.97 | 44.7 |
+| `run_ahead 2`, now | 1.72 | 3.08 | 1.63 | 1.62 | 1.04 | 2.10 | 0.05 | 11.30 | 10.06 | 50.1 |
+
+(the gate's run, alone on the machine; the cast shadows 0.05 in each)
+
+The limits from them: the first is 12 ms (5.5 here: about twice, for a
+loaded machine); `run_ahead 1` over 0 at most 2 (-0.05 here);
+`run_ahead 2` over 1 beyond a bare step and the state at most 4
+(-0.25 here); `run_ahead 2` at most twice `run_ahead 0` (1.37);
+the cloth at most a fifth of `run_ahead 2` (0.005). What the card's
+cloth costs with the fighters' models, 0.40 ms against 0.22 with the hd
+mod's ("The fighters cheap on the card"), is left: its walks wait on
+memory, and a body as a distance field made once a pose would make each
+a few reads.
 
 ### Pacing on a real display
 

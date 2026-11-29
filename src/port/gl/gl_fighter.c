@@ -2392,6 +2392,7 @@ static void port_GlFighterHoldViews(
     PortGlCardHoldSet sets[PORT_GL_CARD_ASKS];
     s32 n = 0;
     s32 was = g_fighter.copy;
+    s32 part;
     s32 i;
     s32 k;
 
@@ -2408,6 +2409,12 @@ static void port_GlFighterHoldViews(
     if (n == 0) {
         return;
     }
+    /* what follows is the card's work, asked for: the driver's time in it
+     * is `card`, as any batch's; on Mesa's software renderer (the budget,
+     * the provers) it is the shaders run on the processor, some 10 ms of
+     * a fight frame, where an RTX 3090's driver takes under a tenth of a
+     * millisecond and the card 0.4 (docs/PORT.md, "The budget") */
+    part = port_ProfileSwitch(PORT_PROFILE_CARD);
     port_GlFighterCardPoses(poses, n);
     for (k = 0; k < n; k++) {
         sets[k].holds = asks[k].hold;
@@ -2416,6 +2423,7 @@ static void port_GlFighterHoldViews(
     }
     port_GlFighterCardHolds(sets, n, CLOTH_GAP, g_fighter.is_cloth_held,
                             g_fighter.is_counting_cloth);
+    port_ProfileSwitch(part);
     for (k = 0; k < n; k++) {
         for (i = 0; i < sets[k].count; i++) {
             asks[k].made[i]->key = asks[k].key[i];
