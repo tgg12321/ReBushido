@@ -1047,6 +1047,19 @@ When it is over, the champion is shown on the room's page and the
 bracket's, and the tournament is kept in each player's record, as a
 local one is.
 
+**Two on two.** In a room opened with *Room for: several, matches of
+four*, the tournament is of teams: Begin pairs the room's players in the
+room's order (the first with the second, the third with the fourth, one
+left over with a CPU at Adept), and each of *Its CPUs* is a team of two
+CPUs. Each match is a fight of four, one PC each, the two teams' four
+players (and, for a CPU, a member who is not in the match, whose PC plays
+it), the rest watching. You and your partner are always on one side,
+whichever places the room gave you; each picks his own fighter at the
+grid, the first of a team first. If one of a team leaves the match or
+the room, the team loses that match (the CPU does not play on for him),
+and each of its later matches is won by the other team without a fight.
+A match of four needs four members in the room.
+
 ## Everything unlocked
 
 **`unlock_all = on`** (the settings menu's "Unlock everything"; off with

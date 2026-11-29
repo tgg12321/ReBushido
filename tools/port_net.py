@@ -624,7 +624,8 @@ def write_room_plan(program, folder, crew=False, duo=False, four=False, tourname
     `four`: a match of four players' (four_presses), every pad's.
     `tournament`: a room's tournament's (docs/NETPLAY.md, section 22),
     whose player against the CPU is the first side whichever pad he has:
-    the stage's Cross on the second pad too."""
+    the stage's Cross on the second pad too (with `four`, two on two's
+    stage page's presses)."""
     toml = os.path.join(folder, 'room.toml')
     fight = port_game_fight()
     presses = SESSION_SELECT + fight
@@ -636,6 +637,11 @@ def write_room_plan(program, folder, crew=False, duo=False, four=False, tourname
         presses = ROOM_CREW_PRESSES + wounding_fight() + finishing_fight()
     if four:
         presses = four_presses(room=True)
+        if tournament:
+            # two on two: the side with a player first is the first side
+            # whichever pad is his (a team of CPUs the other): the stage
+            # page's presses on the second pad too
+            presses = presses + ['partner+1000 P2 RIGHT', 'partner+1030 P2 CROSS']
     with open(toml, 'w', encoding='utf-8', newline='\n') as f:
         f.write('about = "A room of several\'s matches, both pads."\n')
         f.write('discs = ["port"]\nlimit = 200000000\nseconds = %d\n' % SECONDS)

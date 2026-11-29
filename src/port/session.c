@@ -93,8 +93,15 @@
  * entrants (MEET_TOURNAMENT: each the host's pad, the guest's or the CPU,
  * a level, a fighter and weapon), put in the state of both machines as a
  * tournament of two (port_TournamentSessionBegin); its result is by
- * entrant, the host's or the guest's, as the sides are seated. */
-#define SESSION_PROTOCOL 22
+ * entrant, the host's or the guest's, as the sides are seated. 23: a
+ * room's tournament of two on two (docs/NETPLAY.md, section 22): the
+ * match's form says each team's second too (MEET_TOURNAMENT, six words),
+ * and the host of a match of four seats its guests at the pads of their
+ * parts in it (port_SetSessionSeatPads: each guest's pad in the welcome's
+ * MEET_SEATS, as before), each team's two the first and third pads or the
+ * second and fourth; a guest who leaves such a match ends it for all (his
+ * team's loss), the CPU not playing on. */
+#define SESSION_PROTOCOL 23
 /* A part of a memory card a datagram carries, and so many to a card. */
 #define CHUNK_BYTES 1024
 #define CHUNKS_PER_CARD (PORT_CARD_IMAGE_SIZE / CHUNK_BYTES)
@@ -191,9 +198,12 @@ enum {
 };
 
 /* MEET_TOURNAMENT's words (port_tournament.h's PortTournamentForm): on,
- * the rule and its number; each entrant's pad and CPU level; their
- * fighters and weapons; the dice. */
-#define TOURNAMENT_WORDS 4
+ * the rule and its number and two on two; each entrant's pad and CPU
+ * level; their fighters and weapons; the dice; and each team's second's
+ * pad and level, fighter and weapon (protocol 23). */
+#define TOURNAMENT_WORDS 6
+#define FORM_PARTNERS 4      /* the seconds' pads and levels */
+#define FORM_PARTNER_PICKS 5 /* ... and their fighters and weapons */
 #define FORM_SHIFT_1 8
 #define FORM_SHIFT_2 16
 #define FORM_SHIFT_3 24
@@ -251,7 +261,7 @@ enum {
  * rule (port_match.h), the welcome's rules (PORT_SESSION_RULE_...), the
  * session's pads and seats, the custom arenas' sum (port_ArenaSessionHash,
  * part of the gameplay mods' too: it says which of them differ), a room's
- * tournament's match (four words, port_tournament.h's PortTournamentForm),
+ * tournament's match (six words, port_tournament.h's PortTournamentForm),
  * the version's text, and last the player's name. */
 enum {
     MEET_BUILD = PORT_NET_HEADER_BYTES,
@@ -330,6 +340,10 @@ static struct {
     /* a room's tournament's match: the host's, or the guest's from the
      * welcome */
     PortTournamentForm tournament;
+    /* ... and the host's of four PCs: each place's pad, where they are
+     * seated by their parts (port_SetSessionSeatPads) */
+    s32 seats_set;
+    u8 seat_pad[PORT_INPUT_PADS];
 } g_session = {.pads = 2, .pcs = 2};
 
 s32 (*g_port_session_ready_hook)(void);
@@ -387,7 +401,8 @@ void port_SetSessionTournament(const PortTournamentForm *form) {
 /* MEET_TOURNAMENT's words, written and read. */
 static void port_PutTournament(u8 *out, const PortTournamentForm *form) {
     port_NetPutWord(out, (u32)form->on | (u32)form->rule << FORM_SHIFT_1 |
-                             (u32)form->rule_count << FORM_SHIFT_2);
+                             (u32)form->rule_count << FORM_SHIFT_2 |
+                             (u32)form->teams << FORM_SHIFT_3);
     port_NetPutWord(out + WORD_BYTES,
                     (u32)form->pad[0] | (u32)form->pad[1] << FORM_SHIFT_1 |
                         (u32)form->cpu[0] << FORM_SHIFT_2 |
@@ -398,6 +413,16 @@ static void port_PutTournament(u8 *out, const PortTournamentForm *form) {
             (u32)form->weapon[0] << FORM_SHIFT_2 |
             (u32)form->weapon[1] << FORM_SHIFT_3);
     port_NetPutWord(out + 3 * WORD_BYTES, form->dice);
+    port_NetPutWord(
+        out + FORM_PARTNERS * WORD_BYTES,
+        (u32)form->partner_pad[0] | (u32)form->partner_pad[1] << FORM_SHIFT_1 |
+            (u32)form->partner_cpu[0] << FORM_SHIFT_2 |
+            (u32)form->partner_cpu[1] << FORM_SHIFT_3);
+    port_NetPutWord(out + FORM_PARTNER_PICKS * WORD_BYTES,
+                    (u32)form->partner_fighter[0] |
+                        (u32)form->partner_fighter[1] << FORM_SHIFT_1 |
+                        (u32)form->partner_weapon[0] << FORM_SHIFT_2 |
+                        (u32)form->partner_weapon[1] << FORM_SHIFT_3);
 }
 
 /* ... and read: a welcome's, a guest's own. */
@@ -420,7 +445,43 @@ static void port_GetTournament(const u8 *in, PortTournamentForm *form) {
     form->weapon[0] = (u8)(words[2] >> FORM_SHIFT_2 & BYTE_MASK);
     form->weapon[1] = (u8)(words[2] >> FORM_SHIFT_3 & BYTE_MASK);
     form->dice = words[3];
+    form->teams = (u8)(words[0] >> FORM_SHIFT_3 & BYTE_MASK);
+    form->partner_pad[0] = (u8)(words[FORM_PARTNERS] & BYTE_MASK);
+    form->partner_pad[1] =
+        (u8)(words[FORM_PARTNERS] >> FORM_SHIFT_1 & BYTE_MASK);
+    form->partner_cpu[0] =
+        (u8)(words[FORM_PARTNERS] >> FORM_SHIFT_2 & BYTE_MASK);
+    form->partner_cpu[1] =
+        (u8)(words[FORM_PARTNERS] >> FORM_SHIFT_3 & BYTE_MASK);
+    form->partner_fighter[0] = (u8)(words[FORM_PARTNER_PICKS] & BYTE_MASK);
+    form->partner_fighter[1] =
+        (u8)(words[FORM_PARTNER_PICKS] >> FORM_SHIFT_1 & BYTE_MASK);
+    form->partner_weapon[0] =
+        (u8)(words[FORM_PARTNER_PICKS] >> FORM_SHIFT_2 & BYTE_MASK);
+    form->partner_weapon[1] =
+        (u8)(words[FORM_PARTNER_PICKS] >> FORM_SHIFT_3 & BYTE_MASK);
 }
+
+/* The host of a match of four seats its guests at the pads of their parts
+ * (port_net.h): the pad of each place of the room's match, or NULL for
+ * each place's own. */
+void port_SetSessionSeatPads(const u8 *pad_of_place) {
+    s32 place;
+
+    g_session.seats_set = pad_of_place != NULL;
+    for (place = 0; place < PORT_INPUT_PADS; place++) {
+        g_session.seat_pad[place] =
+            (u8)(pad_of_place != NULL ? pad_of_place[place] : place);
+    }
+}
+
+/* A session of four PCs' pad of its guest at link `link`: the one after
+ * the host's in order, or the seat's the host was given. */
+static s32 port_LinkPad(s32 link) {
+    return g_session.seats_set ? g_session.seat_pad[link + 1] : link + 1;
+}
+
+s32 port_SessionIsTournament(void) { return g_session.tournament.on; }
 
 /* The host's --players (port_net.h): 2, 4 on four PCs, or 4 on two. */
 void port_SetSessionPlayers(s32 pads, s32 pcs) {
@@ -776,7 +837,7 @@ static u64 port_GetLong(const u8 *in) {
  * "Two on two"), else the second. */
 static u32 port_GuestMask(s32 link) {
     if (g_session.pads == 4 && g_session.pcs == 4) {
-        return 1U << (link + 1);
+        return 1U << port_LinkPad(link);
     }
     return g_session.pads == 4 ? MASK_SECOND_FOURTH : MASK_SECOND;
 }
@@ -1877,6 +1938,7 @@ void port_ResetSession(void) {
     g_session.cards = 0;
     g_session.rules = 0;
     port_SetSessionTournament(NULL);
+    port_SetSessionSeatPads(NULL);
     g_session.have = 0;
     g_session.needed = 0;
     g_session.next_chunk = 0;
@@ -2014,14 +2076,24 @@ void port_ApplySession(void) {
         g_session.role == PORT_SESSION_HOST ? 0 : 1, g_session.delay);
     /* the session's pads: this program's own, and where each other's
      * comes from: on the host, each guest's link (the second pad the
-     * first link's on four PCs, ...); on a guest, its one link */
+     * first link's on four PCs, ..., or the link seated there); on a
+     * guest, its one link */
     for (pad = 0; pad < PORT_INPUT_PADS; pad++) {
         if ((g_session.mask >> pad) & 1) {
             sources[pad] = -1;
         } else if (g_session.role != PORT_SESSION_HOST) {
             sources[pad] = 0;
+        } else if (g_session.pcs == 4) {
+            s32 link;
+
+            sources[pad] = pad - 1;
+            for (link = 0; link < SESSION_GUESTS; link++) {
+                if (link + 1 < PORT_INPUT_PADS && port_LinkPad(link) == pad) {
+                    sources[pad] = link;
+                }
+            }
         } else {
-            sources[pad] = g_session.pcs == 4 ? pad - 1 : 0;
+            sources[pad] = 0;
         }
     }
     if (g_session.mask != 0) {

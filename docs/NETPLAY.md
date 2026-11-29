@@ -2882,6 +2882,97 @@ the dice), put in the state of both machines as the session begins, and
 the session's result is by entrant. 21 and 22 do not meet; the lobby,
 its relay and its feed are unchanged.
 
+### Two on two in a room's tournament
+
+(2026-11-28; ROADMAP 31.) A room of several whose matches are of four
+(`--room-size 4`, *Room for: several, matches of four*, section 18) holds
+a tournament of two on two: each entrant a team of two members, a member
+and a CPU, or two CPUs (`teams` in the words: `@A+@B`, `@A+cpu:LEVEL`,
+`cpu:LEVEL+cpu:LEVEL`; on the room's page, the players paired in the
+room's order). A room of matches of two has tournaments of one on one,
+one of four of two on two. **The lobby is unchanged** (version 4, as
+deployed): nothing new is asked of it.
+
+- *The board* (still the 64 bytes of a match beside the room's feed's
+  settings) now packs the seeds three bits each, the tournament's number
+  in a byte, the room match it comes after in two and the flags (over,
+  double, teams) in one, which makes room for each team's second (a
+  member's id or `0x80` and the CPU's level) and for **the four** who
+  play next: each side's first, then each side's second, a CPU's part
+  carried by a member. Every member of a room runs one build (the lobby
+  holds their setup codes alike), so the board's layout is the build's
+  own. A CPU second's fighter and weapon are drawn each match.
+- *The rotation*: the four the board names say they play, nobody else,
+  and the server's first four free make the rotation's match of four,
+  its code and ticket and the seat of each guest as for any (section 18).
+- *Their seats.* The server's teams of a match of four are its first and
+  third players against its second and fourth, in the order they came;
+  a tournament's teams are its own. So the session's host (the server's
+  first) **seats the four by their parts** (`port_SetSessionSeatPads`):
+  his team's two at the first and third pads, the other team's at the
+  second and fourth, a team's member at the second before a CPU's
+  carrier, each guest told his pad in the welcome (`MEET_SEATS`'s mask,
+  as before) and the host taking each pad from the link of the guest
+  seated there. The match's form says each team's second too
+  (`MEET_TOURNAMENT`, six words), and the game's tournament seats the
+  sides as on one machine (its `port_TournamentTakeInput`: each part's
+  pad to its fighter; a CPU's carrier's pad plays nothing).
+- *The result* is by entrant, as one on one's: the session's host's team
+  (the first and third pads) or the other, told to the room as its first
+  or second; the room's host reads it so. Where one of the four has left
+  the room, the server has given the match by its own teams; the host
+  gives it against the leaver's team instead (or plays it again where it
+  was a CPU's carrier who left), and his team's later matches are
+  walkovers, as one on one. A leave in a match of a tournament ends the
+  session for all (the CPU does not play the leaver's fighter on, as it
+  does in another match of four, section 19). A team named for a match
+  that leaves the room before the match begins has it as a walkover
+  (one on one alike: before, the board waited on him).
+- *The last board* (one on one alike): a tournament over keeps its board
+  up 20 s, and longer while anyone else is in the room (110 s at most,
+  inside the server's two minutes for a match beside nobody joins): a
+  member who watched the last match runs it after its players. And the
+  20 s were often none: the moment it was over (`now | 1`) was a
+  millisecond past the clock half the time, which, counted without a
+  sign, let the board go at once; where the last match was a walkover
+  (`rooms-tournament-teams-leave`) the members, who had no room's result
+  to read it from, ended with the tournament unfinished. A member whose
+  host leaves takes the room's last result as it stands (those who left
+  after it no leavers of it: before, a carrier gone since made it
+  nothing).
+- *Carriers*: a CPU's part is carried by the host or, in turn, the
+  room's members not in the match; a match with more CPU parts than
+  free members is decided by the dice. A match of four needs four
+  members of the room.
+
+**Protocol 23** (`P23-...`): `MEET_TOURNAMENT` of six words (the teams'
+seconds: pad, level, fighter, weapon), the host of a room's match of four
+seating its guests by their parts, and a tournament's match of four
+ended for all by a leave. 22 and 23 do not meet; the lobby, its relay and
+its feed are unchanged.
+
+**Proved** on this PC, the server run here, every program headless, 60 ms
+each way and 5% lost on every match's session (`port_net_lobby.py`, after
+the one-on-one tournament's cases; `-win` in the gate's Windows half):
+
+| Case | What runs | Result |
+| --- | --- | --- |
+| `rooms-tournament-teams` | six headless programs: Ayame opens a room of matches of four and begins `single,order,one,teams,seed:7,@Ayame+@Bunta,@Chie+@Dai,@Eiji+cpu:veteran,cpu:novice+cpu:novice`; Sora watches | semifinal 1, Ayame and Bunta against two CPUs carried by Chie and Dai: the server's places Ayame, Bunta, Chie, Dai, the pads Ayame 1, Chie 2, Bunta 3, Dai 4 (Bunta seated by his part, not his place), 92 hashes the same on the four and watched by Eiji and Sora (30 each); the CPUs' team won. Semifinal 2, Chie and Dai against Eiji and a CPU carried by Ayame: Dai seated at pad 3 from place 2, 91 hashes; Eiji's team won. The final, two CPUs against Eiji and a CPU, three of the four carriers (Ayame, Bunta, Chie): 133 hashes, Dai and Sora 68 each; the CPUs' team the champion on all six; under three minutes |
+| `rooms-tournament-teams-leave` | five headless programs: `double,order,one,teams,seed:7,@Ayame+cpu:master,@Bunta+@Chie`, Dai carrying the CPU, Sora watching; Chie leaves the first match at frame 2,200, in its fight, and the room (`--leave-at 1:2200 --room-quit-left`) | the four at pads Ayame 1, Bunta 2, Dai 3 (place 4), Chie 4 (place 3); her leave ended the session for all at once (the CPU did not take her fighter), her team's loss told to the room by those who stayed (the server's word the same: the first won), 73 hashes the same on all, Sora 10; Bunta and Chie out of the room's tournament, the grand final Ayame's team's as a walkover; the champion on the four who stayed; about a minute |
+
+On Windows' headless program (`rooms-tournament-teams-win`,
+`rooms-tournament-teams-leave-win`) the same seats, results and champions,
+the same counts of hashes; 182 s and 59 s.
+
+Where a member of the four leaves the room in the middle of the match,
+the server gives it by its own teams; the host's giving it against the
+leaver's team instead was not met in these runs (the players who stayed
+told the result first).
+
+**What is left.** Real players on real networks; the owner's eye on the
+room's page in a room of matches of four (no picture taken: the window's
+`win-tournament` begins one on one).
+
 **Proved** on this PC, the server run here, every program headless
 (`tools/port_net_lobby.py`'s `rooms-tournament` and
 `rooms-tournament-leave`, in `make port-net` and the gate's

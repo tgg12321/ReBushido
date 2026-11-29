@@ -408,8 +408,7 @@ s32 port_TournamentPartnerIsCpu(s32 slot, s32 *is_cpu) {
     const PortTournament *tournament = &g_port_tournament;
 
     if (tournament->phase != PORT_TOURNAMENT_PLAYING ||
-        !tournament->setup.teams || tournament->online || slot < 0 ||
-        slot > 1) {
+        !tournament->setup.teams || slot < 0 || slot > 1) {
         return FALSE;
     }
     *is_cpu =
@@ -524,6 +523,13 @@ s32 port_TournamentJudge(void) {
 
     s32 cpus = port_TournamentIsCpu(tournament, tournament->side_entrant[0]) +
                port_TournamentIsCpu(tournament, tournament->side_entrant[1]);
+
+    if (tournament->online && tournament->setup.teams) {
+        /* (a room's two on two: a CPU partner circles as a CPU first) */
+        cpus +=
+            port_TournamentPartnerCpu(tournament, tournament->side_entrant[0]) +
+            port_TournamentPartnerCpu(tournament, tournament->side_entrant[1]);
+    }
 
     /* two CPUs; and in a room's match (online) a player against the CPU
      * too: the CPU circles him as it can circle another for ever, and the
@@ -782,11 +788,20 @@ void port_TournamentSessionBegin(const PortTournamentForm *form) {
     setup.rule = form->rule;
     setup.rule_count = form->rule_count;
     setup.seed = form->dice;
+    setup.teams = form->teams;
     for (i = 0; i < 2; i++) {
         setup.entrant[i].pad = form->pad[i];
         setup.entrant[i].cpu = form->cpu[i];
         setup.entrant[i].fighter = form->fighter[i];
         setup.entrant[i].weapon = form->weapon[i];
+        if (form->teams) {
+            /* two on two: the team's second (a pad of the session's, or
+             * the CPU), seated as a local tournament's */
+            setup.entrant[i].partner_pad = form->partner_pad[i];
+            setup.entrant[i].partner_cpu = form->partner_cpu[i];
+            setup.entrant[i].partner_fighter = form->partner_fighter[i];
+            setup.entrant[i].partner_weapon = form->partner_weapon[i];
+        }
     }
     port_TournamentBegin(&setup);
     g_port_tournament.online = TRUE;

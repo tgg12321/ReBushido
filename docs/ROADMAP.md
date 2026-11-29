@@ -948,9 +948,20 @@ the stage").
     judged as teams after three minutes; the kept file and the record
     keep the teams. Proved by `tools/port_tournament.py`'s `teams` (both
     sizes), `teamsperson`, `teamsresume` and `teamswindow` (pictures in
-    `tmp/tournament-2v2/`). Not in a room's tournament (one on one
-    there).
-    Left: two on two in a room's tournament; real players in a room; the owner's
+    `tmp/tournament-2v2/`).
+    **Two on two in a room** (2026-11-28; NETPLAY.md, section 22, "Two on
+    two in a room's tournament"; PLAYING.md, "A tournament in a room"): in
+    a room whose matches are of four, each entrant a team of two members,
+    a member and a CPU, or two CPUs; the board names the next match's
+    four (a CPU's part carried by a member not in it), the server makes
+    their match of four, and its session's host seats each team at the
+    first and third pads or the second and fourth whatever the server's
+    places (protocol 23); the result by team; a leaver's team loses the
+    match (the CPU not playing on) and its later matches are walkovers;
+    the lobby unchanged (version 4). Proved by `port_net_lobby.py`'s
+    `rooms-tournament-teams` and `rooms-tournament-teams-leave` (and
+    `-win` on Windows).
+    Left: real players in a room; the owner's
     eye on the pages (`tmp/tournament/`, `tmp/tournament-2v2/`,
     `tmp/room-tournament/`).
 32. **The sound remastered**, as a setting (the original's sound stays):

@@ -198,16 +198,26 @@ typedef struct {
  * or the CPU, at a level, with a fighter and weapon set or drawn by
  * `dice`. So the game's own tournament seats the sides (a player first
  * where the other is the CPU), picks for the CPU at the select screen,
- * judges two CPUs after three minutes, and both machines compute it. */
+ * judges two CPUs after three minutes, and both machines compute it.
+ * Two on two (`teams`, a session of four, protocol 23): each entrant a
+ * team, its second's fields beside its first's; the pads are the
+ * session's, 0 to 3 (the first entrant's first, the second's first, the
+ * first's second, the second's second), as the session's host seats the
+ * room's match's four by their parts (port_SetSessionSeatPads). */
 typedef struct PortTournamentForm {
     u8 on;
     u8 rule;       /* PORT_MATCH_FIRST_TO or PORT_MATCH_STOCK */
     u8 rule_count; /* its number */
-    u8 pad[2];     /* 0, 1, or PORT_TOURNAMENT_CPU */
+    u8 pad[2];     /* 0, 1 (to 3 in two on two), or PORT_TOURNAMENT_CPU */
     u8 cpu[2];
     u8 fighter[2];
     u8 weapon[2];
     u32 dice;
+    u8 teams;
+    u8 partner_pad[2];
+    u8 partner_cpu[2];
+    u8 partner_fighter[2];
+    u8 partner_weapon[2];
 } PortTournamentForm;
 
 /* A fight of two CPUs that has gone on three minutes of the game's time
