@@ -14,11 +14,16 @@ held to what the fights were.
   kill       versus mode, a Stock match of two lives (tools/port_match.py's
              vs_stock): two fights, each won by a kill, one match won; the
              second fight's start, after the match, is not a fight
-             finished and is not counted. With --replays: each fight's
-             replay named in its line, and its file there.
+             finished and is not counted. Both fighters are people at one
+             PC, so each fight is a line for each (port_stats.h's
+             `player`): Player 1's won, Player 2's the same fights lost the
+             other way round, his match his own and lost. With --replays:
+             each fight's replay named in both its lines, and its file
+             there.
   surrender  a versus fight in which the second fighter gives up (Select)
              and the first strikes: one fight won by a surrender (the
-             kaishaku's scene played to its end).
+             kaishaku's scene played to its end), and Player 2's line of
+             it lost by his surrender.
   rollback   kill's plan with the rollback self-test (--rollback-test 8
              --rollback-every 24: the game's state put back and every frame
              run again) and run-ahead 2: the same two fights, counted once.
@@ -39,7 +44,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, 'tools'))
 
 HEAD_WORD = 'rebushido-stats'
-VERSION = 2
+VERSION = 3
 CASES = ['kill', 'surrender', 'rollback', 'replay']
 PROGRAMS = {64: 'build/port/rebushido', 32: 'build/port32/rebushido'}
 SECONDS = 1800
@@ -69,15 +74,22 @@ def read_record(path):
 def print_record(path):
     version, fights = read_record(path)
     print('%s: version %d, %d fights' % (path, version, len(fights)))
-    won = sum(1 for f in fights if f['result'] == 'won')
-    lost = sum(1 for f in fights if f['result'] == 'lost')
     for f in fights:
-        print('  %s %-6s %-9s %-5s by %-9s match %s.%s (%s) kills %s given %s taken %s %s frames%s'
-              % (f['date'], f['mode'], f['online'], f['result'], f['how'], f['match'], f['match_fight'],
-                 f['match_result'], f['kills'], f['given'], f['taken'], f['frames'],
+        print('  %s P%s %-6s %-9s %-5s by %-9s match %s.%s (%s) kills %s given %s taken %s %s frames%s'
+              % (f['date'], f.get('player', '1'), f['mode'], f['online'], f['result'], f['how'], f['match'],
+                 f['match_fight'], f['match_result'], f['kills'], f['given'], f['taken'], f['frames'],
                  ' replay ' + f['replay'] if f.get('replay') else ''))
-    print('  won %d, lost %d, drawn %d' % (won, lost, len(fights) - won - lost))
+    for player in sorted(set(f.get('player', '1') for f in fights)):
+        mine = of_player(fights, player)
+        won = sum(1 for f in mine if f['result'] == 'won')
+        lost = sum(1 for f in mine if f['result'] == 'lost')
+        print('  Player %s: won %d, lost %d, drawn %d' % (player, won, lost, len(mine) - won - lost))
     return 0
+
+
+def of_player(fights, player):
+    """The lines of one player's (a line without `player` is the first's)."""
+    return [f for f in fights if f.get('player', '1') == str(player)]
 
 
 def without_dates(fights):
@@ -211,19 +223,43 @@ def run_case(playtest, report, out, case, made, plan_texts):
         if case == 'kill':
             files = sorted(os.path.join(replays, f) for f in os.listdir(replays)) if os.path.isdir(replays) else []
             made[bits] = {'stats': stats, 'replays': files}
-            names = [f.get('replay', '') for f in fights]
+            names = [f.get('replay', '') for f in of_player(fights, 1)]
             report.check(len(files) == 2 and sorted(names) == sorted(os.path.basename(f) for f in files),
                          'kill: %d-bit: each fight has its replay named (%s; in the folder %s)'
                          % (bits, names, [os.path.basename(f) for f in files]))
+            report.check([f.get('replay', '') for f in of_player(fights, 2)] == names,
+                         'kill: %d-bit: the second player\'s lines name the same replays' % bits)
     if len(records) == 2:
         report.check(without_dates(records[64]) == without_dates(records[32]),
                      '%s: both sizes kept the same record, %d fights' % (case, len(records[64])))
     return records
 
 
-def check_kill(report, case, fights):
-    if not report.check(len(fights) == 2, '%s: two fights counted, once each (%d)' % (case, len(fights))):
+def check_kill(report, case, record):
+    fights = of_player(record, 1)
+    theirs = of_player(record, 2)
+    if not report.check(len(fights) == 2 and len(theirs) == 2 and len(record) == 4,
+                        '%s: two fights counted, once each, a line for each player (%d and %d of %d)'
+                        % (case, len(fights), len(theirs), len(record))):
         return
+    report.check([f['player'] for f in record] == ['1', '2', '1', '2'],
+                 '%s: each fight\'s lines together, the first player\'s first' % case)
+    mirror = {'won': 'lost', 'lost': 'won', 'draw': 'draw', 'going': 'going'}
+    for n, (a, b) in enumerate(zip(fights, theirs)):
+        report.check(b['mode'] == 'vs' and b['online'] == 'local' and b['cpu'] == 'person' and b['side'] == '1' and
+                     b['against'] == '1' and a['against'] == '2',
+                     '%s: fight %d: Player 2\'s line, the second side, against Player 1' % (case, n + 1))
+        report.check(mirror[a['result']] == b['result'] and mirror[a['match_result']] == b['match_result'] and
+                     a['me'] == b['them'] and a['them'] == b['me'] and a['given'] == b['taken'] and
+                     a['taken'] == b['given'] and a['wounds_given'] == b['wounds_taken'] and
+                     a['wounds_taken'] == b['wounds_given'] and a['frames'] == b['frames'] and
+                     a['how'] == b['how'] and a['kills'] == ':'.join(reversed(b['kills'].split(':'))) and
+                     a['match_fight'] == b['match_fight'] and a['rule'] == b['rule'],
+                     '%s: fight %d: Player 2\'s the same fight the other way round (%s by %s)'
+                     % (case, n + 1, b['result'], b['how']))
+    report.check(theirs[0]['match'] == theirs[1]['match'] and theirs[0]['match'] != fights[0]['match'],
+                 '%s: Player 2\'s two fights one match of his own (%s; Player 1\'s %s)'
+                 % (case, theirs[0]['match'], fights[0]['match']))
     for n, f in enumerate(fights):
         report.check(f['mode'] == 'vs' and f['online'] == 'local' and f['cpu'] == 'person' and f['side'] == '0',
                      '%s: fight %d: versus, local, against a person, the first side' % (case, n + 1))
@@ -242,9 +278,15 @@ def check_kill(report, case, fights):
                  '%s: the match won by its second fight' % case)
 
 
-def check_surrender(report, fights):
-    if not report.check(len(fights) == 1, 'surrender: one fight counted (%d)' % len(fights)):
+def check_surrender(report, record):
+    fights = of_player(record, 1)
+    theirs = of_player(record, 2)
+    if not report.check(len(fights) == 1 and len(theirs) == 1,
+                        'surrender: one fight counted, a line for each player (%d, %d)' % (len(fights), len(theirs))):
         return
+    report.check(theirs[0]['how'] == 'surrender' and theirs[0]['result'] == 'lost' and theirs[0]['side'] == '1',
+                 'surrender: Player 2\'s line lost by his surrender (%s by %s)'
+                 % (theirs[0]['result'], theirs[0]['how']))
     f = fights[0]
     report.check(f['how'] == 'surrender' and f['result'] == 'won' and f['match_result'] == 'won',
                  'surrender: won by a surrender (%s by %s)' % (f['result'], f['how']))

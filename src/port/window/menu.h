@@ -272,7 +272,7 @@ enum {
     PORT_STATS_VIEW_OPPONENTS = 5,
     PORT_STATS_VIEW_KILLS = 6,
     PORT_STATS_VIEW_HISTORY = 7,
-    PORT_STATS_VIEW_TOURNAMENTS = 8, /* the local tournaments over */
+    PORT_STATS_VIEW_TOURNAMENTS = 8, /* the tournaments over */
     PORT_STATS_VIEWS = 9
 };
 
@@ -291,6 +291,12 @@ extern const char *port_StatsViewName(s32 view);
 /* A fight of the history: its replay played (TRUE, the menu closes), or
  * FALSE with why in `note`. */
 extern s32 port_StatsPageAccept(s32 item, char *note, u32 room);
+/* The totals' first row where the record has a second player's fights:
+ * whose record is shown, stepped by Left and Right (TRUE: the page is
+ * built again); and the page's title, with the player. */
+extern s32 port_StatsPageIsArrows(s32 view, s32 item);
+extern s32 port_StatsPageStep(s32 view, s32 item, s32 step);
+extern void port_StatsPageTitle(s32 view, char *out, u32 room);
 
 /* ---- the settings menu's pages of a local tournament (tournament_page.c)
  * ---- */

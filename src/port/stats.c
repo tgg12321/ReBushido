@@ -19,12 +19,15 @@
  * (the rollback self-test's second run, a session's rerun) is not
  * counted again. Nothing is counted while a replay plays, in training, by
  * a room's spectator, or of a fight no person plays (both fighters the
- * CPU's). Outside the state (config/port_state.txt). */
+ * CPU's). A fight at one PC of two people is a line for each (`player`,
+ * port_stats.h): the second player's record kept beside the first's.
+ * Outside the state (config/port_state.txt). */
 #include "common.h"
 #include "port_host.h"
 #include "port_net.h"
 #include "port_ranked.h"
 #include "port_replay.h"
+#include "port_room.h"
 #include "bb2.h"
 
 /* notes a step may make; kills a fight may see; the fights counted last
@@ -99,7 +102,10 @@ static struct {
      * boundary of the session */
     s32 pending_ready;
     u32 pending_start;
-    PortStatsFight fight;
+    /* its lines: one for each side a person plays (a local fight of two
+     * people has both, port_stats.h's `player`) */
+    PortStatsFight fight[2];
+    s32 fight_count;
     /* the last fight's end counted: a run's own, a session's */
     u32 counted[2];
 
@@ -353,25 +359,68 @@ static void port_StatsTakeNotes(u32 count) {
     }
 }
 
-/* The player's side in the fight: -1 where no person plays it. */
-static s32 port_StatsSide(void) {
-    if (port_IsNetplayOn()) {
-        u32 mask = port_NetplayLocalPads();
-        s32 pad;
+/* The player's side in a session's fight: the lowest of the program's
+ * own pads; in a room's tournament's match (a session's tournament of
+ * two, port_tournament.h, whose sides the tournament seats) the side of
+ * the entrant one of this program's pads plays, or -1 where none does
+ * (the CPU's part, carried for a match of others). */
+static s32 port_StatsSessionSide(void) {
+    const PortTournament *tournament = &g_port_tournament;
+    u32 mask = port_NetplayLocalPads();
+    s32 pad;
 
-        for (pad = 0; pad < 4; pad++) {
-            if ((mask >> pad) & 1) {
-                /* a team is a slot: the first and third pads, the second
-                 * and fourth (port_duo.h) */
-                return pad & 1;
+    if (tournament->online && port_TournamentIsPlaying()) {
+        s32 side;
+
+        for (side = 0; side < 2; side++) {
+            const PortTournamentEntrant *entrant =
+                &tournament->setup.entrant[tournament->side_entrant[side] &
+                                           (PORT_BRACKET_MOST - 1)];
+
+            if ((entrant->pad < PORT_TOURNAMENT_PADS &&
+                 ((mask >> entrant->pad) & 1)) ||
+                (tournament->setup.teams &&
+                 entrant->partner_pad < PORT_TOURNAMENT_PADS &&
+                 ((mask >> entrant->partner_pad) & 1))) {
+                return side;
             }
         }
-        return 0;
-    }
-    if (g_fighters[0].is_cpu && g_fighters[1].is_cpu) {
         return -1;
     }
-    return g_fighters[0].is_cpu ? 1 : 0;
+    for (pad = 0; pad < 4; pad++) {
+        if ((mask >> pad) & 1) {
+            /* a team is a slot: the first and third pads, the second
+             * and fourth (port_duo.h) */
+            return pad & 1;
+        }
+    }
+    return 0;
+}
+
+/* Whose line the side `side` of a local fight is (port_stats.h's
+ * `player`), or 0 where the CPU plays it: in a local tournament the pad
+ * of the entrant who plays it; otherwise the first player's where he is
+ * the only person, and where both sides are people side 0 the first's
+ * and side 1 the second's. */
+static s32 port_StatsPlayerOfSide(s32 side) {
+    const PortTournament *tournament = &g_port_tournament;
+
+    if (g_fighters[side].is_cpu) {
+        return 0;
+    }
+    if (port_TournamentIsPlaying() && !tournament->online) {
+        const PortTournamentEntrant *entrant =
+            &tournament->setup.entrant[tournament->side_entrant[side] &
+                                       (PORT_BRACKET_MOST - 1)];
+
+        if (entrant->pad < PORT_TOURNAMENT_PADS) {
+            return entrant->pad + PORT_STATS_PLAYER_FIRST;
+        }
+    }
+    if (g_fighters[1 - side].is_cpu) {
+        return PORT_STATS_PLAYER_FIRST;
+    }
+    return side + PORT_STATS_PLAYER_FIRST;
 }
 
 static u8 port_Clamp(s32 count) {
@@ -392,13 +441,13 @@ static u8 port_ResultFor(s32 me, s32 side_won) {
                                  : PORT_STATS_LOST);
 }
 
-/* The fight's line made of the game's state at the boundary `count`
- * where it was decided, `side_won` its winner's side (2: drawn). FALSE
- * where it is not a fight to count. */
-static s32 port_StatsMake(u32 count, s32 side_won, s32 how) {
-    PortStatsFight *line = &g_stats.fight;
+/* The line of the side `me` (whose line it is, `player`; a person
+ * opponent's, `against`) made of the game's state at the boundary
+ * `count` where the fight was decided, `side_won` its winner's side (2:
+ * drawn). */
+static void port_StatsMake(PortStatsFight *line, s32 me, s32 player,
+                           s32 against, u32 count, s32 side_won, s32 how) {
     const PortMatch *match = &g_port_match;
-    s32 me = port_StatsSide();
     s32 other = 1 - me;
     u32 start = g_stats.fight_start > g_stats.last_decided
                     ? g_stats.fight_start
@@ -409,12 +458,11 @@ static s32 port_StatsMake(u32 count, s32 side_won, s32 how) {
     PortDate date;
     u32 i;
 
-    if (me < 0 || g_fight_mode == FIGHT_MODE_PRACTICE) {
-        return FALSE;
-    }
     for (i = 0; i < sizeof(*line); i++) {
         ((u8 *)line)[i] = 0;
     }
+    line->player = (u8)player;
+    line->against = (u8)against;
     port_HostDate(&date);
     line->year = (u16)date.year;
     line->month = (u8)date.month;
@@ -434,9 +482,12 @@ static s32 port_StatsMake(u32 count, s32 side_won, s32 how) {
                      : port_CpuPlays(other)    ? port_GetCpuLevel(other)
                                                : PORT_CPU_ORIGINAL);
     if (port_TournamentIsPlaying()) {
-        /* a local tournament's fight: its CPU's level the entrant's, and
-         * the tournament's date (port_tournament.h) */
-        const char *begun = port_TournamentDate();
+        /* a tournament's fight: its CPU's level the entrant's, and the
+         * tournament's date (port_tournament.h); a room's match is a
+         * tournament of two of its own, the room's tournament's date that
+         * of the bracket the room plays (port_room.h) */
+        const char *begun = g_port_tournament.online ? port_RoomTournamentDate()
+                                                     : port_TournamentDate();
         s32 level;
 
         if (port_CpuPlays(other) && port_TournamentCpuLevel(other, &level)) {
@@ -528,13 +579,36 @@ static s32 port_StatsMake(u32 count, s32 side_won, s32 how) {
             }
         }
     }
-    return TRUE;
 }
 
-/* A fight's end seen at the boundary `count`: its line made, waiting to
- * be final. */
+/* A fight's end seen at the boundary `count`: its lines made (online the
+ * program's player's; at one PC one for each side a person plays),
+ * waiting to be final. None where no person plays it, or in training. */
 static void port_StatsDecide(u32 count, s32 side_won, s32 how) {
-    if (port_StatsMake(count, side_won, how)) {
+    s32 side;
+
+    g_stats.fight_count = 0;
+    if (g_fight_mode == FIGHT_MODE_PRACTICE) {
+        /* (the game's own practice) */
+    } else if (port_IsNetplayOn()) {
+        side = port_StatsSessionSide();
+        if (side >= 0) {
+            port_StatsMake(&g_stats.fight[0], side, PORT_STATS_PLAYER_FIRST, 0,
+                           count, side_won, how);
+            g_stats.fight_count = 1;
+        }
+    } else {
+        for (side = 0; side < 2; side++) {
+            s32 player = port_StatsPlayerOfSide(side);
+
+            if (player != 0) {
+                port_StatsMake(
+                    &g_stats.fight[g_stats.fight_count++], side, player,
+                    port_StatsPlayerOfSide(1 - side), count, side_won, how);
+            }
+        }
+    }
+    if (g_stats.fight_count > 0) {
         g_stats.pending = TRUE;
         g_stats.pending_at = count;
         g_stats.pending_start = g_stats.fight_start > g_stats.last_decided
@@ -561,10 +635,11 @@ static void port_StatsBaseName(const char *path, char *out, u32 room) {
     out[i] = 0;
 }
 
-/* The pending fight counted, unless it was before. */
+/* The pending fight's lines counted, unless it was before. */
 static void port_StatsCountPending(void) {
     s32 netplay = g_stats.netplay;
-    s32 index;
+    char replay[PORT_STATS_REPLAY_BYTES];
+    s32 line;
     s32 i;
 
     g_stats.pending = FALSE;
@@ -574,6 +649,7 @@ static void port_StatsCountPending(void) {
     }
     g_stats.counted[netplay] = g_stats.pending_at;
     /* its replay, if it was written first (a kaishaku's) */
+    replay[0] = 0;
     for (i = 0; i < REPLAYS_KEPT; i++) {
         if (g_stats.replays[i].name[0] != 0 &&
             g_stats.replays[i].netplay == netplay &&
@@ -582,24 +658,33 @@ static void port_StatsCountPending(void) {
             u32 j;
 
             for (j = 0; j < PORT_STATS_REPLAY_BYTES; j++) {
-                g_stats.fight.replay[j] = g_stats.replays[i].name[j];
+                replay[j] = g_stats.replays[i].name[j];
             }
             g_stats.replays[i].name[0] = 0;
         }
     }
-    port_StatsAdd(&g_stats.fight);
-    index = port_StatsCount() - 1;
-    g_stats.done[g_stats.done_next].index = index;
-    g_stats.done[g_stats.done_next].netplay = netplay;
-    g_stats.done[g_stats.done_next].start = g_stats.pending_start;
-    g_stats.done[g_stats.done_next].end = g_stats.pending_at;
-    g_stats.done_next = (g_stats.done_next + 1) % DONE_KEPT;
-    port_Log("stats: a fight counted (%s, %s by %s), %d in the record\n",
-             port_StatsModeWord(port_StatsModeOf(&g_stats.fight)),
-             g_stats.fight.result == PORT_STATS_WON    ? "won"
-             : g_stats.fight.result == PORT_STATS_LOST ? "lost"
-                                                       : "drawn",
-             port_StatsHowWord(g_stats.fight.how), port_StatsCount());
+    for (line = 0; line < g_stats.fight_count; line++) {
+        PortStatsFight *fight = &g_stats.fight[line];
+        u32 j;
+
+        for (j = 0; replay[0] != 0 && j < PORT_STATS_REPLAY_BYTES; j++) {
+            fight->replay[j] = replay[j];
+        }
+        port_StatsAdd(fight);
+        g_stats.done[g_stats.done_next].index = port_StatsCount() - 1;
+        g_stats.done[g_stats.done_next].netplay = netplay;
+        g_stats.done[g_stats.done_next].start = g_stats.pending_start;
+        g_stats.done[g_stats.done_next].end = g_stats.pending_at;
+        g_stats.done_next = (g_stats.done_next + 1) % DONE_KEPT;
+        port_Log("stats: a fight counted (player %d: %s, %s by %s), %d in "
+                 "the record\n",
+                 port_StatsPlayerOf(fight),
+                 port_StatsModeWord(port_StatsModeOf(fight)),
+                 fight->result == PORT_STATS_WON    ? "won"
+                 : fight->result == PORT_STATS_LOST ? "lost"
+                                                    : "drawn",
+                 port_StatsHowWord(fight->how), port_StatsCount());
+    }
 }
 
 /* A replay's file written (port_stats.h): given to its fight counted,
@@ -607,12 +692,15 @@ static void port_StatsCountPending(void) {
 void port_StatsReplayWritten(const char *path, u32 end_count) {
     char name[PORT_STATS_REPLAY_BYTES];
     s32 netplay = port_IsNetplayOn();
+    s32 given;
     s32 i;
 
     if (!port_StatsIsOn()) {
         return;
     }
     port_StatsBaseName(path, name, sizeof(name));
+    /* (each of its lines: a local fight of two people has two) */
+    given = FALSE;
     for (i = 0; i < DONE_KEPT; i++) {
         const PortStatsFight *fight = port_StatsFightAt(g_stats.done[i].index);
 
@@ -621,8 +709,11 @@ void port_StatsReplayWritten(const char *path, u32 end_count) {
             end_count > g_stats.done[i].start &&
             end_count <= g_stats.done[i].end) {
             port_StatsSetReplay(g_stats.done[i].index, name);
-            return;
+            given = TRUE;
         }
+    }
+    if (given) {
+        return;
     }
     /* the fight's end not counted yet: kept for it */
     for (i = 0; i < PORT_STATS_REPLAY_BYTES; i++) {

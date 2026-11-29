@@ -921,8 +921,10 @@ static void port_RtHostTurn(const PortRoomView *view) {
 
 /* ---- every member's ---- */
 
-/* The tournament over: said, and kept in the record, once. */
-static void port_RtOver(void) {
+/* The tournament over: said, and kept in the record, once: a room's
+ * (`room`), its entrants the room's members (`member`) and CPUs, the
+ * teams' seconds with them, and which entrant this PC's player was. */
+static void port_RtOver(const PortRoomView *view) {
     PortStatsTournament line;
     PortDate date;
     const PortBracket *bracket = &g_rt.bracket;
@@ -954,13 +956,27 @@ static void port_RtOver(void) {
     line.rule = g_rt.setup.rule;
     line.rule_count = g_rt.setup.rule_count;
     line.champion = bracket->champion;
-    for (i = 0; i < g_rt.setup.count; i++) {
+    line.teams = g_rt.setup.teams;
+    line.room = TRUE;
+    for (i = 0; i < g_rt.setup.count && i < PORT_STATS_TOURNAMENT_ENTRANTS;
+         i++) {
         s32 seed;
 
         port_RtName(i, line.entrant[i].name, sizeof(line.entrant[i].name));
         line.entrant[i].cpu =
             (s8)(port_RtIsMember(i) ? PORT_STATS_PERSON
                                     : g_rt.setup.entrant[i].cpu);
+        line.entrant[i].pad = PORT_STATS_MEMBER_PAD;
+        line.entrant[i].partner_cpu =
+            (s8)(port_RtPlayer(i, TRUE) != PORT_ROOM_NOBODY
+                     ? PORT_STATS_PERSON
+                     : g_rt.setup.entrant[i].partner_cpu);
+        line.entrant[i].partner_pad = PORT_STATS_MEMBER_PAD;
+        if (view->you != PORT_ROOM_NOBODY &&
+            (port_RtPlayer(i, FALSE) == view->you ||
+             port_RtPlayer(i, TRUE) == view->you)) {
+            line.you = (u8)(i + 1);
+        }
         line.entrant[i].place = (u8)port_BracketPlace(bracket, i);
         line.entrant[i].losses = (u8)port_BracketLosses(bracket, i);
         for (seed = 0; seed < bracket->count; seed++) {
@@ -1033,7 +1049,7 @@ static void port_RtMemberTurn(const PortRoomView *view) {
         g_rt.plays_held = FALSE;
     }
     if (g_rt.on && g_rt.done) {
-        port_RtOver();
+        port_RtOver(view);
     }
     while (g_rt.on && g_rt.said < g_rt.results) {
         g_rt.said++;

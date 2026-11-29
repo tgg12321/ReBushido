@@ -100,6 +100,14 @@ enum {
  * (PORT_CPU_..., port_cpu.h: 0 the game's own). */
 #define PORT_STATS_PERSON (-1)
 
+/* Whose record a fight's line is (`player`): the PC's player, 1 (every
+ * line of a record before version 3, and every fight online), or in a
+ * local fight of two people the second's too: each side a person plays
+ * has a line of its own, side 0 the first player's and side 1 the
+ * second's, or in a local tournament the pad that plays it (1 to 4). */
+#define PORT_STATS_PLAYER_FIRST 1
+#define PORT_STATS_PLAYERS 4
+
 #define PORT_STATS_NAME_BYTES 24
 #define PORT_STATS_REPLAY_BYTES 64
 #define PORT_STATS_DATE_BYTES 24
@@ -108,11 +116,13 @@ typedef struct {
     /* when it was decided, the PC's own time */
     u16 year;
     u8 month, day, hour, minute, second;
-    u8 mode;   /* enum FightMode */
-    u8 online; /* PORT_STATS_LOCAL, ... */
-    u8 teams;  /* 1, or 2 for two on two */
-    s8 cpu;    /* the opponent's: PORT_STATS_PERSON or a CPU */
-    u8 side;   /* the player's: 0 the first fighter's, 1 the second's */
+    u8 mode;    /* enum FightMode */
+    u8 online;  /* PORT_STATS_LOCAL, ... */
+    u8 teams;   /* 1, or 2 for two on two */
+    s8 cpu;     /* the opponent's: PORT_STATS_PERSON or a CPU */
+    u8 side;    /* the player's: 0 the first fighter's, 1 the second's */
+    u8 player;  /* whose line it is (PORT_STATS_PLAYER_FIRST...) */
+    u8 against; /* a local person opponent's player, or 0 */
     /* the match it was a fight of (port_match.h): its rule and count; the
      * record's number for the match; the fight's place in it, from 1; and
      * where this fight decided it, its result (PORT_STATS_GOING if not) */
@@ -165,6 +175,10 @@ typedef struct {
     u8 partner_pad;
 } PortStatsTournamentEntrant;
 
+/* a room's tournament: an entrant (or partner) a member of the room, not
+ * a pad of this PC (`pad`, written `member`) */
+#define PORT_STATS_MEMBER_PAD 4
+
 typedef struct {
     u8 part;
     u8 round;
@@ -189,6 +203,10 @@ typedef struct {
     /* two on two: each entrant a team (`teams=two`, and `pN` its second,
      * keys a program before them passes over) */
     u8 teams;
+    /* a room's tournament (room=1): its entrants the room's members and
+     * CPUs; `you` the entrant this PC's player was, from 1 (0: none) */
+    u8 room;
+    u8 you;
     PortStatsTournamentEntrant entrant[PORT_STATS_TOURNAMENT_ENTRANTS];
     PortStatsTournamentMatch match[PORT_STATS_TOURNAMENT_MATCHES];
 } PortStatsTournament;
@@ -196,9 +214,11 @@ typedef struct {
 /* ---- the file (stats_store.c) ---- */
 
 /* The format's version, the file's first line's number: 2 since the
- * tournaments' lines (a version 1 program keeps a file of 2 aside, as it
- * keeps any later version's; this one reads both). */
-#define PORT_STATS_VERSION 2
+ * tournaments' lines, 3 since the second player's lines (`player=`) and a
+ * room's tournaments (`room=`, `member`): a program of an earlier version
+ * keeps a file of a later one aside rather than count another player's
+ * fights as its own; this one reads all three. */
+#define PORT_STATS_VERSION 3
 #define PORT_STATS_PATH_BYTES 512
 
 /* The file is `path` (the window: rebushido-stats.txt beside the
@@ -267,6 +287,7 @@ typedef struct {
     char name[PORT_STATS_NAME_BYTES]; /* "" with a CPU's or a person's */
     s8 cpu;                           /* PORT_STATS_PERSON or the level */
     u8 online;
+    u8 against; /* a person beside the player: his player, or 0 */
     PortStatsScore score;
 } PortStatsOpponent;
 
@@ -300,6 +321,12 @@ typedef struct {
 } PortStatsTally;
 
 extern void port_StatsTally(PortStatsTally *out);
+/* ... of one player's lines alone (PORT_STATS_PLAYER_FIRST...) */
+extern void port_StatsTallyOf(s32 player, PortStatsTally *out);
+/* A fight's player (a line of before version 3 is the first's); the
+ * players with a line in the record, a bit each (1 << player). */
+extern s32 port_StatsPlayerOf(const PortStatsFight *fight);
+extern u32 port_StatsPlayers(void);
 /* The by-mode row a fight counts in (PORT_STATS_BY_...; two on two is
  * counted besides). */
 extern s32 port_StatsModeOf(const PortStatsFight *fight);

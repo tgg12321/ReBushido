@@ -1109,7 +1109,9 @@ void port_TournamentBoundary(void) {
         port_Quit(PORT_EXIT_OK);
     }
     if (tournament->phase == PORT_TOURNAMENT_DONE &&
-        !g_port_tournament_ask.recorded) {
+        !g_port_tournament_ask.recorded && !tournament->online) {
+        /* (a room's match is a tournament of two of its own: the room's
+         * tournament is kept whole when it is over, room_tournament.c) */
         char name[PORT_STATS_NAME_BYTES];
 
         g_port_tournament_ask.recorded = TRUE;

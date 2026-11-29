@@ -1011,8 +1011,10 @@ fourth, then fifth and seventh in pairs.
 champion, and every entrant's place. The fights you play in it count in
 your record as any versus fight does (also under **By mode**,
 *Tournament*); a match of two CPUs counts nothing there, but is a match
-of the tournament's result. A tournament left (Leave) is not kept; one
-the program closed on is (above, "Kept and resumed").
+of the tournament's result. A match between two players counts in each
+one's record (Player 1's, Player 2's, ...: the pad he plays with; "Stats"
+below). A tournament left (Leave) is not kept; one the program closed on
+is (above, "Kept and resumed").
 
 ### A tournament in a room
 
@@ -1045,7 +1047,11 @@ host leaves the room, the tournament ends there.
 
 When it is over, the champion is shown on the room's page and the
 bracket's, and the tournament is kept in each player's record, as a
-local one is.
+local one is, and in a spectator's (Options, **Stats**, **Tournaments**:
+"a room's:", and your place where you played); the fights you played
+in it are counted as the room's, under *Tournament* too. A match of the
+CPU's that your PC only carries (it plays the CPU's side for others)
+counts nothing in your record.
 
 **Two on two.** In a room opened with *Room for: several, matches of
 four*, the tournament is of teams: Begin pairs the room's players in the
@@ -1834,7 +1840,18 @@ the longest run of fights won (and the run you are on), kills given and
 taken, wounds given and taken (legs, sword arm, body, the off arm lost),
 the time fought, and, once the ladder has rated you, your ladder rating
 as Ranked shows it (the ladder keeps its own ratings; this only shows
-yours). Under them a row opens each list:
+yours). Under them a row opens each list.
+
+**Two players at one PC**: in a fight of two people at the same PC
+(versus, a local tournament's match between two players, two on two
+with a player on each side) each keeps his own record: Player 1's and
+Player 2's (in a tournament the player of the pad he plays with, Player
+1 to 4), each the same fight seen from his side. Once the record has a
+second player's fights, the first row of Stats is **Whose record**:
+**Left** and **Right** (or Enter) change the player, and the totals and
+every list but Tournaments are his; the title says whose. A fight
+against the CPU, Story, Slash and every fight online are Player 1's,
+whichever pad plays them.
 
 | Row | What it lists |
 |---|---|
@@ -1842,18 +1859,18 @@ yours). Under them a row opens each list:
 | By weapon | as each of your weapons |
 | By stage | on each stage |
 | By mode | Story, Vs. CPU, Slash, Versus, Group Battle, the link cable, Online, Ranked, and Two on two and Tournament besides |
-| By opponent | each CPU level (the game's own CPU, Novice, Adept, Veteran, Master), a player beside you, and each player online by name |
+| By opponent | each CPU level (the game's own CPU, Novice, Adept, Veteran, Master), each player beside you (Player 2, ...), and each player online by name |
 | Kills | the blows that killed, by what struck (a strike, a running or leaping strike, from a climb, the second sword, a thrown weapon, a shot, a paired move) and where (head, chest, hips, ...), from behind; and the fights by how they ended: a kill, a surrender, on points, on the clock |
 | Match history | every fight (the newest 255), the newest first: who won, the fighters, how long; under them when, the mode and the match (Stock 3, fight 2, the match won), the opponent, how it was decided, the stage and the weapons |
-| Tournaments | every local tournament over, the newest first: when, how many entrants, the elimination and the rule, the champion; the line under the rows has every entrant's place |
+| Tournaments | every tournament over, at this PC or in a room you were in, the newest first: when, how many entrants (or teams), the elimination and the rule, the champion ("a room's: Chie won, you 2." for a room's, your place where you played); the line under the rows has every entrant's place |
 
 On the history, **Enter** or **Cross** plays a fight's replay where one
 was kept (Keep replays on; a replay the folder has let go of, or one of
 another build's, says why it does not play). A match is a match of the
 rules (Stock, First to, Crew; Group Battle's battle); a fight with no
 rule is a match of its own. Slash counts a run as one fight (won if you
-cut down all hundred). In versus on one PC the record is the first
-player's; online it is yours, whichever side you are.
+cut down all hundred). In versus on one PC each player has his record
+(above); online it is yours, whichever side you are.
 
 The record is the file `rebushido-stats.txt` beside `rebushido.cfg`, a
 line a fight and a line a tournament, written again after each one (into a new file first, which

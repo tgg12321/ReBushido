@@ -636,6 +636,8 @@ static void port_MenuDescribe(
     case ROW_STAT_FIGHT:
         port_StatsPageDescribe(g_menu.stats_view, row->index, label,
                                LABEL_BYTES, value, VALUE_BYTES);
+        *is_arrows = row->kind == ROW_STAT_LINE &&
+                     port_StatsPageIsArrows(g_menu.stats_view, row->index);
         break;
     case ROW_TOUR_ITEM:
         port_TournamentPageDescribe(
@@ -934,6 +936,10 @@ static void port_MenuAccept(void) {
         port_MenuBuild(PAGE_STATS, 0);
         break;
     case ROW_STAT_LINE:
+        /* whose record: the next player's */
+        if (port_StatsPageStep(g_menu.stats_view, row->index, 1)) {
+            port_MenuBuild(PAGE_STATS, g_menu.cursor);
+        }
         break;
     case ROW_STAT_FIGHT:
         if (port_StatsPageAccept(
@@ -1047,6 +1053,11 @@ void port_MenuPress(s32 what) {
     case PORT_MENU_RIGHT:
         if (row->kind == ROW_CHOICE) {
             port_MenuStepChoice(row->index, what == PORT_MENU_LEFT ? -1 : 1);
+        } else if (row->kind == ROW_STAT_LINE) {
+            if (port_StatsPageStep(g_menu.stats_view, row->index,
+                                   what == PORT_MENU_LEFT ? -1 : 1)) {
+                port_MenuBuild(PAGE_STATS, g_menu.cursor);
+            }
         } else if (row->kind == ROW_TOUR_ITEM) {
             if (port_TournamentPageStep(
                     row->index, what == PORT_MENU_LEFT ? -1 : 1) ==
@@ -1276,7 +1287,7 @@ static void port_MenuTitle(char *out, u32 room) {
         return;
     }
     if (g_menu.page == PAGE_STATS) {
-        snprintf(out, room, "%s", port_StatsViewName(g_menu.stats_view));
+        port_StatsPageTitle(g_menu.stats_view, out, room);
         return;
     }
     if (g_menu.page == PAGE_TOURNAMENT || g_menu.page == PAGE_ENTRANT) {

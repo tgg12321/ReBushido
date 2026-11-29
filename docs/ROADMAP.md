@@ -887,8 +887,27 @@ the stage").
     Proved by `tests/port/stats.c` and `tools/port_stats.py` (kills, a
     surrender, a Stock match, the rollback self-test with run-ahead 2,
     replays played back) and `tools/port_net.py session` (both machines'
-    records the same fights from each side, through rollbacks). Left:
-    the owner's eye on `tmp/stats/`.
+    records the same fights from each side, through rollbacks).
+    **Two players at one PC, and the tournaments** (2026-11-29; PORT.md,
+    "Stats", "Two players at one PC", "A room's tournament"): a fight of
+    two people at one PC (versus, a local tournament's match of two
+    players, two on two) is a line for each side's player (`player=`,
+    side 0 Player 1's and side 1 Player 2's, in a tournament the pad's
+    player), each the fight from his side, in the one record (version
+    3): the program has pads, not profiles of players, and one file keeps
+    one writer, one broken file kept aside and one replay's name for
+    both; the Stats page's first row, Whose record, steps through the
+    players with lines, the totals and every list but the tournaments
+    his. The tournaments: a local one's line (since version 2), and now a
+    room's on every member's program (`room=1`, its members, teams and
+    `you`, the player's entrant), its fights under Tournament; a room's
+    match no longer kept as a tournament of two of its own, nor a
+    carried CPU's match as the carrier's fight. Proved by
+    `tests/port/stats.c`, `tools/port_stats.py` (Player 2's lines of
+    every case), `tools/port_tournament.py`'s `people` and
+    `tools/port_net_lobby.py`'s `rooms-tournament` and
+    `rooms-tournament-teams` (every program's record). Left: the
+    owner's eye on `tmp/stats/` and `tmp/stats2/`.
 31. **A local tournament**: a bracket of up to eight players or CPUs
     (item 27's levels) on one machine or in a room (item 22), single or
     double elimination, under the match rules of item 21, the bracket

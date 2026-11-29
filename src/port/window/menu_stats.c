@@ -5,9 +5,13 @@
  * where the program has it -- and a row for each list: by fighter, by
  * weapon, by stage, by mode, by opponent, the kills by their kind and
  * place, the history of fights, the newest first, whose rows play the
- * fight's replay where one was kept, and the local tournaments over, each
- * its champion and every entrant's place. Only the build with a window has
- * this file; the record is the core's (src/port/stats_store.c). */
+ * fight's replay where one was kept, and the tournaments over (at this PC
+ * and in a room), each its champion and every entrant's place. Where the
+ * record has a second player's fights too (a fight of two people at one
+ * PC keeps a line for each), the totals' first row is whose record the
+ * page shows, Player 1 to 4, and every list but the tournaments is his.
+ * Only the build with a window has this file; the record is the core's
+ * (src/port/stats_store.c). */
 #include <stdio.h>
 #include <string.h>
 
@@ -26,6 +30,8 @@
 #define MINUTES_PER_HOUR 60
 #define PERCENT 100
 #define PATH_BYTES 1024
+/* the history's rows kept, the newest first: the menu's rows (ROWS_MAX) */
+#define HISTORY_ROWS 256
 
 typedef struct {
     char label[TEXT_BYTES];
@@ -36,6 +42,12 @@ static StatsLine g_lines[LINES_MAX];
 static s32 g_line_count;
 static PortStatsTally g_tally;
 static char g_help[TEXT_BYTES * 2];
+/* whose record is shown (port_stats.h's `player`), whether the totals'
+ * first row says so, and the history's fights of his, the newest first */
+static s32 g_player = PORT_STATS_PLAYER_FIRST;
+static s32 g_has_player_row;
+static s32 g_history[HISTORY_ROWS];
+static s32 g_history_count;
 
 static const char * const g_view_names[PORT_STATS_VIEWS] = {
     "Stats",       "By fighter", "By weapon",     "By stage",   "By mode",
@@ -151,6 +163,8 @@ static void port_StatsOpponentName(
     if (of->online) {
         snprintf(
             out, room, "%s (online)", of->name[0] != 0 ? of->name : "someone");
+    } else if (of->cpu == PORT_STATS_PERSON && of->against != 0) {
+        snprintf(out, room, "Player %d, beside you", (int)of->against);
     } else if (of->cpu == PORT_STATS_PERSON) {
         snprintf(out, room, "A player beside you");
     } else {
@@ -167,6 +181,10 @@ static void port_StatsTotals(void) {
     u32 seconds = g_tally.frames / FRAMES_PER_SECOND;
     s32 view;
 
+    if (g_has_player_row) {
+        snprintf(value, sizeof(value), "Player %d", (int)g_player);
+        port_StatsAddText("Whose record", value);
+    }
     if (g_tally.fights.fights == 0) {
         port_StatsAddText("No fights yet", "");
     } else {
@@ -189,9 +207,10 @@ static void port_StatsTotals(void) {
         port_StatsAddText("Time fought", value);
     }
     /* the ladder keeps its own ratings: only shown where the program has
-     * the player's (Ranked, NETPLAY.md section 17) */
+     * the player's (Ranked, NETPLAY.md section 17), the PC's own */
     port_RankedGet(&ranked);
-    if (ranked.registered && ranked.rank != 0) {
+    if (g_player == PORT_STATS_PLAYER_FIRST && ranked.registered &&
+        ranked.rank != 0) {
         snprintf(value, sizeof(value), "%d (%s%d), %u of %u", ranked.rating,
                  "+/- ", ranked.rd, ranked.rank, ranked.of);
         port_StatsAddText("Ladder rating", value);
@@ -253,8 +272,9 @@ static void port_StatsKills(void) {
     }
 }
 
-/* The local tournaments, the newest first: when, how many and how, and
- * the champion; the places on the line under the rows (the help). */
+/* The tournaments, the newest first: when, how many and how (two on two,
+ * in a room), and the champion; the places on the line under the rows
+ * (the help). */
 static void port_StatsTournaments(void) {
     s32 count = port_StatsTournamentCount();
     s32 i;
@@ -268,15 +288,31 @@ static void port_StatsTournaments(void) {
         }
         snprintf(
             line->label, sizeof(line->label),
-            "%04u-%02u-%02u %02u:%02u   %u entrants, %s, %s %u", t->year,
-            t->month, t->day, t->hour, t->minute, t->count,
-            t->is_double ? "double" : "single",
-            t->rule == PORT_MATCH_STOCK ? "Stock" : "First to", t->rule_count);
-        snprintf(line->value, sizeof(line->value), "won by %s",
-                 t->champion < t->count &&
-                         t->champion < PORT_STATS_TOURNAMENT_ENTRANTS
-                     ? t->entrant[t->champion].name
-                     : "?");
+            "%04u-%02u-%02u %02u:%02u   %u %s, %s, %s %u", t->year, t->month,
+            t->day, t->hour, t->minute, t->count,
+            t->teams ? "teams" : "entrants", t->is_double ? "double" : "single",
+            t->rule == PORT_MATCH_STOCK  ? "Stock"
+            : t->rule == PORT_MATCH_CREW ? "Crew"
+                                         : "First to",
+            t->rule_count);
+        if (t->room && t->you >= 1 && t->you <= t->count &&
+            t->you <= PORT_STATS_TOURNAMENT_ENTRANTS) {
+            snprintf(
+                line->value, sizeof(line->value), "a room's: %s won, you %u.",
+                t->champion < t->count &&
+                        t->champion < PORT_STATS_TOURNAMENT_ENTRANTS
+                    ? t->entrant[t->champion].name
+                    : "?",
+                t->entrant[t->you - 1].place);
+        } else {
+            snprintf(line->value, sizeof(line->value), "%s%s%s",
+                     t->room ? "a room's: " : "won by ",
+                     t->champion < t->count &&
+                             t->champion < PORT_STATS_TOURNAMENT_ENTRANTS
+                         ? t->entrant[t->champion].name
+                         : "?",
+                     t->room ? " won" : "");
+        }
     }
     if (count == 0) {
         port_StatsAddText("No tournaments yet", "");
@@ -293,7 +329,7 @@ static const char *port_StatsTournamentPlaces(s32 item) {
 
     g_help[0] = 0;
     if (t == NULL) {
-        return "Local tournaments over (the main menu's Tournament)";
+        return "Tournaments over (the main menu's Tournament, a room's)";
     }
     for (place = 1; place <= t->count; place++) {
         for (i = 0; i < t->count && i < PORT_STATS_TOURNAMENT_ENTRANTS; i++) {
@@ -307,10 +343,32 @@ static const char *port_StatsTournamentPlaces(s32 item) {
     return g_help;
 }
 
-s32 port_StatsPageItems(s32 view) {
+/* The history's fights of the player shown, the newest first. */
+static void port_StatsHistoryOf(void) {
     s32 i;
 
-    port_StatsTally(&g_tally);
+    g_history_count = 0;
+    for (i = port_StatsCount() - 1; i >= 0 && g_history_count < HISTORY_ROWS;
+         i--) {
+        const PortStatsFight *fight = port_StatsFightAt(i);
+
+        if (fight != NULL && port_StatsPlayerOf(fight) == g_player) {
+            g_history[g_history_count++] = i;
+        }
+    }
+}
+
+s32 port_StatsPageItems(s32 view) {
+    u32 players = port_StatsPlayers();
+    s32 i;
+
+    if (g_player < PORT_STATS_PLAYER_FIRST || g_player > PORT_STATS_PLAYERS ||
+        ((players >> g_player) & 1) == 0) {
+        g_player = PORT_STATS_PLAYER_FIRST;
+    }
+    g_has_player_row = (players & ~((u32)1 << PORT_STATS_PLAYER_FIRST)) != 0;
+    port_StatsTallyOf(g_player, &g_tally);
+    port_StatsHistoryOf();
     g_line_count = 0;
     switch (view) {
     case PORT_STATS_VIEW_TOTALS:
@@ -346,7 +404,7 @@ s32 port_StatsPageItems(s32 view) {
         port_StatsKills();
         break;
     case PORT_STATS_VIEW_HISTORY:
-        return port_StatsCount();
+        return g_history_count;
     case PORT_STATS_VIEW_TOURNAMENTS:
         port_StatsTournaments();
         break;
@@ -356,7 +414,48 @@ s32 port_StatsPageItems(s32 view) {
 
 /* The history's row `item`, the newest first. */
 static const PortStatsFight *port_StatsHistoryFight(s32 item) {
-    return port_StatsFightAt(port_StatsCount() - 1 - item);
+    return item >= 0 && item < g_history_count
+               ? port_StatsFightAt(g_history[item])
+               : NULL;
+}
+
+s32 port_StatsPageIsArrows(s32 view, s32 item) {
+    return view == PORT_STATS_VIEW_TOTALS && item == 0 && g_has_player_row;
+}
+
+s32 port_StatsPageStep(s32 view, s32 item, s32 step) {
+    u32 players = port_StatsPlayers();
+    s32 player = g_player;
+    s32 tries;
+
+    if (!port_StatsPageIsArrows(view, item)) {
+        return FALSE;
+    }
+    for (tries = 0; tries < PORT_STATS_PLAYERS; tries++) {
+        player += step;
+        if (player > PORT_STATS_PLAYERS) {
+            player = PORT_STATS_PLAYER_FIRST;
+        } else if (player < PORT_STATS_PLAYER_FIRST) {
+            player = PORT_STATS_PLAYERS;
+        }
+        if ((players >> player) & 1) {
+            break;
+        }
+    }
+    if (player == g_player) {
+        return FALSE;
+    }
+    g_player = player;
+    return TRUE;
+}
+
+void port_StatsPageTitle(s32 view, char *out, u32 room) {
+    if (g_has_player_row && view != PORT_STATS_VIEW_TOURNAMENTS) {
+        snprintf(out, room, "%s: Player %d", port_StatsViewName(view),
+                 (int)g_player);
+    } else {
+        snprintf(out, room, "%s", port_StatsViewName(view));
+    }
 }
 
 void port_StatsPageDescribe(s32 view, s32 item, char *label, u32 label_room,
@@ -409,6 +508,9 @@ void port_StatsPageDetail(s32 item, char *out, u32 room) {
                  f->cpu >= 0 && f->cpu <= PORT_CPU_LEVELS
                      ? g_cpu_shown[(s32)f->cpu]
                      : "");
+    } else if (f->against != 0) {
+        snprintf(opponent, sizeof(opponent), "against Player %d beside you",
+                 (int)f->against);
     } else {
         snprintf(opponent, sizeof(opponent), "against a player beside you");
     }
@@ -450,6 +552,10 @@ void port_StatsPageDetail(s32 item, char *out, u32 room) {
 
 const char *port_StatsPageHelp(s32 view, s32 item) {
     if (view == PORT_STATS_VIEW_TOTALS) {
+        if (port_StatsPageIsArrows(view, item)) {
+            return "Left / Right: another player's record (each side of a "
+                   "fight of two at this PC keeps one)";
+        }
         if (item >= g_line_count - (PORT_STATS_VIEWS - 1) &&
             item < g_line_count) {
             return "Enter / Cross: the list";
