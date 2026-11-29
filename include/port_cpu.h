@@ -61,5 +61,9 @@ extern u32 port_CpuAskedSeed(void);
  * (tools/port_cpu_react.py reads it). */
 extern void port_CpuSetLog(const char *path);
 extern void port_CpuLogPad(s32 fighter_index, const PadState *pad);
+/* For the log: the soonest blade of an attack the fighter's move may go on
+ * into, in his frames from now, and 1000 more if it goes on by itself; -1
+ * if none (cpu.c, port_CpuFollowBlade). */
+extern s32 port_CpuLogFollow(s32 fighter_index);
 
 #endif /* PORT_CPU_H */

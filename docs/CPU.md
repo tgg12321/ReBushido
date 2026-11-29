@@ -254,7 +254,9 @@ the opponent strikes when it stands within his reach; the master stands at
 the edge of a hasty opponent's reach to draw him, and goes in on a patient
 one. Since 2026-11-28 the master also knows its attacks' speeds, weighs
 its ways in and reads how he answers ("The master's better choices") and
-times its guard from his crouching steps ("Reading his steps"), and
+times its guard from his crouching steps ("Reading his steps") and,
+since 2026-11-29, from the dash or the blow that leads into the next of
+his strings ("His strings"), and
 every level uses the game's means from afar and at an edge ("From afar,
 and at an edge").
 
@@ -534,6 +536,108 @@ before; "the same" is within two standard errors, some six points):
   63% to 66%, an opening struck at with six frames of it to go (not ten)
   65%, both and `quick` 18 together 62% of 864, standing nearer (`margin`
   -200) 62%, pressing less and no lunges 64%.
+
+### His strings (2026-11-29, round four)
+
+Round three left the master over the veteran at 64% of 864. Read by
+fighters, that rate was an average of very different fights: the bench
+draws a fight's two fighters and weapons from its number (18 pairings,
+each with the same side the master), and the master won 96% and 98% of
+some and 21% and 19% of others (Tatsumi with a katana against Utsusemi's
+nodachi, Red Shadow's broadsword against Gengoro's). The logs of those
+(`--cpu-log`, 864 fights) said what the master lost by there: blows that
+come straight out of another, which no reaction can guard from their own
+first frames.
+
+- **A string.** Many of the list's attacks go on into the next if the
+  button is pressed in time (the move's commands; a move that queues
+  begins the next as soon as it takes no more): Utsusemi's nodachi
+  m136, m137, m138, m139, m140, each blow's blade three to six frames
+  into its motion; Tatsumi's katana m20 to m24. Of the veteran's blows
+  that came out of another at a master free to answer, 83 of 148
+  landed, and blows of a string or a dash's slash were 189 of the
+  master's 714 wounds.
+- **A dash.** Some come at the end of a dash in (`MOVE_KIND_MOVE`, a
+  step): Utsusemi's m135, 45 frames from some 4,200 off, ends in m136;
+  Mikado's naginata m94 in m101, Tsubame's and Jo's m9 in m13 or m16.
+- **Guarding late.** A guard is a blow of its own (the attack button
+  pressed as his blade comes: the two meet while its own is in its first
+  eight frames, `FIGHTER_CLASH_FRAMES`, and the clash decides), so a
+  guard pressed for a blade that had gone by, or for one that fell
+  short, was a blow struck into the next of his string: of the master's
+  guards, those whose blade came 3,000 off or further were followed by a
+  wound of its own 24 times in 237, of his 12; and a guard planned from
+  his crouching step was often pressed a second time as the attack it
+  was for came into sight, after the first had met it.
+
+A player who knows the game knows which blow of a string follows which
+and how soon at the soonest, and which dash ends in a slash; he does not
+know whether this time the next button will be pressed. So the master
+(`reads_leads`, `reads_moves`, 250 of 256 each):
+
+- **reads the move list** (`port_CpuFollowBlade`): of the move it sees
+  him in (an attack, a dash, a step), the soonest blade of an attack it
+  may go on into, by the move's commands and its next move (the motion's
+  marks of that attack, `port_CpuMoveBlade`; a move that queues lets it
+  begin once it takes no more commands), and that attack's kind (the
+  button that begins it: which guard meets it). Only the moves' tables,
+  as a player knows the moves: never what he has pressed for
+  (`queued_move`), nor his pad. Each frame it is written down with the
+  rest of what it saw (`PortCpuSeen.follow`), and read a reaction time
+  late;
+- **learns his leads** (`port_CpuNoteLeads`): for each dash, step or
+  attack of his seen begun, how often it went straight on into an
+  attack, and how soon that attack's blade came after the lead's first
+  frame (a running median: a frame towards each new one), and which
+  guard met it (`PortCpuLead`, twelve of them);
+- **times its guard from the lead** as it sees one begun within his
+  reach and 1,500: by what it learned where the lead has gone on more
+  often than not (`lead_guard_late` 0: pressed a frame before the blade
+  has come, the median), or, where it has not seen it go on yet, by the
+  move list's soonest (`moves_guard_late` 0), unless it has seen that
+  lead not go on more often than it did. The guard's eight frames cover
+  a blade a little later than the soonest;
+- **gives the guard up as it comes** if what it sees of him then says the
+  lead did not go on (`lead_busy`): seen standing or walking, or still in
+  the lead past the last frame that takes a command with no next move of
+  its own (`port_CpuLeadGoesOn`), or out of his reach and the threat's
+  margin;
+- **guards a blow once** (`guards_once`): an attack seen that began
+  before the guard it last pressed is the one that guard was for, and is
+  not guarded again.
+
+Measured ("Round four measured"): the master over the veteran from 64% to
+68% of the bench's 864 fights. In the first 288 (logged), the veteran's
+blows straight out of another at a master free to answer came to 16 (9
+landed) from 46 (31): the master is in its guard, timed from the blow
+before, as the next comes.
+
+Tried and left off (288 fights each, the master against the veteran, 66%
+for the program before on those seeds, 190 to 98):
+
+- the guards from the move list alone, without learning the leads: 67%
+  (194 to 94); with them, 69% (199 to 89), and of the next 576 fights 68%
+  (394 to 182, the program before 361 to 215); with `lead_busy` as well,
+  68% and 68% (197, 393): `guards_once` with them made the rest, 73% of
+  the first 288 (209 to 79);
+- `guards_once` alone: 183 to 99 of 282 against 185 to 97 (12 fights
+  went otherwise one way, 10 the other): what it saves is the second
+  guard of a planned one, and the leads plan most of them;
+- a guard not pressed for a blade seen too late, its frames over before
+  a guard could meet it (`skips_past`): 66% (190 to 98, 21 fights
+  otherwise each way); with the guards learned from the leads 65%, with
+  those and the move list's 66%;
+- a guard not pressed where he would be 3,000 or 2,700 off as its blade
+  comes, by where it saw him and how fast it saw him close
+  (`guard_far`): 62% of 249 and 63% of 231 (65% and 67% before on those
+  seeds): a blow seen to close fast lands from further than it looks;
+- its guard from a crouching step a frame or two earlier
+  (`step_guard_late` 0 and -1): 63% of 288 and 57% of 167;
+- the guards by the move list a frame earlier or later
+  (`moves_guard_late` -1, 1, with the leads learned): 66% and 67%;
+- an attack of its own after whose end it was hurt within 20 frames
+  counted as hurt by it, and each attack of its list picked the less for
+  it (`own_after` 20): 69%, as without.
 
 ### The clock, at an edge
 
@@ -856,6 +960,54 @@ on both sizes; the game's own CPU's fights (`0 0 --fights 4 --same-as OLD
 --person`) are the same, frame by frame and in their traces, by the
 program before and after.
 
+### Round four measured (2026-11-29)
+
+The master knowing his strings ("His strings"), against the program
+before (round three's, the same seeds; with 864 fights a rate is good to
+about three points either way, with 96 to ten):
+
+| A against B | before | after |
+|---|---|---|
+| Master against Veteran, 864 | 551, 313: 64% | 591, 273: 68% |
+| (its thirds) | 190, 98; 180, 108; 181, 107 | 209, 79; 188, 100; 194, 94 |
+| Master against Adept, 96 | 72, 24: 75% | 70, 26: 73% |
+| Master against Novice, 96 | 69, 27: 72% | 70, 26: 73% |
+| Master against the original, 96 | 57, 39: 59% | 62, 34: 65% |
+
+The master over the veteran from 64% to 68% (65.2% to 71.6% at two
+standard errors); fight for fight, 99 fights it lost before it now wins
+and 59 the other way (three standard errors from a coin's). None of the
+864 went past three minutes (8 past two, 14 before; a median of 699
+frames, 618 before, the longest 4,210). The 18 pairings of fighters it
+was worst at gained most: Tatsumi's katana against Utsusemi's nodachi 10
+of 48 to 16, Kannuki's katana against Tatsumi's 19 to 28, Mikado's katana
+against Tsubame's naginata 22 to 28. Only the master changed: of the
+veteran against the adept and the novice (four fights each) and the
+game's own CPU (`0 0 --fights 4 --same-as OLD --person`), every log and
+trace the same as the program before.
+
+Every pairing with the master on all 31 stages (96 a pairing, two runs of
+48 from `--first` 0 and 48; the pairings without it play as before):
+
+| Pairing | before: A won, B won | after | past three minutes | longest after (frames) |
+|---|---|---|---|---|
+| Master against Novice | 65, 31 | 66, 30 | 0 | 2,285 |
+| Master against Adept | 64, 32 | 67, 29 | 0 | 5,228 |
+| Master against Veteran | 61, 35 | 58, 38 | 0 | 4,014 |
+| Master against Master | 49, 47 | 49, 47 | 0 | 5,172 |
+
+On all the stages the master over the veteran gained nothing: of 384
+fights (`--first` 0 to 383) 235 to 149 before, 236 to 148 after, 38
+fights going otherwise one way and 37 the other. The strings it reads are
+most likely the open ground's (not measured further): a dash from some
+4,000 off and a string that closes 2,000 more in three blows, which a
+stage's walls, rails, obstacles and heights would break up before they
+reach. Each level still beats each below it on every stage,
+and none of the port's fights went to the clock.
+
+The determinism check (`--check`, the master against the veteran) passes
+on both sizes; the rollback self-test (`port-rollback`) passes.
+
 ## 4. What is left
 
 - Getting about: it walks round the stage's obstacles, on over a drop or
@@ -863,13 +1015,15 @@ program before and after.
   hard) and goes in on a man with his back to one (2026-11-28); none of
   the bench's stages drops a fighter from an edge, so what a fall would do
   is not measured.
-- The master over the veteran: 64% of 864 (58% before round three, on the
-  same fights), a point short of the 65% asked for and within the noise of
-  it. What the master still loses most by: its blows at an opening the
-  veteran recovers from and guards, the veteran's quick blows from a
-  stand that no reaction can guard (a blade three to six frames into its
-  motion), and his blows when it is down or getting up; and what was
-  tried and did not move it is listed under "Reading his steps". A level
+- The master over the veteran: 68% of 864 (64% before round four, 58%
+  before round three, on the same fights), and 61% on all 31 stages, where
+  round four gained nothing (above). What the master still loses most by:
+  its blows at an opening the veteran recovers from and guards (the
+  veteran's guard a blow that kills), a guard of the wrong kind against a
+  crouching step that leads to one of two blows (it staggers), the
+  veteran's quick blows from a stand that no reaction can guard, and his
+  blows when it is down or getting up; and what was tried and did not
+  move it is listed under "Reading his steps" and "His strings". A level
   learned from replays of real players is still the larger idea.
 - Dirt between two CPUs comes to little; a gun wins nearly every fight
   against a blade, for the game's CPU too: a gun's fight is another game,

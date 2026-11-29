@@ -138,7 +138,8 @@ static void port_CpuLogLine(const char *format, ...) {
  * up: enum CpuScriptKind) or 0, and why the port's CPU began it (cpu.c's
  * WHY_...) or 0; then what the port's CPU last decided by
  * (port_CpuLogDecision: where it wanted to stand, his reach as it stood
- * off it, its own, its pressure of 256), or 0s. */
+ * off it, its own, its pressure of 256), or 0s; and what the move list
+ * says of his move (port_CpuLogFollow). */
 void port_CpuLogPad(s32 fighter_index, const PadState *pad) {
     Fighter *fighter = &g_fighters[fighter_index];
 
@@ -148,6 +149,7 @@ void port_CpuLogPad(s32 fighter_index, const PadState *pad) {
     s32 his_reach = 0;
     s32 my_reach = 0;
     s32 pressure = 0;
+    s32 follow;
 
     if (g_port_cpu_log_path == NULL) {
         return;
@@ -160,6 +162,7 @@ void port_CpuLogPad(s32 fighter_index, const PadState *pad) {
     } else if (fighter->is_cpu && fighter->cpu_script != NULL) {
         script = fighter->cpu_script_kind + 1;
     }
+    follow = port_CpuLogFollow(fighter_index);
     if (g_port_cpu_log < 0) {
         g_port_cpu_log = port_HostCreate(g_port_cpu_log_path);
         if (g_port_cpu_log < 0) {
@@ -171,7 +174,7 @@ void port_CpuLogPad(s32 fighter_index, const PadState *pad) {
     }
     port_CpuLogLine(
         "f %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d "
-        "%d\n",
+        "%d %d\n",
         (s32)g_disp_frame_count, fighter_index,
         fighter->is_cpu ? (port_CpuPlays(fighter_index) ? 2 : 1) : 0,
         (s32)fighter->move_kind, (s32)fighter->motion_index,
@@ -180,5 +183,5 @@ void port_CpuLogPad(s32 fighter_index, const PadState *pad) {
         (s32)fighter->leg_wounds, (s32)fighter->arm_wounds,
         (s32)fighter->body_wounds, (s32)fighter->off_arm_ok,
         (s32)(pad->held & 0xFFFF), (s32)fighter->is_defeated, script, why, want,
-        his_reach, my_reach, pressure);
+        his_reach, my_reach, pressure, follow);
 }
