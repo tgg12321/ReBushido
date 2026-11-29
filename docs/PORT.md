@@ -9817,6 +9817,104 @@ bright (the shifted steps, smoothed only by the four the second pass
 takes). The coast's backdrop sparkle over its near sand is the stage's
 own.
 
+**The grass cheaper again, its look kept** (2026-11-28). The cemetery's
+dressing was over `DRESS_BUDGET_MS` at the 95th centile and the owner has
+not taken thinner grass; so what the card does for nothing was looked for,
+the dressing's pass timed in its parts by trial programs (the bench's
+timer given passes of its own for the foliage, what mixes and the late
+pass) on stage 31 at night:
+
+- *Where it goes.* Of the cemetery's 1.2 ms at the median the grass is
+  0.89, the mist and the shafts (the late pass) 0.27, the rest 0.07. Of
+  the grass, the vertices are 0.13 (the rasteriser turned off), the light
+  0.12 (each fragment its colour alone), the slots' and the depth's
+  targets 0.16, and the rest is rasterising the blades and testing their
+  depth; two thirds of it is the squares more than 6,000 units off, whose
+  blades are thin.
+- *Half of it is a picture never shown.* A blank in which the game draws
+  a frame draws the scene twice: the game's own picture, as its frame
+  ends, and the first picture between two frames, drawn again for the
+  moment it is shown (`port_DrawTween`), which is the one shown. The
+  blanks the bench's `dress_p95` is of are those, so its foliage is two
+  drawings; a trial program that drew the dressing only in pictures
+  between frames had the cemetery's grass 0.44 ms at the median and
+  `dress` 1.20 at the 95th centile. Not kept: where the two frames are a
+  cut (`port_TweenDraw` refuses them) or a frame was too large to be
+  written down, the game's own picture is the one shown, and whether it
+  will be is known only after its ground has been drawn. What would hold
+  it is a picture of the last frame alone drawn by the tween for those
+  blanks; that is the whole scene's, not the dressing's (the ground,
+  the fighters and the rest are drawn twice too), and is left for its own
+  piece of work.
+- *Measured and not kept.* Each blade's colour not interpolated (`flat`:
+  none), the near plane not a clip distance (none).
+
+Kept, none of which changes what is drawn:
+
+- *The sun's map draws only what it sees.* Its foliage was every thing of
+  every block, each through the vertex shader whole; now the squares
+  whose boxes (grown by a blade's reach) lie in the map across the sun's
+  way (`port_DressBoxOutside`'s first four sides: the map clamps the
+  depth), and of each only what the vertex shader keeps.
+- *Only the things and blades the shader keeps.* The shader thins a
+  thing far off by a number of its seed (`dress_random(seed, 99)`), and
+  drops a tuft's last blades past 0.8 and 1.4 times `u_thin`: a square's
+  things are now put, as the stage grows, in the order of that number
+  (`port_DressThinOf`, the shader's hash in C), so that of a square only
+  its first are drawn, as many as could be kept at its nearest corner,
+  and of its grass only the blades that could be (an index list of fewer
+  triangles: `port_DressSpanKept`, `port_DressDrawBlades`). The sun's map
+  and the lights' cubes draw so. In the picture, on the cemetery, 22,000
+  things a picture went to the card for 8,000 drawn; the card's time did
+  not move by it (the vertices are a seventh of it).
+- *The picture's squares nearest first, within them too.* The squares
+  were drawn the nearest first, a square's things in any order: the
+  buffer now holds, after the things as they are, eight copies in which
+  every square's things are in order along one of eight ways about the
+  ground (`port_DressMakeOrders`), and the picture draws each square from
+  the copy of the way nearest the one from the camera to it
+  (`port_DressOrderFrom`), so that a blade behind nearer ones of its own
+  square is turned away by the depth before it is lit. The grass 0.85 at
+  the median from 0.89 (three rounds in turns). A stage of 32,000 tufts
+  holds 10 MB more on the card.
+
+The pictures (`port_dressing.py shots --only-on --stages 31,6,8,19,12
+--times stage --keep 720,960,1200`, the fight's camera at 2,560 by 1,440,
+main's program, this one, and main's again; the main checkout's
+`tmp/grass-perf/`, side by side with the difference times eight, and
+`differences.txt`): where main's two runs give the same picture, this
+one's differs in at most 0.15% of the pixels, by a mean over the picture
+under a thousandth of a level of 255 and at most 4 to 12 levels at single
+pixels where two blades meet at one depth (the order they are drawn in);
+where main's two runs differ (a fighter a frame on: the picture of an
+unpaced run is of the moment it is drawn), this one differs from main as
+much and no more.
+
+*What it costs* (the bench's `ra1-dressed --dressed-stage 31`, the RTX
+3090 at 2,560 by 1,440, main's program built from the same commit beside,
+`--program`, run in turns; 8 to 15% of the processors busy; the 95th
+centile here is of the fight's frame blanks of all the rounds together,
+since a run's own moves by 0.3 ms with how many pictures between frames
+an unpaced run draws in a blank):
+
+| case | `dress` median, main / now | `dress` 95%, main / now | `sun` median, main / now | card median, main / now |
+|---|---|---|---|---|
+| 31 at night, four rounds | 1.20-1.22 / 1.16-1.18 | 1.77 / 1.71 | 0.54 / 0.31 | 5.35-5.52 / 4.96-5.53 |
+| ... `--set lights=on` (its candles' cubes), the first round | 1.21 / 1.16 | 1.88 / 1.98 | 0.55 / 0.31 | 5.83 / 5.38 |
+| 8, the bench's own, two rounds | 0.63-0.64 / 0.62 | 1.01 / 1.15 | 0.54 / 0.32 | 4.88-4.98 / 4.44-4.57 |
+| 19 Lighthouse, two rounds | 0.72-0.74 / 0.68-0.70 | 1.04-1.06 / 1.00-1.17 | 0.55 / 0.30 | 4.46-4.58 / 4.21-4.29 |
+
+(The second lights-on round of this program ran with the card's clock
+lower, its stage pass 2.05 for 1.8, and is left out.) So the card's frame
+is about a quarter of a millisecond less on every grassy stage, most of
+it the sun's map, and the dressing's own pass some 0.04 at the median; its
+95th centile on the cemetery is still over 1.5, within `MET_SLACK`, and
+what would bring it under is the picture never shown, above. The stage
+grows in 19 ms for 10 (the eight copies sorted), in the load before the
+fight. The card provers (`port_gl_prove`, `port_fps_prove`,
+`port_stage_prove`, `--gpu card --against main`, the dressing off) differ
+from main's stored numbers only by the 66 polygons of the version's text.
+
 ## Every stage in every mode, and every unlock
 
 The owner, 2026-11-19: practise on any stage with no second player, and

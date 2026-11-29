@@ -219,6 +219,9 @@ PORT_GL_DRESSING_FUNCTIONS
 #define FOLIAGE_LIGHT_THIN 1500.0f
 /* the squares a block's foliage is kept in, for the lights' maps */
 #define SPAN_SIZE 1024.0f
+/* ... and the ways each square's things are put in order along, nearest
+ * first, a copy of the buffer each (port_DressMakeOrders) */
+#define ORDERS 8
 #define SPANS_MOST 4096
 #define SQUARES_MOST (256 * 256)
 /* ... and as the sun sees it (port_GlDressingDrawFoliageCasters) */
@@ -421,6 +424,10 @@ typedef struct {
     s32 count;
     float lo[3];
     float hi[3];
+    /* its things in the order the vertex shader thins them in
+     * (port_DressThinOf): all but the last span of a block that had no
+     * span left for the rest of its squares */
+    s32 is_thinned;
 } DressSpan;
 
 /* A shaft of light: a box from the opening (its middle `o`, half its width
@@ -619,6 +626,9 @@ static struct {
     DressRun runs[PORT_DRESSING_MOST];
     DressThing *things;
     s32 thing_count;
+    /* the buffer holds the things' copies in order along ORDERS ways
+     * (port_DressMakeOrders) */
+    s32 is_ordered;
     DressSpan spans[SPANS_MOST];
     s32 span_count;
     DressVertex *mesh_vertices;
@@ -2256,6 +2266,18 @@ static void port_DressDrawThings(s32 kind, s32 count) {
         (const u16 *)NULL + g_dress_kind_first[kind], count);
 }
 
+/* ... and of the grass only its first `blades` blades a tuft (each blade's
+ * triangles are together in the corners' list). */
+static void port_DressDrawBlades(s32 kind, s32 count, s32 blades) {
+    if (kind != 0 || blades >= GRASS_BLADES) {
+        port_DressDrawThings(kind, count);
+        return;
+    }
+    glDrawElementsInstanced(
+        GL_TRIANGLES, blades * BLADE_VERTICES(2), GL_UNSIGNED_SHORT,
+        (const u16 *)NULL + g_dress_kind_first[kind], count);
+}
+
 static void port_DressSay(const char *what, const char *more) {
     snprintf(g_dress.problem, sizeof(g_dress.problem), "%s%s", what,
              more != NULL ? more : "");
@@ -3376,11 +3398,67 @@ static void port_DressGrowFoliage(
     run->ground_y = run->count > 0 ? (float)(ground_sum / run->count) : 0.0f;
 }
 
-/* A thing's square, as a number to sort by, and the thing's own number. */
+/* A thing's square, as a number to sort by, its thinning's number
+ * (port_DressThinOf), and the thing's own number. */
 typedef struct {
     u32 key;
+    u32 thin;
     s32 index;
 } DressSquareOf;
+
+/* The vertex shader's dress_hash, and its dress_random(seed, 99) times
+ * 2^24: the number a thing of the foliage is thinned by, far off (drawn
+ * where it is under clamp(1.7 - far_off / u_thin, 0.15, 1) of 2^24). */
+static u32 port_DressHash(u32 x) {
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+static u32 port_DressThinOf(const DressThing *thing) {
+    u32 seed = (u32)thing->shape[2];
+
+    return port_DressHash(seed * 747796405u + 99u * 2891336453u + 1u) >> 8;
+}
+
+/* One of `order`'s numbers: the square (`which` 0), or the thinning's low
+ * or high twelve bits (1, 2). */
+static u32 port_DressSortKey(const DressSquareOf *one, s32 which) {
+    return which == 0 ? one->key : (one->thin >> (which == 1 ? 0 : 12)) & 4095u;
+}
+
+/* `order` sorted by one of its numbers, those alike kept in their order: a
+ * count of each value, then each put after those before it (a sort by
+ * comparing took some milliseconds of the first frame). */
+static s32 port_DressCountSort(DressSquareOf *order, s32 count, s32 which) {
+    s32 values = which == 0 ? SQUARES_MOST : 4096;
+    s32 *first = (s32 *)calloc((size_t)values + 1, sizeof(s32));
+    DressSquareOf *sorted =
+        (DressSquareOf *)malloc((size_t)count * sizeof(*sorted));
+    s32 i;
+
+    if (first == NULL || sorted == NULL) {
+        free(first);
+        free(sorted);
+        return FALSE;
+    }
+    for (i = 0; i < count; i++) {
+        first[port_DressSortKey(&order[i], which) + 1]++;
+    }
+    for (i = 0; i < values; i++) {
+        first[i + 1] += first[i];
+    }
+    for (i = 0; i < count; i++) {
+        sorted[first[port_DressSortKey(&order[i], which)]++] = order[i];
+    }
+    memcpy(order, sorted, (size_t)count * sizeof(*order));
+    free(sorted);
+    free(first);
+    return TRUE;
+}
 
 /* A block's foliage put in the order of its squares, and a span made of
  * each square (DressSpan), the box it reaches into grown by the tallest
@@ -3410,35 +3488,19 @@ static void port_DressSpanRun(const PortDressDef *def, s32 run_at) {
         sx = sx < 0 ? 0 : sx > 255 ? 255 : sx;
         sz = sz < 0 ? 0 : sz > 255 ? 255 : sz;
         order[i].key = (u32)(sz * 256 + sx);
+        order[i].thin = port_DressThinOf(t);
         order[i].index = i;
     }
-    /* in the order of the squares, each square's things in their own order:
-     * a count of each square, then each thing put after those before it
-     * (a sort by comparing took some milliseconds of the first frame) */
-    {
-        s32 *first = (s32 *)calloc(SQUARES_MOST + 1, sizeof(s32));
-        DressSquareOf *sorted =
-            (DressSquareOf *)malloc((size_t)run->count * sizeof(*sorted));
-
-        if (first == NULL || sorted == NULL) {
-            free(first);
-            free(sorted);
-            free(order);
-            free(copy);
-            return;
-        }
-        for (i = 0; i < run->count; i++) {
-            first[order[i].key + 1]++;
-        }
-        for (i = 0; i < SQUARES_MOST; i++) {
-            first[i + 1] += first[i];
-        }
-        for (i = 0; i < run->count; i++) {
-            sorted[first[order[i].key]++] = order[i];
-        }
-        memcpy(order, sorted, (size_t)run->count * sizeof(*order));
-        free(sorted);
-        free(first);
+    /* in the order of the squares, each square's things in the order they
+     * are thinned in, so that what a far square draws of them is its first
+     * (port_DressSpanKept): by the thinning's number, then by the square
+     * keeping that order */
+    if (!port_DressCountSort(order, run->count, 1) ||
+        !port_DressCountSort(order, run->count, 2) ||
+        !port_DressCountSort(order, run->count, 0)) {
+        free(order);
+        free(copy);
+        return;
     }
     memcpy(
         copy, &g_dress.things[run->first], (size_t)run->count * sizeof(*copy));
@@ -3456,6 +3518,7 @@ static void port_DressSpanRun(const PortDressDef *def, s32 run_at) {
                 span->run = run_at;
                 span->first = run->first + i;
                 span->count = 0;
+                span->is_thinned = TRUE;
                 for (k = 0; k < 3; k++) {
                     span->lo[k] = t->root[k] - reach;
                     span->hi[k] = t->root[k] + reach;
@@ -3463,6 +3526,9 @@ static void port_DressSpanRun(const PortDressDef *def, s32 run_at) {
             } else if (i == 0) {
                 /* no span left: the block casts into no light's map */
                 break;
+            } else {
+                /* (its last now holds squares after its own) */
+                g_dress.spans[g_dress.span_count - 1].is_thinned = FALSE;
             }
         }
         /* with no span left, the rest of the block goes into its last */
@@ -4527,6 +4593,90 @@ static void port_DressGrowMesh(const PortDressDef *def, DressRun *run) {
     run->ground_y = offset[1];
 }
 
+/* The ways a square's things are put in order along: ORDERS of them about
+ * the ground, x and z (made with the copies). */
+static float g_dress_order_way[ORDERS][2];
+
+/* A thing of a square and how far along a way it stands. */
+typedef struct {
+    float along;
+    s32 index;
+} DressAlong;
+
+static int port_DressAlongCompare(const void *a, const void *b) {
+    const DressAlong *one = (const DressAlong *)a;
+    const DressAlong *two = (const DressAlong *)b;
+
+    return one->along < two->along   ? -1
+           : one->along > two->along ? 1
+           : one->index < two->index ? -1
+           : one->index > two->index ? 1
+                                     : 0;
+}
+
+/* The things to the card: as they are (each square's in the order they
+ * are thinned in, which the maps' casters draw by), and after them ORDERS
+ * copies, in each of which every square's things are in the order they
+ * stand along one of ORDERS ways about the ground (g_dress_order_way), so
+ * that the picture draws a square's nearest blades first and those behind
+ * them are turned away by the depth before they are shaded
+ * (port_DressDrawRunSeen). A square's things are at the same place in
+ * every copy, a copy `thing_count` on. */
+static void port_DressMakeOrders(void) {
+    size_t each = (size_t)(g_dress.thing_count > 0 ? g_dress.thing_count : 1) *
+                  sizeof(DressThing);
+    DressThing *copy = (DressThing *)malloc(each);
+    DressAlong *along = (DressAlong *)malloc(
+        (size_t)(g_dress.thing_count > 0 ? g_dress.thing_count : 1) *
+        sizeof(DressAlong));
+    s32 way;
+
+    for (way = 0; way < ORDERS; way++) {
+        float turn = (float)way * 2.0f * PI_F / (float)ORDERS;
+
+        g_dress_order_way[way][0] = port_DressCos(turn);
+        g_dress_order_way[way][1] = port_DressSin(turn);
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, g_dress.thing_buffer);
+    g_dress.is_ordered = copy != NULL && along != NULL;
+    glBufferData(GL_ARRAY_BUFFER,
+                 (GLsizeiptr)(each * (g_dress.is_ordered ? 1 + ORDERS : 1)),
+                 NULL, GL_STATIC_DRAW);
+    glBufferSubData(
+        GL_ARRAY_BUFFER, 0,
+        (GLsizeiptr)((size_t)g_dress.thing_count * sizeof(DressThing)),
+        g_dress.things);
+    for (way = 0; g_dress.is_ordered && way < ORDERS; way++) {
+        s32 i;
+
+        memcpy(copy, g_dress.things,
+               (size_t)g_dress.thing_count * sizeof(DressThing));
+        for (i = 0; i < g_dress.span_count; i++) {
+            const DressSpan *span = &g_dress.spans[i];
+            s32 k;
+
+            for (k = 0; k < span->count; k++) {
+                const DressThing *t = &g_dress.things[span->first + k];
+
+                along[k].along = t->root[0] * g_dress_order_way[way][0] +
+                                 t->root[2] * g_dress_order_way[way][1];
+                along[k].index = span->first + k;
+            }
+            qsort(along, (size_t)span->count, sizeof(DressAlong),
+                  port_DressAlongCompare);
+            for (k = 0; k < span->count; k++) {
+                copy[span->first + k] = g_dress.things[along[k].index];
+            }
+        }
+        glBufferSubData(
+            GL_ARRAY_BUFFER, (GLintptr)(each * (size_t)(1 + way)),
+            (GLsizeiptr)((size_t)g_dress.thing_count * sizeof(DressThing)),
+            copy);
+    }
+    free(copy);
+    free(along);
+}
+
 /* Everything of the stage's set made into things and sent to the card. */
 static void port_DressGrow(const PortDressSet *set, s32 stage) {
     s32 i;
@@ -4604,13 +4754,7 @@ static void port_DressGrow(const PortDressSet *set, s32 stage) {
         g_dress.run_count++;
     }
     port_DressForgetObjs();
-    glBindBuffer(GL_ARRAY_BUFFER, g_dress.thing_buffer);
-    glBufferData(
-        GL_ARRAY_BUFFER,
-        (GLsizeiptr)((size_t)(g_dress.thing_count > 0 ? g_dress.thing_count
-                                                      : 1) *
-                     sizeof(DressThing)),
-        g_dress.things, GL_STATIC_DRAW);
+    port_DressMakeOrders();
     glBindBuffer(GL_ARRAY_BUFFER, g_dress.mesh_buffer);
     glBufferData(GL_ARRAY_BUFFER,
                  (GLsizeiptr)((size_t)(g_dress.mesh_vertex_count > 0
@@ -5042,6 +5186,51 @@ static s32 port_DressMeshShown(
     return z > 0.0f && port_DressSlotScaled((s32)z >> 3) >= view->cutoff;
 }
 
+/* What of a span the foliage's vertex shader draws, seen from `eye` and
+ * thinned from `thin` (its u_camera and u_thin): how many of its first
+ * things, the rest thinned away wherever in the span they stand (its
+ * things are in the order they are thinned in), and of a tuft of grass
+ * how many blades (`blades`). By the span's nearest point, which is
+ * nearer than any of its things, and a unit nearer still for the card's
+ * rounding: what is left out the card would have thrown away. */
+static s32 port_DressSpanKept(
+    const DressSpan *span, const float *eye, float thin, s32 *blades) {
+    float d2 = 0.0f;
+    float near;
+    float keep;
+    u32 most;
+    s32 low = 0;
+    s32 high = span->count;
+    s32 k;
+
+    for (k = 0; k < 3; k++) {
+        float at = eye[k] < span->lo[k]   ? span->lo[k]
+                   : eye[k] > span->hi[k] ? span->hi[k]
+                                          : eye[k];
+
+        d2 += (at - eye[k]) * (at - eye[k]);
+    }
+    near = port_DressRoot(d2) - 1.0f;
+    *blades = near > 1.4f * thin ? 3 : near > 0.8f * thin ? 5 : GRASS_BLADES;
+    keep = 1.7f - near / thin;
+    if (keep >= 1.0f || !span->is_thinned) {
+        return span->count;
+    }
+    keep = keep < 0.15f ? 0.15f : keep;
+    most = (u32)(keep * 16777216.0f) + 2u;
+    /* the first thing past `most` */
+    while (low < high) {
+        s32 middle = (low + high) / 2;
+
+        if (port_DressThinOf(&g_dress.things[span->first + middle]) > most) {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    return low;
+}
+
 /* Whether a box of the world lies wholly outside the picture through
  * `view`: every corner beyond one side of it, or nearer than the near
  * plane, as dress_project puts a place in the picture (its clip x and y
@@ -5088,25 +5277,65 @@ static s32 port_DressBoxUnseen(
     return FALSE;
 }
 
+/* How much more than its roots' reach a block's square's box may hold of
+ * its things: as much again, more for a wider kind, for a lean, a push or a
+ * bloom. */
+static float port_DressLeanReach(const PortDressDef *def) {
+    return ((float)def->height[1] + TUFT_REACH) *
+           (def->width > PORT_DRESSING_ONE
+                ? (float)def->width / PORT_DRESSING_ONE
+                : 1.0f);
+}
+
 /* A square of foliage in the picture: where its things begin in the
- * buffer, how many, and how far its middle is from the camera, squared. */
+ * buffer, how many are drawn and how many blades of a tuft
+ * (port_DressSpanKept), and how far its middle is from the camera,
+ * squared. */
 typedef struct {
     float far_off;
     s32 first;
     s32 count;
+    s32 blades;
 } DressSeen;
 
 static DressSeen g_dress_seen[SPANS_MOST];
+
+/* The copy of the things whose squares are in order along the way nearest
+ * to the one from `eye` to a square's middle (port_DressMakeOrders), as
+ * the number of things it begins at: a square of it is drawn nearest
+ * first. The buffer as it is where there are no copies. */
+static s32 port_DressOrderFrom(const DressSpan *span, const float *eye) {
+    float x = 0.5f * (span->lo[0] + span->hi[0]) - eye[0];
+    float z = 0.5f * (span->lo[2] + span->hi[2]) - eye[2];
+    float most = 0.0f;
+    s32 best = 0;
+    s32 way;
+
+    if (!g_dress.is_ordered) {
+        return 0;
+    }
+    for (way = 0; way < ORDERS; way++) {
+        float d = x * g_dress_order_way[way][0] + z * g_dress_order_way[way][1];
+
+        if (way == 0 || d > most) {
+            most = d;
+            best = way;
+        }
+    }
+    return (1 + best) * g_dress.thing_count;
+}
 
 /* The foliage of a run that is in the picture, drawn: its squares
  * (DressSpan) whose boxes, grown by `grow` more for what a blade's lean, a
  * push or a bloom may reach past a root's own reach, are not wholly
  * outside it, the nearest first, so that a blade hidden behind nearer ones
- * is turned away by the depth before it is shaded. A block none of whose
- * things is in a square (there were no squares left) is drawn whole. The
- * things drawn. */
-static s32 port_DressDrawRunSeen(
-    const PortGlDressingView *view, s32 run_at, s32 kind, float grow) {
+ * is turned away by the depth before it is shaded; of each, only the
+ * things and blades the vertex shader does not thin away. A block none of
+ * whose things is in a square (there were no squares left) is drawn whole.
+ * The things drawn; the triangles added to the picture's count, of a thing
+ * `vertices` (its blades all drawn). */
+static s32 port_DressDrawRunSeen(const PortGlDressingView *view, s32 run_at,
+                                 s32 kind, float grow, s32 vertices) {
     const DressRun *run = &g_dress.runs[run_at];
     s32 seen = 0;
     s32 drawn = 0;
@@ -5120,6 +5349,8 @@ static s32 port_DressDrawRunSeen(
         float far_off = 0.0f;
         s32 k;
         s32 at;
+        s32 kept;
+        s32 blades;
 
         if (span->run != run_at) {
             continue;
@@ -5135,27 +5366,44 @@ static s32 port_DressDrawRunSeen(
         if (port_DressBoxUnseen(view, lo, hi)) {
             continue;
         }
+        kept = port_DressSpanKept(span, view->camera, FOLIAGE_THIN, &blades);
+        if (kept == 0) {
+            continue;
+        }
         /* (put in its place among the nearer and the farther) */
         for (at = seen; at > 0 && g_dress_seen[at - 1].far_off > far_off;
              at--) {
             g_dress_seen[at] = g_dress_seen[at - 1];
         }
         g_dress_seen[at].far_off = far_off;
-        g_dress_seen[at].first = span->first;
-        g_dress_seen[at].count = span->count;
+        /* (all of the square's things, in the copy of its way: its things
+         * are no longer in the order they are thinned in) */
+        if (g_dress.is_ordered) {
+            kept = span->count;
+        }
+        g_dress_seen[at].first =
+            span->first + port_DressOrderFrom(span, view->camera);
+        g_dress_seen[at].count = kept;
+        g_dress_seen[at].blades = blades;
         seen++;
-        drawn += span->count;
+        drawn += kept;
     }
     if (covered == 0) {
         port_DressThingFormat(run->first);
         port_DressDrawThings(kind, run->count);
         g_dress.draws++;
+        g_dress.triangles += (u32)(run->count * vertices / 3);
         return run->count;
     }
     for (i = 0; i < seen; i++) {
-        port_DressThingFormat(g_dress_seen[i].first);
-        port_DressDrawThings(kind, g_dress_seen[i].count);
+        const DressSeen *one = &g_dress_seen[i];
+
+        port_DressThingFormat(one->first);
+        port_DressDrawBlades(kind, one->count, one->blades);
         g_dress.draws++;
+        g_dress.triangles +=
+            (u32)(one->count *
+                  (kind == 0 ? one->blades * BLADE_VERTICES(2) : vertices) / 3);
     }
     return drawn;
 }
@@ -5232,16 +5480,9 @@ void port_GlDressingDrawSolid(const PortGlDressingView *view) {
             def->has_color ? (float)def->color[0] / CHANNEL_MOST : 0.92f,
             def->has_color ? (float)def->color[1] / CHANNEL_MOST : 0.62f,
             def->has_color ? (float)def->color[2] / CHANNEL_MOST : 0.78f);
-        /* (the square's box holds a root's reach; as much again, more
-         * for a wider kind, for a lean, a push or a bloom) */
         drawn = port_DressDrawRunSeen(
-            view, i, kind,
-            ((float)def->height[1] + TUFT_REACH) *
-                (def->width > PORT_DRESSING_ONE
-                     ? (float)def->width / PORT_DRESSING_ONE
-                     : 1.0f));
+            view, i, kind, port_DressLeanReach(def), vertices);
         g_dress.drawn_things += (u32)drawn;
-        g_dress.triangles += (u32)(drawn * vertices / 3);
     }
     glDisable(GL_CLIP_DISTANCE0);
     /* the meshes */
@@ -5300,11 +5541,51 @@ static s32 port_DressHasFoliage(void) {
     return FALSE;
 }
 
+/* Whether a box is wholly outside a view (a face of a light's cube, a map
+ * of the sun's): all its corners past one of the view's first `sides`
+ * sides (left, right, bottom, top, near, far; the sun's maps clamp the
+ * depth, so a caster past their near or far side still casts). `m` a
+ * column after a column. */
+static s32 port_DressBoxOutside(
+    const float *m, const float *lo, const float *hi, s32 sides) {
+    s32 out[6] = {0, 0, 0, 0, 0, 0};
+    s32 c;
+
+    for (c = 0; c < 8; c++) {
+        float p[3];
+        float clip[4];
+        s32 r;
+
+        p[0] = (c & 1) ? hi[0] : lo[0];
+        p[1] = (c & 2) ? hi[1] : lo[1];
+        p[2] = (c & 4) ? hi[2] : lo[2];
+        for (r = 0; r < 4; r++) {
+            clip[r] =
+                m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r];
+        }
+        out[0] += clip[0] < -clip[3];
+        out[1] += clip[0] > clip[3];
+        out[2] += clip[1] < -clip[3];
+        out[3] += clip[1] > clip[3];
+        out[4] += clip[2] < -clip[3];
+        out[5] += clip[2] > clip[3];
+    }
+    for (c = 0; c < sides; c++) {
+        if (out[c] == 8) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 u32 port_GlDressingDrawFoliageCasters(const float *matrix, const float *eye) {
     const PortDressSet *set = port_DressNow();
     const DressAt *at = &g_dress.foliage_caster_at;
     u32 triangles = 0;
+    s32 covered;
+    float grow;
     s32 i;
+    s32 k;
 
     if (set == NULL || !g_dress.is_on || !port_DressHasFoliage()) {
         return 0;
@@ -5351,48 +5632,49 @@ u32 port_GlDressingDrawFoliageCasters(const float *matrix, const float *eye) {
         default:
             continue;
         }
-        port_DressThingFormat(run->first);
         glUniform1i(at->kind, kind);
         glUniform1f(at->sway, (float)def->sway / PORT_DRESSING_ONE);
-        port_DressDrawThings(kind, run->count);
-        triangles += (u32)(run->count * vertices / 3);
+        /* its squares the map sees across the sun's way, of each what the
+         * vertex shader does not thin away; a block in no square whole */
+        covered = 0;
+        grow = port_DressLeanReach(def);
+        for (k = 0; k < g_dress.span_count; k++) {
+            const DressSpan *span = &g_dress.spans[k];
+            float lo[3];
+            float hi[3];
+            s32 blades;
+            s32 kept;
+            s32 c;
+
+            if (span->run != i) {
+                continue;
+            }
+            covered += span->count;
+            for (c = 0; c < 3; c++) {
+                lo[c] = span->lo[c] - grow;
+                hi[c] = span->hi[c] + grow;
+            }
+            if (port_DressBoxOutside(matrix, lo, hi, 4)) {
+                continue;
+            }
+            kept = port_DressSpanKept(span, eye, FOLIAGE_CAST_THIN, &blades);
+            if (kept == 0) {
+                continue;
+            }
+            port_DressThingFormat(span->first);
+            port_DressDrawBlades(kind, kept, blades);
+            triangles +=
+                (u32)(kept *
+                      (kind == 0 ? blades * BLADE_VERTICES(2) : vertices) / 3);
+        }
+        if (covered == 0) {
+            port_DressThingFormat(run->first);
+            port_DressDrawThings(kind, run->count);
+            triangles += (u32)(run->count * vertices / 3);
+        }
     }
     glBindVertexArray(0);
     return triangles;
-}
-
-/* Whether a box is wholly outside a view (a face of a light's cube): all
- * its corners past one of the view's sides. `m` a column after a column. */
-static s32 port_DressBoxOutside(
-    const float *m, const float *lo, const float *hi) {
-    s32 out[6] = {0, 0, 0, 0, 0, 0};
-    s32 c;
-
-    for (c = 0; c < 8; c++) {
-        float p[3];
-        float clip[4];
-        s32 r;
-
-        p[0] = (c & 1) ? hi[0] : lo[0];
-        p[1] = (c & 2) ? hi[1] : lo[1];
-        p[2] = (c & 4) ? hi[2] : lo[2];
-        for (r = 0; r < 4; r++) {
-            clip[r] =
-                m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r];
-        }
-        out[0] += clip[0] < -clip[3];
-        out[1] += clip[0] > clip[3];
-        out[2] += clip[1] < -clip[3];
-        out[3] += clip[1] > clip[3];
-        out[4] += clip[2] < -clip[3];
-        out[5] += clip[2] > clip[3];
-    }
-    for (c = 0; c < 6; c++) {
-        if (out[c] == 8) {
-            return TRUE;
-        }
-    }
-    return FALSE;
 }
 
 u32 port_GlDressingDrawLightCasters(const float *matrix, const float *place) {
@@ -5425,6 +5707,8 @@ u32 port_GlDressingDrawLightCasters(const float *matrix, const float *place) {
         float d2 = 0.0f;
         s32 k;
         s32 vertices;
+        s32 kept;
+        s32 blades;
 
         /* within the light's reach, and the face's view */
         for (k = 0; k < 3; k++) {
@@ -5434,7 +5718,11 @@ u32 port_GlDressingDrawLightCasters(const float *matrix, const float *place) {
             d2 += (near[k] - place[k]) * (near[k] - place[k]);
         }
         if (d2 >= place[3] * place[3] || !port_DressShownNow(def) ||
-            port_DressBoxOutside(matrix, span->lo, span->hi)) {
+            port_DressBoxOutside(matrix, span->lo, span->hi, 6)) {
+            continue;
+        }
+        kept = port_DressSpanKept(span, place, FOLIAGE_LIGHT_THIN, &blades);
+        if (kept == 0) {
             continue;
         }
         vertices = run->kind == PORT_DRESS_BUSH      ? BUSH_VERTICES
@@ -5450,13 +5738,17 @@ u32 port_GlDressingDrawLightCasters(const float *matrix, const float *place) {
             glUniform1f(at->sway, (float)def->sway / PORT_DRESSING_ONE);
         }
         port_DressThingFormat(span->first);
-        port_DressDrawThings(
+        port_DressDrawBlades(
             run->kind == PORT_DRESS_BUSH      ? 1
             : run->kind == PORT_DRESS_REEDS   ? 2
             : run->kind == PORT_DRESS_FLOWERS ? 3
                                               : 0,
-            span->count);
-        triangles += (u32)(span->count * vertices / 3);
+            kept, blades);
+        triangles +=
+            (u32)(kept *
+                  (run->kind == PORT_DRESS_GRASS ? blades * BLADE_VERTICES(2)
+                                                 : vertices) /
+                  3);
     }
     glBindVertexArray(0);
     return triangles;
