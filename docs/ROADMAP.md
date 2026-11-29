@@ -271,12 +271,19 @@ the stage").
     digits 5 to 9; the story's stage card shows the art's map in the
     window (its pictures read at once); and `tools/port_coverage.py`
     lists what no mod replaces of what the tours draw (MODS.md, "What is
-    covered"). Left: the screens no tour reaches (a group battle's
-    result, a run against the CPU or a story played to its end, the
-    memory card's pages with a card in), and lettering that stays the
-    art's: the endings' pictures and the Japanese titles (the port's cut
-    of the face has no Japanese), the best times' digits (the tours draw
-    only some of the ten).
+    covered"). The screens no tour had reached are toured too
+    (2026-11-28): a group battle, a run against the CPU and a story each
+    played to its end (each fight won as it begins), the memory card's
+    pages with a card in (save, save over it, load, and the question as
+    the game starts with a save), and the best times written into the
+    save so that all ten digits are drawn; and their lettering is in the
+    font: the card's messages, the result's names and the schools'
+    鳴鏡 and 捨陰 (their four kanji added to the face's cut), IPPON and
+    WARNING, Kills Completed!, the best times' ten digits. Left: the
+    endings' pictures (their English and kanji lines on 64 by 64 sprites
+    of one page for a side's two endings), the brushed titles (一本,
+    再戦: kept the art's, as pictures), the weapons' katakana; the other
+    fighters' stories (MODS.md, "What is covered").
 12. **Optimisation**, for a smooth and seamless game.
     Begun on the port's window ([`PORT.md`](PORT.md), "Where the time
     goes"): `--profile` says where each blank's time goes; the video

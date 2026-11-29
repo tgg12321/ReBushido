@@ -116,7 +116,7 @@
 #define IN_HOLD 5
 #define POKE_WORDS 7
 #define POKE_SIZE 5
-#define POKES_MAX 16
+#define POKES_MAX 128
 #define DUMP_WORDS 4
 #define CP_WORDS_MIN 6
 #define CP_SHOT 2

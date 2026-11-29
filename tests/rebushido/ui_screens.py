@@ -1,4 +1,4 @@
-"""The sharp menus' blocks of the screens the art's tours reached last (tools/port_ui.py): the options' pages, the slash mode, the staff roll, a fight begun again
+"""The sharp menus' blocks of the screens the art's tours reached last (tools/port_ui.py): the options' pages, the slash mode, the staff roll, a fight begun again, the memory card with a card in, the runs played to their end, the best times' digits and the schools' names
 
 tools/port_ui.py's table has a section for each of those screens (between
 `# -- NAME --` and `# -- end of NAME --`), measured from the textures the
@@ -25,7 +25,12 @@ SECTIONS = {
     'the slash mode (slash)': 8,
     'the staff roll (ending-0)': 13,
     'a fight begun again (story)': 1,
+    'the memory card with a card in (card, card-boot)': 2,
+    'the runs played to their end (group-end, vscpu-end, story-end)': 5,
+    "the best times' digits (slash)": 2,
+    'the Japanese titles (group-end)': 1,
 }
+TIMES = "the best times' digits (slash)"
 STAFF = 'the staff roll (ending-0)'
 SETUP = "the options' pages (setup)"
 
@@ -124,3 +129,10 @@ def run(checks):
     checks.true("the options' rows: the gold under the cursor cut where the white is",
                 white[0] == gold[0] and all((x, y, size_of(k)[0]) in white_cuts for k, x, y in gold[2]))
     checks.true("the options' rows: the gold's own colour", re.search(r"\(209, 209, 33\)", source) is not None)
+    # the best times' digits: all ten of each sheet, in order, each in its
+    # own piece of 24 texels
+    for (w, h), texts, pieces, _ in found[TIMES]:
+        checks.equal("the best times' digits: 0 to 9 (%d high)" % h, [t[0] for t in texts], list('0123456789'))
+        checks.true("the best times' digits: each in its own piece (%d high)" % h,
+                    [x for _, x, _ in pieces] == [24 * d for d in range(10)] and
+                    all(24 * d <= t[1][0][0] and t[1][0][2] <= 24 * d + 24 for d, t in enumerate(texts)))
