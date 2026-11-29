@@ -122,8 +122,14 @@ MEMBERS = {
     'port_training_p2_shown': 'PortTraining.shown[1][0].buttons',
     'port_training_guards': 'PortTraining.guards',
     'port_training_let_by': 'PortTraining.let_by',
+    'port_training_sweep_paired': 'PortTrainingAreas.sweep_paired',
     'port_training_sweep_p1': 'PortTrainingAreas.sweep_count[0]',
-    'port_training_sweep_tris_p1': 'PortTrainingAreas.sweep_triangles[0][0]',
+    'port_training_sweep_p2': 'PortTrainingAreas.sweep_count[1]',
+    'port_training_sweep_blade_p1': 'PortTrainingAreas.sweep_kinds[0][0]',
+    'port_training_sweep_shaft_p1': 'PortTrainingAreas.sweep_kinds[0][1]',
+    'port_training_sweep_off_p1': 'PortTrainingAreas.sweep_kinds[0][2]',
+    'port_training_sweep_blade_p2': 'PortTrainingAreas.sweep_kinds[1][0]',
+    'port_training_shots_p1': 'PortTrainingAreas.shot_count[0]',
 }
 # Two on two's state is duo.c's own structure, which no header shows: its
 # offsets are those duo.c's PORT_DUO_AT holds the build to, members of

@@ -354,6 +354,12 @@ extern void port_BeforeStep(void);
  * put in after them; TRUE where they ran to the end, FALSE where they were
  * given up (a load). */
 extern s32 port_RunLook(const void *from, s32 frames, const void *back);
+/* Up to `steps` steps run from the state as it is, unseen and unheard (no
+ * painting, no card, the window no turn), ending after the first that
+ * `stop` says is the last, and the state put back after them: training's
+ * guard looks ahead with it (port_training.h). TRUE where they were not
+ * given up (a load). */
+extern s32 port_RunUnseen(s32 steps, s32 (*stop)(void));
 /* A blank in an ahead step (clock.c), and an ahead step stopped where it
  * is: the state is put back. */
 extern void port_AheadBlank(u32 blank);

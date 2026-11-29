@@ -718,7 +718,14 @@ the stage").
     blow out of its reach, by the CPU's own measure, is let by;
     `train_guard_far`), and the hit areas draw each blade's sweep as
     `fight_TestBladesOnBodies` tests it (its two or four triangles from
-    the frame before). Left: the owner's eye on `tmp/training2/`.
+    the frame before). Then (2026-11-29): the guard weighs where the blade
+    will be, not an estimate (the fight run on unseen from the frame
+    before its answer, the dummy standing, to see whether the blow touches
+    its body or its blade; `train_guard`, `train_guard_stand`), and the
+    hit areas draw every sweep and shot as `fighter_hit.c` makes them (a
+    pole arm's shaft, a second sword, a gun's shot, a paired move's blow;
+    `train_pole`, `train_two_swords`, `train_gun`). Left: the owner's eye
+    on `tmp/training2/` and `tmp/training3/`.
 27. **The CPU's difficulty** (the owner, 2026-11-26): a few levels beside
     the original's CPU, which stays as it is. The owner: the CPU must not
     "cheat"; it plays as a real player would, only making better

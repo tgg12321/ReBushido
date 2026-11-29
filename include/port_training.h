@@ -20,9 +20,10 @@
  *   which training writes in place of the second pad's own: nothing (it
  *   stands), the game's answer to an attack about to land (it guards: the
  *   attack button the game's CPU answers that kind of attack with, pressed
- *   a frame before the blow, where the blow reaches it by the game's CPU's
- *   own measure of an attack's reach), or what the player recorded for
- *   it.
+ *   a frame before the blow, where the blow would reach it: the fight run
+ *   on unseen from the frame before, the dummy standing, to see whether
+ *   the blade touches its body or its blade), or what the player
+ *   recorded for it.
  * - With Select held on the first pad, its presses are training's and
  *   none of them reach its fighter:
  *     Cross     record the dummy (the first pad drives the dummy's side
@@ -99,7 +100,8 @@ typedef struct {
     /* the presses shown, the newest first: both pads' as their fighters
      * were given them */
     PortTrainingPress shown[2][PORT_TRAINING_SHOWN];
-    /* the guard's frames: pressed, and let by as out of the blow's reach */
+    /* the guard's frames: pressed, and let by as a blow that would not
+     * reach the dummy */
     u32 guards;
     u32 let_by;
 } PortTraining;
@@ -135,9 +137,26 @@ extern s32 port_TrainingHoldEnd(void);
  * each other (fight.c, fight_Update): their hit areas noted for the
  * window, as the frame's camera puts them on the screen. */
 extern void port_TrainingNoteAreas(void);
-/* ... and before they are tested: where their blades were the frame
- * before, which the tests sweep from (Fighter.prev_weapon_points). */
+/* ... and before they are tested: the frame's sweeps begun afresh. */
 extern void port_TrainingNoteSweep(void);
+
+/* fighter_hit.c's tests, as they make them: a triangle of a sweep of the
+ * weapon of `side` (fight_TestBladesOnBodies; `kind` PORT_TRAINING_SWEEP_),
+ * a shot's line from `from` to `to` (fighter_TestShot); and a blow that
+ * reaches the fighter of `side`, which the guard's look watches for: on
+ * its body (`body`, fighter_TakeHit from a blade or a shot), or meeting
+ * its blade while the other's attack is armed
+ * (fight_UpdateFighterPair). */
+enum {
+    PORT_TRAINING_SWEEP_BLADE = 0,
+    PORT_TRAINING_SWEEP_SHAFT = 1,    /* a pole arm's */
+    PORT_TRAINING_SWEEP_OFF_HAND = 2, /* a second sword's */
+};
+
+extern void port_TrainingNoteTested(s32 side, s32 kind, const Vec3 *first,
+                                    const Vec3 *second, const Vec3 *third);
+extern void port_TrainingNoteShot(s32 side, const Vec3 *from, const Vec3 *to);
+extern void port_TrainingNoteReached(s32 side, s32 body);
 
 /* The hit areas as the window draws them (training_page.c): each body
  * point's sphere, and its core where it has one (the head, the chest and
@@ -148,8 +167,11 @@ extern void port_TrainingNoteSweep(void);
  * the picture's. */
 #define PORT_TRAINING_BODY_POINTS 22
 #define PORT_TRAINING_BLADE_POINTS 3
-#define PORT_TRAINING_SWEEP_SEGMENTS 2
-#define PORT_TRAINING_SWEEP_TRIS 4
+/* A weapon's sweeps in a frame: its blade's, a pole arm's shaft's and an
+ * off hand's blade's, four triangles at most each; and its shots (the
+ * gun's, a sidearm's). */
+#define PORT_TRAINING_SWEEP_TRIS 12
+#define PORT_TRAINING_SHOTS 2
 
 typedef struct {
     s16 x;
@@ -169,18 +191,29 @@ typedef struct {
     PortTrainingArea body[2][PORT_TRAINING_BODY_POINTS];
     s16 blade[2][PORT_TRAINING_BLADE_POINTS][2];
     u8 blade_seen[2][PORT_TRAINING_BLADE_POINTS];
-    /* The sweep each weapon was tested by this frame: the triangles
-     * between where each segment of its blade was the frame before and
-     * where it is (two, or four where its tip moved far), as
-     * fight_TestBladesOnBodies makes them; a pole arm's blade and shaft.
-     * sweep_count 0: no sweep was tested (the weapon cannot hit, the
-     * blades met, a lock or a paired move). */
-    u8 sweep_path;     /* the frame's test was the plain one */
-    u8 sweep_count[2]; /* segments swept */
-    Vec3 sweep_last[2][PORT_TRAINING_BLADE_POINTS]; /* the frame before */
-    u8 sweep_triangles[2][PORT_TRAINING_SWEEP_SEGMENTS];
-    u8 sweep_seen[2][PORT_TRAINING_SWEEP_SEGMENTS][PORT_TRAINING_SWEEP_TRIS];
-    s16 sweep[2][PORT_TRAINING_SWEEP_SEGMENTS][PORT_TRAINING_SWEEP_TRIS][3][2];
+    /* The off hand's blade (a second sword), where it is out. */
+    u8 off_hand_live[2];
+    u8 off_hand_seen[2][2];
+    s16 off_hand[2][2][2];
+    /* What each weapon was tested by this frame, as fighter_hit.c made
+     * it: the triangles between where a segment of a blade was the frame
+     * before and where it is (two, or four where its far end moved far),
+     * fight_TestBladesOnBodies' (the main blade's, a pole arm's shaft's,
+     * an off hand's blade's), in the plain frame and in a paired move's
+     * blow alike; and the line of a shot. None where nothing was tested
+     * (the weapon not out, the blades met, a lock). */
+    u8 noting;       /* between the frame's NoteSweep and NoteAreas */
+    u8 sweep_paired; /* the frame's test was a paired move's blow */
+    u8 sweep_count[2];
+    u8 sweep_kinds[2][3];                       /* ... of each kind */
+    u8 sweep_kind[2][PORT_TRAINING_SWEEP_TRIS]; /* PORT_TRAINING_SWEEP_ */
+    u8 sweep_seen[2][PORT_TRAINING_SWEEP_TRIS];
+    s16 sweep[2][PORT_TRAINING_SWEEP_TRIS][3][2];
+    Vec3 tested[2][PORT_TRAINING_SWEEP_TRIS][3]; /* in the world */
+    u8 shot_count[2];
+    u8 shot_seen[2][PORT_TRAINING_SHOTS];
+    s16 shot[2][PORT_TRAINING_SHOTS][2][2];
+    Vec3 shot_line[2][PORT_TRAINING_SHOTS][2];
 } PortTrainingAreas;
 
 extern PortTrainingAreas g_port_training_areas;
@@ -215,6 +248,24 @@ extern void port_TrainingAsk(s32 what);
  * not pressed again. */
 extern void port_TrainingNoteHeld(u16 buttons);
 extern void port_TrainingBoundary(void);
+
+/* The guard's look (training_kept.c): where the dummy guards and an
+ * attack is about to land, the host runs the fight on from the boundary
+ * before, unseen and unheard, the dummy standing, until the blow's frames
+ * are over or it reaches the dummy (port_RunUnseen), and puts the state
+ * back. What it saw is kept outside the state for the fight's frames it
+ * is for (PortTraining.frames), so that a frame run again or ahead finds
+ * it as the frame did. port_TrainingGuardDue (training.c) says whether a
+ * boundary looks, for which frames and for how many steps;
+ * port_TrainingLooking is TRUE while it runs; port_TrainingLookedAt says
+ * whether the blow reaches the dummy at a frame of the fight, or -1 where
+ * nothing was looked for it. */
+extern s32 port_TrainingGuardDue(u32 *first, u32 *last, s32 *steps);
+extern s32 port_TrainingLooking(void);
+extern s32 port_TrainingLookedAt(u32 frame);
+/* How many looks this run made, and what they saw, said at the end of
+ * the run (main.c, port_Quit) where it made any. */
+extern void port_PrintTrainingReport(void);
 /* How many moments were kept and put back in this run. */
 extern u32 port_TrainingMomentsKept(void);
 extern u32 port_TrainingMomentsPutBack(void);

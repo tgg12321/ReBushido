@@ -128,9 +128,12 @@ lessons still holds unless this section says otherwise.
   `rooms-tournament-teams`. Left: the owner's eye on the page
   (`tmp/stats/`, `tmp/stats2/`, made-up records).
 - ROADMAP 26, training (2026-11-26, PORT.md and PLAYING.md, "Training"):
-  done but for a guard that weighs the distance, and the blade's sweep among the hit areas;
-  the owner's eye on `tmp/training/` (the pages, the input display, the
-  hit areas).
+  done; since 2026-11-29 the guard looks ahead (the fight run on unseen to
+  see whether the blow would reach the dummy) and the hit areas draw every
+  sweep and shot as the hit test makes them. Left: the owner's eye on
+  `tmp/training/` (the pages, the input display, the hit areas),
+  `tmp/training2/` and `tmp/training3/` (the sweeps, the guard's
+  answer).
 - ROADMAP 27, the CPU's levels (2026-11-26, CPU.md): the study and the
   port's four levels are in (`cpu` setting; against the original 39%,
   47%, 61%, 65% over 288 fights, each level over the one below 67%,

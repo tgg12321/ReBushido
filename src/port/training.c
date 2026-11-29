@@ -75,6 +75,21 @@ static void port_TrainingShow(s32 pad, u16 buttons) {
 
 /* ---- the dummy ---- */
 
+/* The attack the guard answers, as the dummy's next frame will see it:
+ * the player's armed, its first hit frame this frame or the next (the
+ * game's CPU's own lead, cpu.c's threat). Its first and last frames of
+ * hitting; FALSE where there is none. */
+static s32 port_TrainingAttackDue(s32 *start, s32 *end) {
+    const Fighter *player = &g_fighters[0];
+    s32 blade = player->hit_start_frames[0] != NO_FRAME ? 0 : 1;
+
+    *start = player->hit_start_frames[blade];
+    *end = player->hit_end_frames[blade];
+    return player->attack_armed && *start != NO_FRAME &&
+           player->move_frame + GUARD_LEAD >= *start &&
+           player->move_frame <= *start;
+}
+
 /* The guard: as the game's CPU answers an attack about to land (cpu.c,
  * the threat's guard scripts g_cpu_script_guard_a and _b), the frontal
  * attack's button against an attack begun with the second kind, the
@@ -82,30 +97,62 @@ static void port_TrainingShow(s32 pad, u16 buttons) {
  * before the blow can land. Those are Circle and Cross in the game's own
  * button configuration (pad.c, pad_ResetConfig).
  *
- * Only a blow that reaches: as the CPU judges an attack coming (cpu.c,
- * the threat's CPU_THREAT_NEAR, its reach at least the fighters'
- * distance), the motion's reach, the weapon's for the kind of move (by
- * the attacker's own move, cpu_PortBlowReach) and the attacker's size;
- * one that falls short is let by, as a player would let a swing at the
- * air go by. */
+ * Only a blow that would land: the host's look (port_TrainingGuardDue,
+ * training_kept.c) ran the fight on from the boundary before this frame,
+ * the dummy standing, and saw whether the blade reaches its body; one
+ * that would not (swung from too far off, or stopped by the dummy's own
+ * blade in the way) is let by, as a player would let a swing at the air
+ * go by. Where nothing was looked for the frame (a frame run ahead of the
+ * boundary that looks, or no room for a look), the game's CPU's own
+ * estimate of the reach (cpu.c's CPU_THREAT_NEAR: the motion's reach, the
+ * weapon's, the attacker's size; cpu_PortBlowReach) stands in. */
 static u16 port_TrainingGuard(void) {
     PortTraining *training = &g_port_training;
     Fighter *player = &g_fighters[0];
-    s32 start = player->hit_start_frames[0] != NO_FRAME
-                    ? player->hit_start_frames[0]
-                    : player->hit_start_frames[1];
+    s32 start;
+    s32 end;
+    s32 lands;
 
-    if (!player->attack_armed || start == NO_FRAME ||
-        player->move_frame + GUARD_LEAD < start || player->move_frame > start) {
+    /* the look's own frames: the dummy stands, to see where the blow goes */
+    if (port_TrainingLooking() || !port_TrainingAttackDue(&start, &end)) {
         return 0;
     }
-    if (cpu_PortBlowReach(player) < g_fight_distance) {
+    lands = port_TrainingLookedAt(training->frames);
+    if (lands < 0) {
+        lands = cpu_PortBlowReach(player) >= g_fight_distance;
+    }
+    if (!lands) {
         training->let_by++;
         return 0;
     }
     training->guards++;
     return (player->attack_kind & 1) ? FIGHTER_PAD_FRONTAL_ATTACK
                                      : FIGHTER_PAD_REVERSE_ATTACK;
+}
+
+/* Whether the host looks at this boundary (port_training.h): the dummy
+ * guards, and its next frame of the fight answers an attack. The frames of
+ * the fight the look is for (PortTraining.frames, `*first` to `*last`, the
+ * frames the guard presses in), and the steps it runs: to the blow's last
+ * frame of hitting, and one. */
+s32 port_TrainingGuardDue(u32 *first, u32 *last, s32 *steps) {
+    const PortTraining *training = &g_port_training;
+    const Fighter *player = &g_fighters[0];
+    s32 start;
+    s32 end;
+
+    if (!training->is_on || g_sys_screen != SCREEN_FIGHT_UPDATE ||
+        training->in_pause || training->holding || training->recording ||
+        training->playing ||
+        port_GetTrainingSwitches()->dummy != PORT_TRAINING_GUARD ||
+        !port_TrainingAttackDue(&start, &end)) {
+        return FALSE;
+    }
+    *first = training->frames;
+    *last = training->frames + (u32)(start - player->move_frame);
+    *steps =
+        (end != NO_FRAME && end > start ? end : start) - player->move_frame + 2;
+    return TRUE;
 }
 
 /* The slot the playback plays next: the window's, or one of those
@@ -334,116 +381,61 @@ static u8 port_TrainingAreaGroup(s32 point) {
                                   : 3;
 }
 
-/* Before the frame's hit tests: where each blade was the frame before,
- * which its sweep goes from (fighter.c gives a fighter's first frame
- * its first point's, before this), whether the tests are the plain ones
- * (fight_UpdateFighterPair: not a lock's, not a paired move's), and
- * whose weapon they sweep. */
+/* Before the frame's hit tests (fight.c): the frame's sweeps and shots
+ * noted afresh as fighter_hit.c makes them, and whether the frame's test
+ * is a paired move's blow (fight_UpdateFighterPair). Not in the guard's
+ * look, whose frames are never shown. */
 void port_TrainingNoteSweep(void) {
     PortTrainingAreas *areas = &g_port_training_areas;
-    u16 kind = g_fighters[0].move_kind;
-    s32 side;
     s32 i;
 
-    if (!g_port_training.is_on) {
+    areas->noting = (u8)(g_port_training.is_on && !port_TrainingLooking());
+    if (!areas->noting) {
         return;
     }
-    areas->sweep_path = (u8)(!MOVE_IS_LOCK(kind) && kind != MOVE_KIND_PAIRED);
-    for (side = 0; side < 2; side++) {
-        const Fighter *fighter = &g_fighters[side];
-
-        /* tested against the other, as fight_TestBladesOnBodies has it
-         * before the blow: the weapon out, its holder standing and not
-         * the victim's */
-        areas->sweep_count[side] =
-            (u8)(!fighter->is_defeated &&
-                 fighter->weapon_live_state != WEAPON_LIVE_OFF &&
-                 fighter->frames_alive != 0 &&
-                 fighter->roster_id != ROSTER_VICTIM);
-        for (i = 0; i < PORT_TRAINING_BLADE_POINTS; i++) {
-            areas->sweep_last[side][i] = fighter->prev_weapon_points[i];
-        }
+    areas->sweep_paired = (u8)(g_fighters[0].move_kind == MOVE_KIND_PAIRED);
+    areas->sweep_count[0] = 0;
+    areas->sweep_count[1] = 0;
+    for (i = 0; i < 3; i++) {
+        areas->sweep_kinds[0][i] = 0;
+        areas->sweep_kinds[1][i] = 0;
     }
+    areas->shot_count[0] = 0;
+    areas->shot_count[1] = 0;
 }
 
-/* The corners of a sweep's triangles, as fight_TestBladesOnBodies takes
- * them: the segment now, the frame before, and the halves between
- * (SWEEP_HALFWAY); four triangles where the far end moved this far, and
- * two otherwise. */
-enum {
-    CORNER_NEAR,
-    CORNER_FAR,
-    CORNER_NEAR_BEFORE,
-    CORNER_FAR_BEFORE,
-    CORNER_NEAR_HALF,
-    CORNER_FAR_HALF,
-    CORNERS
-};
-
-#define SWEEP_SPLIT_DISTANCE 2500
-#define SWEEP_FEW 2
-#define SWEEP_MANY 4
-static const u8 g_sweep_two[SWEEP_FEW][3] = {
-    {CORNER_NEAR_BEFORE, CORNER_FAR_BEFORE, CORNER_FAR},
-    {CORNER_NEAR, CORNER_FAR, CORNER_NEAR_BEFORE}};
-static const u8 g_sweep_four[SWEEP_MANY][3] = {
-    {CORNER_FAR_BEFORE, CORNER_NEAR_BEFORE, CORNER_FAR_HALF},
-    {CORNER_FAR_HALF, CORNER_NEAR_HALF, CORNER_NEAR_BEFORE},
-    {CORNER_FAR_HALF, CORNER_NEAR_HALF, CORNER_FAR},
-    {CORNER_FAR, CORNER_NEAR, CORNER_NEAR_HALF}};
-
-/* Halfway between two places, as the hit test rounds it (towards zero). */
-static void port_TrainingHalfway(const Vec3 *from, const Vec3 *to, Vec3 *out) {
-    out->x = (from->x + to->x) / 2;
-    out->y = (from->y + to->y) / 2;
-    out->z = (from->z + to->z) / 2;
-}
-
-/* A segment's sweep, from `near` to `far` of the weapon's points, into
- * the window's triangles. */
-static void port_TrainingNoteSegment(s32 side, s32 segment, s32 near, s32 far) {
+/* A triangle fight_TestBladesOnBodies tests the weapon of `side` by,
+ * from its corners as the test has them (port_training.h). */
+void port_TrainingNoteTested(s32 side, s32 kind, const Vec3 *first,
+                             const Vec3 *second, const Vec3 *third) {
     PortTrainingAreas *areas = &g_port_training_areas;
-    Vec3 corner[CORNERS];
-    s16 x[CORNERS];
-    s16 y[CORNERS];
-    u8 seen[CORNERS];
-    s32 dx;
-    s32 dy;
-    s32 dz;
-    s32 count;
-    s32 triangle;
-    s32 k;
+    s32 at;
 
-    corner[CORNER_NEAR] = SPAD->weapon_points[side][near];
-    corner[CORNER_FAR] = SPAD->weapon_points[side][far];
-    corner[CORNER_NEAR_BEFORE] = areas->sweep_last[side][near];
-    corner[CORNER_FAR_BEFORE] = areas->sweep_last[side][far];
-    port_TrainingHalfway(&corner[CORNER_NEAR], &corner[CORNER_NEAR_BEFORE],
-                         &corner[CORNER_NEAR_HALF]);
-    port_TrainingHalfway(&corner[CORNER_FAR], &corner[CORNER_FAR_BEFORE],
-                         &corner[CORNER_FAR_HALF]);
-    dx = corner[CORNER_FAR].x - corner[CORNER_FAR_BEFORE].x;
-    dy = corner[CORNER_FAR].y - corner[CORNER_FAR_BEFORE].y;
-    dz = corner[CORNER_FAR].z - corner[CORNER_FAR_BEFORE].z;
-    count = dx * dx + dy * dy + dz * dz >=
-                    SWEEP_SPLIT_DISTANCE * SWEEP_SPLIT_DISTANCE
-                ? SWEEP_MANY
-                : SWEEP_FEW;
-    for (k = 0; k < CORNERS; k++) {
-        seen[k] = (u8)port_TrainingProject(&corner[k], 0, &x[k], &y[k], NULL);
+    if (!areas->noting || side < 0 || side > 1 ||
+        areas->sweep_count[side] >= PORT_TRAINING_SWEEP_TRIS) {
+        return;
     }
-    areas->sweep_triangles[side][segment] = (u8)count;
-    for (triangle = 0; triangle < count; triangle++) {
-        const u8 *tri =
-            count == SWEEP_FEW ? g_sweep_two[triangle] : g_sweep_four[triangle];
+    at = areas->sweep_count[side]++;
+    areas->sweep_kinds[side][kind]++;
+    areas->sweep_kind[side][at] = (u8)kind;
+    areas->tested[side][at][0] = *first;
+    areas->tested[side][at][1] = *second;
+    areas->tested[side][at][2] = *third;
+}
 
-        areas->sweep_seen[side][segment][triangle] =
-            (u8)(seen[tri[0]] && seen[tri[1]] && seen[tri[2]]);
-        for (k = 0; k < 3; k++) {
-            areas->sweep[side][segment][triangle][k][0] = x[tri[k]];
-            areas->sweep[side][segment][triangle][k][1] = y[tri[k]];
-        }
+/* A shot fighter_TestShot tests against a body: its line from the muzzle
+ * on (port_training.h). */
+void port_TrainingNoteShot(s32 side, const Vec3 *from, const Vec3 *to) {
+    PortTrainingAreas *areas = &g_port_training_areas;
+    s32 at;
+
+    if (!areas->noting || side < 0 || side > 1 ||
+        areas->shot_count[side] >= PORT_TRAINING_SHOTS) {
+        return;
     }
+    at = areas->shot_count[side]++;
+    areas->shot_line[side][at][0] = *from;
+    areas->shot_line[side][at][1] = *to;
 }
 
 /* The frame's hit areas into what the window reads (port_training.h). */
@@ -451,7 +443,12 @@ void port_TrainingNoteAreas(void) {
     PortTrainingAreas *areas = &g_port_training_areas;
     s32 side;
     s32 i;
+    s32 k;
 
+    if (port_TrainingLooking()) {
+        return;
+    }
+    areas->noting = FALSE;
     if (!g_port_training.is_on) {
         areas->on = FALSE;
         return;
@@ -493,17 +490,37 @@ void port_TrainingNoteAreas(void) {
                 &SPAD->weapon_points[side][i], 0, &areas->blade[side][i][0],
                 &areas->blade[side][i][1], NULL);
         }
-        /* the sweeps, as fight_TestBladesOnBodies tests this fighter's
-         * weapon against the other: the plain test, the blades not met,
-         * the weapon out (and its holder not the victim's) */
-        if (!areas->sweep_path || g_fight_blades_met >= 0) {
-            areas->sweep_count[side] = 0;
+        /* the off hand's blade, a sidearm's (fighter_PlacePoints' second
+         * points) */
+        areas->off_hand_live[side] =
+            (u8)(fighter->sub_weapon_live_state != WEAPON_LIVE_OFF &&
+                 !fighter->is_defeated);
+        for (i = 0; i < 2; i++) {
+            areas->off_hand_seen[side][i] = (u8)port_TrainingProject(
+                &SPAD->second_weapon_points[side][i], 0,
+                &areas->off_hand[side][i][0], &areas->off_hand[side][i][1],
+                NULL);
         }
-        if (areas->sweep_count[side] != 0) {
-            areas->sweep_count[side] = (u8)(areas->blade_points[side] - 1);
-            for (i = 0; i < areas->sweep_count[side]; i++) {
-                port_TrainingNoteSegment(side, i, i, i + 1);
+        /* the sweeps and the shots as the frame's tests made them */
+        for (i = 0; i < areas->sweep_count[side]; i++) {
+            s32 seen = TRUE;
+
+            for (k = 0; k < 3; k++) {
+                seen &= port_TrainingProject(
+                    &areas->tested[side][i][k], 0, &areas->sweep[side][i][k][0],
+                    &areas->sweep[side][i][k][1], NULL);
             }
+            areas->sweep_seen[side][i] = (u8)seen;
+        }
+        for (i = 0; i < areas->shot_count[side]; i++) {
+            s32 seen = TRUE;
+
+            for (k = 0; k < 2; k++) {
+                seen &= port_TrainingProject(&areas->shot_line[side][i][k], 0,
+                                             &areas->shot[side][i][k][0],
+                                             &areas->shot[side][i][k][1], NULL);
+            }
+            areas->shot_seen[side][i] = (u8)seen;
         }
     }
 }
@@ -534,7 +551,8 @@ s32 port_TrainingRestart(void) {
 s32 port_TrainingHolds(void) {
     PortTraining *training = &g_port_training;
 
-    if (!training->is_on) {
+    /* the guard's look runs the fight's frames one after another */
+    if (!training->is_on || port_TrainingLooking()) {
         return FALSE;
     }
     if (training->frozen) {

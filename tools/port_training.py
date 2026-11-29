@@ -19,13 +19,18 @@ and whose checkpoints must hold what training did.
   until the dummy falls: two seconds on both start again, still in the
   fight, with no replay and nobody fallen, the count of restarts one;
   the pause menu's Return to Main Menu leaves, training off.
-- train_guard: --training-dummy guard: the first fighter's strikes are
-  answered, the dummy given the guard's button (Circle or Cross) as the
-  blow comes, and the blow's sweep noted for the hit areas as the hit
-  test made it (one segment, two or four triangles).
+- train_guard: --training-dummy guard: the first fighter walks in and
+  strikes; the guard looks ahead at each blow (the fight run on unseen,
+  the dummy standing): those from afar reach nothing and are let by, the
+  first that would land is answered, the dummy given the guard's button
+  (Circle or Cross) as it comes. Each blow's sweep is noted for the hit
+  areas as the hit test made it (a katana's: two or four triangles).
+- train_guard_stand: the same blows at a dummy that stands: the first to
+  wound it is the one the guard answered, a few frames on (the two runs
+  are the same fight until the answer).
 - train_guard_far: --training-dummy guard: the first fighter steps back
   and swings where he starts, out of reach, and the dummy lets every
-  blow go by (the guard weighs the distance).
+  blow go by (the guard's looks see none reach it).
 - train_playback: --training-dummy playback: a recording, then the dummy
   plays it round and round by itself, the slot's frames counted again
   from the start each time round.
@@ -33,10 +38,11 @@ and whose checkpoints must hold what training did.
     python3 tools/port_training.py [--out FOLDER] [--shots FOLDER]
                                    [--only PLAN...] [--rollback]
 
-With --rollback, `train` is run by tools/port_rollback.py instead: the
-state saved, put back and run again every 24 frames across the whole of
-it, on both sizes, the moments training keeps and puts back among them
-(run again, and quietly, as the self-test runs its frames).
+With --rollback, `train` and `train_guard` are run by
+tools/port_rollback.py instead: the state saved, put back and run again
+every 24 frames across the whole of each, on both sizes, the moments
+training keeps and puts back among them and the guard's looks ahead (run
+again, and quietly, as the self-test runs its frames).
 
 In WSL, with the programs `make port` builds and the player's disc (as
 tools/port_stage_select.py finds them). Exit 0 if every check passes."""
@@ -247,19 +253,63 @@ within = 1500
 expect = ["port_training_on == 0"]
 '''
 
-GUARD = 'about = "Training: the dummy guards (tools/port_training.py)"\n' + HEAD + '''input = [%(opening)s,
+# The first fighter walks in and strikes: the blows from afar reach
+# neither the dummy's body nor its blade, and are let by; the first that
+# would land is guarded. Each blow's sweep is noted as the hit test made it
+# (a katana's blade: two or four triangles, no shaft, no off hand).
+GUARD_COMPARE = COMPARE.replace('"p1_defeated"', '"port_training_guards", "port_training_let_by", "fight_distance", "p2_leg_wounds", '
+                                '"p2_arm_wounds", "p2_body_wounds", '
+                                '"p1_defeated"')
+GUARD = 'about = "Training: the dummy guards a blow that would land (tools/port_training.py)"\n' + HEAD + \
+    '''input = [%(opening)s,
     %(menu)s,
     %(strikes_fight)s,
 ]
-''' + COMPARE + START + '''
+''' + GUARD_COMPARE + START + '''
+[[checkpoint]]
+name = "swept"
+when = "port_training_sweep_blade_p1 != 0"
+at_frame = true
+within = 3000
+shot = false
+expect = ["port_training_sweep_shaft_p1 == 0", "port_training_sweep_off_p1 == 0",
+          "port_training_sweep_blade_p1 == 2 || port_training_sweep_blade_p1 == 4",
+          "port_training_sweep_p1 == port_training_sweep_blade_p1"]
+
 [[checkpoint]]
 name = "guard"
 when = "port_training_p2_shown != 0"
 at_frame = true
 within = 3000
 expect = ["port_training_dummy == 1", "port_training_p2_shown == 32 || port_training_p2_shown == 64",
-          "port_training_guards > 0", "port_training_sweep_p1 == 1",
-          "port_training_sweep_tris_p1 == 2 || port_training_sweep_tris_p1 == 4"]
+          "port_training_guards > 0", "port_training_let_by > 0"]
+'''
+# The same blows at a dummy that stands: unhurt at the frame the guard
+# answered at (`answered`, from train_guard's run), and wounded or killed
+# by that blow a few frames on. The two runs are the same fight until the
+# guard's answer.
+GUARD_STAND = 'about = "Training: the guarded blows at a dummy that stands (tools/port_training.py)"\n' + HEAD + \
+    '''input = [%(opening)s,
+    %(menu)s,
+    %(strikes_fight)s,
+]
+''' + GUARD_COMPARE + START + '''
+[[checkpoint]]
+name = "answered"
+when = "port_training_frames >= %(answered)d"
+at_frame = true
+within = 3000
+shot = false
+expect = ["port_training_guards == 0", "port_training_let_by == 0", "p2_leg_wounds == 0", "p2_arm_wounds == 0",
+          "p2_body_wounds == 0", "p2_defeated == 0"]
+
+[[checkpoint]]
+name = "struck"
+when = "port_training_frames >= %(answered_on)d"
+at_frame = true
+within = 300
+shot = false
+expect = ["p2_leg_wounds != 0 || p2_arm_wounds != 0 || p2_body_wounds != 0 || p2_defeated != 0"]
 '''
 # The guard weighs the distance: the first fighter swings where he
 # starts, stepping back before each, out of reach, and the dummy lets
@@ -282,6 +332,70 @@ expect = ["port_training_guards == 0", "port_training_p2_shown == 0"]
 name = "swung"
 after = 600
 expect = ["port_training_guards == 0", "port_training_let_by >= 8", "p2_defeated == 0"]
+'''
+
+# The sweeps of other blades, as the hit test makes them: a pole arm's
+# blade and its shaft (the first side's weapon the naginata, the weapon
+# page's cursor moved on to it), and a second sword's in the two-sword
+# stance (the first side Tatsumi, his stances changed through until the
+# off hand's blade is out in a blow).
+SWEEP_COMPARE = COMPARE.replace('"p1_defeated"', '"p1_character", "p1_weapon", "port_training_sweep_p1", '
+                                '"port_training_sweep_blade_p1", "port_training_sweep_shaft_p1", '
+                                '"port_training_sweep_off_p1", "p1_defeated"')
+# (the weapon page runs from the naginata on the left to the yari on the
+# right, the katana in the middle; the fighters' list down from Kannuki,
+# Mikado, Tatsumi)
+POLE_MENU = MENU.replace('"select+520 CROSS"', '"select+495 LEFT", "select+505 LEFT", "select+520 CROSS"')
+TWO_SWORDS_MENU = MENU.replace('"select+300 CROSS"', '"select+270 DOWN", "select+282 DOWN", "select+300 CROSS"')
+POLE = 'about = "Training: a pole arm\'s blade and shaft swept (tools/port_training.py)"\n' + HEAD + \
+    '''input = [%(opening)s,
+    %(pole_menu)s,
+    %(strikes_fight)s,
+]
+''' + SWEEP_COMPARE + START + '''
+[[checkpoint]]
+name = "shaft"
+when = "port_training_sweep_shaft_p1 != 0"
+at_frame = true
+within = 3000
+expect = ["p1_weapon == 4", "port_training_sweep_blade_p1 == 2 || port_training_sweep_blade_p1 == 4",
+          "port_training_sweep_shaft_p1 == 2 || port_training_sweep_shaft_p1 == 4",
+          "port_training_sweep_off_p1 == 0",
+          "port_training_sweep_p1 == port_training_sweep_blade_p1 + port_training_sweep_shaft_p1"]
+'''
+TWO_SWORDS = 'about = "Training: a second sword\'s blade swept (tools/port_training.py)"\n' + HEAD + \
+    '''input = [%(opening)s,
+    %(two_swords_menu)s,
+    %(stance_strikes)s,
+]
+''' + SWEEP_COMPARE + START + '''
+[[checkpoint]]
+name = "off_hand"
+when = "port_training_sweep_off_p1 != 0"
+at_frame = true
+within = 4000
+expect = ["p1_character == 1", "port_training_sweep_off_p1 == 2 || port_training_sweep_off_p1 == 4",
+          "port_training_sweep_shaft_p1 == 0",
+          "port_training_sweep_p1 == port_training_sweep_blade_p1 + port_training_sweep_off_p1"]
+'''
+
+# A gun's shot, its line as the hit test casts it: the first side Tsubame,
+# whose weapon is the long gun (every fighter open, --unlock-all; the
+# list's second column, its last).
+GUN_MENU = MENU.replace('"select+300 CROSS"', '"select+190 RIGHT", "select+210 DOWN", "select+222 DOWN", '
+                        '"select+234 DOWN", "select+246 DOWN", "select+300 CROSS"')
+GUN = 'about = "Training: a gun\'s shot (tools/port_training.py)"\n' + HEAD + \
+    '''input = [%(opening)s,
+    %(gun_menu)s,
+    %(strikes_fight)s,
+]
+''' + SWEEP_COMPARE.replace('"p1_defeated"', '"port_training_shots_p1", "p1_defeated"') + START + '''
+[[checkpoint]]
+name = "shot"
+when = "port_training_shots_p1 != 0"
+at_frame = true
+within = 3000
+expect = ["p1_weapon == 6 || p1_weapon == 7", "port_training_shots_p1 == 1"]
 '''
 
 PLAYBACK = 'about = "Training: the dummy plays its slot back round and round (tools/port_training.py)"\n' + \
@@ -331,12 +445,19 @@ def values():
                 run_on=chord('stepped+4f', 'TRIANGLE'), slow=chord('normal+4f', 'L2'),
                 slow_off=chord('slow2+4f', 'L2'), put_back=chord('unslow+10f', 'R1'),
                 strikes=fight_presses().replace('"fight+', '"back+'), strikes_fight=fight_presses(),
-                swings_fight=fight_presses(rounds=14, pattern=[(5, 'LEFT hold 15f'), (40, 'CIRCLE')]))
+                swings_fight=fight_presses(rounds=14, pattern=[(5, 'LEFT hold 15f'), (40, 'CIRCLE')]),
+                pole_menu=POLE_MENU, two_swords_menu=TWO_SWORDS_MENU, gun_menu=GUN_MENU,
+                stance_strikes=fight_presses(rounds=24, every=80, pattern=[
+                    (0, 'SQUARE'), (20, 'RIGHT hold 20f'), (45, 'CIRCLE'), (60, 'CROSS')]))
 
 
 PLANS = [
     ('train', TRAIN, RB_ARGS + ['--match', 'single']),
     ('train_guard', GUARD, RB_ARGS + ['--match', 'single', '--training-dummy', 'guard']),
+    ('train_guard_stand', GUARD_STAND, RB_ARGS + ['--match', 'single', '--training-dummy', 'stand']),
+    ('train_pole', POLE, RB_ARGS + ['--match', 'single']),
+    ('train_two_swords', TWO_SWORDS, RB_ARGS + ['--match', 'single']),
+    ('train_gun', GUN, RB_ARGS + ['--match', 'single', '--unlock-all']),
     ('train_guard_far', GUARD_FAR, RB_ARGS + ['--match', 'single', '--training-dummy', 'guard']),
     ('train_playback', PLAYBACK.replace('%(record_stop)s', '%(record_stop_short)s'),
      RB_ARGS + ['--match', 'single', '--training-dummy', 'playback']),
@@ -383,14 +504,45 @@ def check_train(report, cps):
                  'back to %d from %d)' % (frames('kept') - 30, frames('kept'), frames('back'), frames('unslow')))
 
 
+# The guard's looks ahead, as the run's log says them at its end: how many
+# blows it looked at, and of them how many would land on the dummy, meet its
+# blade or reach neither; what the plan's blows must give.
+# The frames from the guard's answer to its blow's last frame of hitting:
+# a dummy that stands has been struck by then.
+ANSWER_TO_BLOW = 8
+LOOKS = {
+    'train_guard': lambda looks, body, blade, short, given_up: body == 1 and short >= 1 and given_up == 0,
+    'train_guard_far': lambda looks, body, blade, short, given_up: looks >= 4 and short == looks,
+}
+LOOK_LINE = re.compile(r'training: the guard looked ahead at (\d+) blows: (\d+) would land, (\d+) would meet '
+                       r"the dummy's blade, (\d+) would not reach it \((\d+) looks given up\)")
+
+
+# What --rollback runs: training's moments, and the guard's looks ahead (a
+# frame run again finds the look its first run made).
+ROLLED_BACK = ('train', 'train_guard')
+
+
+def check_looks(report, out, name, bits):
+    """The guard looked ahead at the plan's blows, and saw where they went."""
+    with open(os.path.join(out, '%s-log%d.txt' % (name, bits)), encoding='utf-8', errors='replace') as f:
+        found = LOOK_LINE.search(f.read())
+    seen = [int(v) for v in found.groups()] if found else [0, 0, 0, 0, 0]
+    report.check(found is not None and LOOKS[name](*seen),
+                 '%s: %d-bit: the guard looked ahead at %d blows: %d would land, %d meet its blade, %d not reach it '
+                 '(%d given up)' % ((name, bits) + tuple(seen)))
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--out', default=os.path.join(REPO, 'build', 'training'))
     parser.add_argument('--shots', default=None)
     parser.add_argument('--only', nargs='*',
-                        help='the plans to run (train, train_guard, train_guard_far, train_playback)')
+                        help='the plans to run (train, train_guard, train_guard_stand, train_guard_far, '
+                             'train_playback)')
     parser.add_argument('--rollback', action='store_true',
-                        help='train through tools/port_rollback.py instead, rolled back every 24 frames')
+                        help='train and train_guard through tools/port_rollback.py instead, rolled back '
+                             'every 24 frames')
     args = parser.parse_args(argv[1:])
     import playtest
     report = Report()
@@ -402,7 +554,7 @@ def main(argv):
         plans = [plan for plan in plans if plan[0] in args.only]
     if args.rollback:
         code = 0
-        for name, text, extra in plans[:1]:
+        for name, text, extra in [plan for plan in plans if plan[0] in ROLLED_BACK]:
             toml = os.path.join(out, '%s-rollback.toml' % name)
             with open(toml, 'w', encoding='utf-8', newline='\n') as f:
                 text = re.sub(r'^shot = .*\n', '', text % vals, flags=re.M)
@@ -412,12 +564,25 @@ def main(argv):
                                    + ['--with=' + arg for arg in extra], cwd=REPO).returncode
         return code
     for name, text, extra in plans:
+        if name == 'train_guard_stand' and 'answered' not in vals:
+            report.check(False, 'train_guard_stand: train_guard run first, for the frame its guard answered at')
+            continue
         traces = run_plan(playtest, report, out, name, text % vals, extra, args.shots)
         if traces is None:
             return 1
         if name == 'train':
             for bits in (64, 32):
                 check_train(report, reached(out, name, bits, traces[bits]))
+        if name in LOOKS:
+            for bits in (64, 32):
+                check_looks(report, out, name, bits)
+        if name == 'train_guard':
+            # the frame the guard answered at, which train_guard_stand's
+            # dummy is struck after
+            guard = reached(out, name, 64, traces[64]).get('guard')
+            if guard is not None:
+                vals.update(answered=guard['port_training_frames'],
+                            answered_on=guard['port_training_frames'] + ANSWER_TO_BLOW)
     return 1 if report.failed else 0
 
 

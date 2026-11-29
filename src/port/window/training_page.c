@@ -8,9 +8,12 @@
  * frozen, slow); and the hit areas over the fighters: each point of the
  * body a disc where a blade wounds, a darker one in it where a blade kills
  * (the head, the chest, the hips), and each weapon's blade from the hand
- * to the point, lit while it is in its frames of hitting, and the sweep the
- * hit test tested it by that frame (the triangles between where it was the
- * frame before and where it is, fight_TestBladesOnBodies'). Drawn at the
+ * to the point (and an off hand's), lit while it is in its frames of
+ * hitting, and what the hit test tested it by that frame: the triangles
+ * between where each blade was the frame before and where it is
+ * (fight_TestBladesOnBodies', a pole arm's shaft and an off hand's blade
+ * among them, a paired move's blow too) and a shot's line
+ * (fighter_TestShot's). Drawn at the
  * window's own resolution, as the match's strip is (match_page.c), from
  * training's state (src/port/training.c), which the game's step alone writes.
  */
@@ -90,6 +93,13 @@
 #define COLOR_SWEEP_1 0x40E8A05AU
 #define COLOR_SWEEP_2 0x407AB4F0U
 #define COLOR_SWEEP_HITS 0x50FF4040U
+/* ... a pole arm's shaft, which wounds and never kills, and an off hand's
+ * blade (a sidearm's) */
+#define COLOR_SWEEP_SHAFT 0x38C8C8C8U
+#define COLOR_SWEEP_OFF_HAND 0x48C080F0U
+#define COLOR_OFF_HAND 0xE0C080F0U
+/* a shot's line */
+#define COLOR_SHOT 0xF0FFE070U
 /* the room round the areas' box, in the game's places */
 #define AREA_MARGIN 8
 
@@ -529,32 +539,46 @@ static void port_TrainingAreas(void) {
         }
     }
     for (side = 0; side < 2; side++) {
-        u32 fill = areas->blade_hits[side] ? COLOR_SWEEP_HITS
-                   : side == 0             ? COLOR_SWEEP_1
-                                           : COLOR_SWEEP_2;
+        u32 blade_fill = areas->blade_hits[side] ? COLOR_SWEEP_HITS
+                         : side == 0             ? COLOR_SWEEP_1
+                                                 : COLOR_SWEEP_2;
         float edge = 1.0f * (float)g_canvas->area_h / GAME_H;
-        s32 segment;
 
-        for (segment = 0; segment < areas->sweep_count[side]; segment++) {
-            for (i = 0; i < areas->sweep_triangles[side][segment]; i++) {
-                const s16(*corner)[2] = areas->sweep[side][segment][i];
-                float x[3];
-                float y[3];
-                s32 k;
+        for (i = 0; i < areas->sweep_count[side]; i++) {
+            const s16(*corner)[2] = areas->sweep[side][i];
+            u32 fill =
+                areas->sweep_kind[side][i] == PORT_TRAINING_SWEEP_SHAFT
+                    ? COLOR_SWEEP_SHAFT
+                : areas->sweep_kind[side][i] == PORT_TRAINING_SWEEP_OFF_HAND
+                    ? COLOR_SWEEP_OFF_HAND
+                    : blade_fill;
+            float x[3];
+            float y[3];
+            s32 k;
 
-                if (!areas->sweep_seen[side][segment][i]) {
-                    continue;
-                }
-                for (k = 0; k < 3; k++) {
-                    x[k] = (float)port_TrainingX(corner[k][0]);
-                    y[k] = (float)port_TrainingY(corner[k][1]);
-                }
-                port_TrainingTriangle(x, y, fill);
-                for (k = 0; k < 3; k++) {
-                    port_TrainingLine(
-                        x[k], y[k], x[k == 2 ? 0 : k + 1],
-                        y[k == 2 ? 0 : k + 1], edge, fill | 0x30000000U);
-                }
+            if (!areas->sweep_seen[side][i]) {
+                continue;
+            }
+            for (k = 0; k < 3; k++) {
+                x[k] = (float)port_TrainingX(corner[k][0]);
+                y[k] = (float)port_TrainingY(corner[k][1]);
+            }
+            port_TrainingTriangle(x, y, fill);
+            for (k = 0; k < 3; k++) {
+                port_TrainingLine(
+                    x[k], y[k], x[k == 2 ? 0 : k + 1], y[k == 2 ? 0 : k + 1],
+                    edge, fill | 0x30000000U);
+            }
+        }
+        for (i = 0; i < areas->shot_count[side]; i++) {
+            const s16(*end)[2] = areas->shot[side][i];
+
+            if (areas->shot_seen[side][i]) {
+                port_TrainingLine(
+                    (float)port_TrainingX(end[0][0]),
+                    (float)port_TrainingY(end[0][1]),
+                    (float)port_TrainingX(end[1][0]),
+                    (float)port_TrainingY(end[1][1]), 2.0f * edge, COLOR_SHOT);
             }
         }
     }
@@ -587,6 +611,16 @@ static void port_TrainingAreas(void) {
                     (float)port_TrainingY(areas->blade[side][i][1]),
                     width * 1.2f, color, 0);
             }
+        }
+        /* the off hand's blade, a sidearm's */
+        if (areas->off_hand_live[side] && areas->off_hand_seen[side][0] &&
+            areas->off_hand_seen[side][1]) {
+            port_TrainingLine(
+                (float)port_TrainingX(areas->off_hand[side][0][0]),
+                (float)port_TrainingY(areas->off_hand[side][0][1]),
+                (float)port_TrainingX(areas->off_hand[side][1][0]),
+                (float)port_TrainingY(areas->off_hand[side][1][1]), width,
+                areas->blade_hits[side] ? COLOR_BLADE_HITS : COLOR_OFF_HAND);
         }
     }
 }
@@ -629,21 +663,33 @@ static void port_TrainingAreasBox(s32 *x, s32 *y, s32 *w, s32 *h) {
             }
         }
         for (i = 0; i < areas->sweep_count[side]; i++) {
-            s32 t;
             s32 k;
 
-            for (t = 0; t < areas->sweep_triangles[side][i]; t++) {
-                if (!areas->sweep_seen[side][i][t]) {
-                    continue;
-                }
-                for (k = 0; k < 3; k++) {
-                    const s16 *at = areas->sweep[side][i][t][k];
+            if (!areas->sweep_seen[side][i]) {
+                continue;
+            }
+            for (k = 0; k < 3; k++) {
+                const s16 *at = areas->sweep[side][i][k];
 
-                    left = at[0] < left ? at[0] : left;
-                    right = at[0] > right ? at[0] : right;
-                    top = at[1] < top ? at[1] : top;
-                    bottom = at[1] > bottom ? at[1] : bottom;
-                }
+                left = at[0] < left ? at[0] : left;
+                right = at[0] > right ? at[0] : right;
+                top = at[1] < top ? at[1] : top;
+                bottom = at[1] > bottom ? at[1] : bottom;
+            }
+        }
+        for (i = 0; i < areas->shot_count[side]; i++) {
+            s32 k;
+
+            if (!areas->shot_seen[side][i]) {
+                continue;
+            }
+            for (k = 0; k < 2; k++) {
+                const s16 *at = areas->shot[side][i][k];
+
+                left = at[0] < left ? at[0] : left;
+                right = at[0] > right ? at[0] : right;
+                top = at[1] < top ? at[1] : top;
+                bottom = at[1] > bottom ? at[1] : bottom;
             }
         }
     }
