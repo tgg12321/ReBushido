@@ -289,11 +289,12 @@ the stage").
     their kanji lines (the kanji the face's own, kept in the port's cut
     of it); the weapons' names in Japanese on the select screens, laid
     over the art's picture of each blade where the art is made; and the
-    other fighters' stories toured to their ends, sixteen of seventeen,
+    other fighters' stories toured to their ends, all seventeen (Gengoro's
+    once the port went past the original's samples over the primitives
+    after his last henchman under the lost bridge: PORT.md, "Memory"),
     so that the art has their stages and every stage card's name is in
     the font. Left: the brushed titles (一本, 再戦: kept the art's, as
-    pictures); Gengoro's story, where the port stops at his last
-    henchman under the lost bridge (MODS.md, "What is covered").
+    pictures).
 12. **Optimisation**, for a smooth and seamless game.
     Begun on the port's window ([`PORT.md`](PORT.md), "Where the time
     goes"): `--profile` says where each blank's time goes; the video

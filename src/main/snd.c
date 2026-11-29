@@ -34,6 +34,13 @@ static SoundVab *g_snd_vabs[SND_VAB_COUNT];
 #define STAGE_VABS 3
 #define STAGE_VABS_ONE_CLASS 2
 
+#if RB_PORT
+/* The pieces samples are moved in where they would reach the frame's
+ * primitives (snd_MoveVabSamples): whole blocks of the chip's transfers,
+ * 64 bytes. */
+#define SND_MOVE_ALIGN_MASK 0x3F
+#endif
+
 /* A stage without reverb, in g_snd_stage_reverbs. */
 #define NO_REVERB -1
 
@@ -390,6 +397,48 @@ void snd_StopReverb(void) {
 static s32 snd_MoveVabSamples(s32 scratch, s32 id, s32 dest, s32 src) {
     SsUtAllKeyOff(0);
     SsVabClose(id);
+#if RB_PORT
+    /* Where the samples would run from `scratch` into the frame's
+     * primitives, they go down in pieces that end short of them. The
+     * original sends them all at once: in Gengoro's story, the opponent
+     * after the last henchman under the lost bridge (story_SetOpponent)
+     * has a weapon bank loaded by way of the end of the weapons' file
+     * in the staging area, and bank 7's 108,000 bytes of samples, moved
+     * down through it, run 0x53C bytes into the first buffer of
+     * primitives (SYS_PRIM_BUFFER_0), on a frame whose own are there
+     * and drawn after it. The console's GPU then takes samples for
+     * primitives, and the list runs on where their words link to: on
+     * the emulator into a DMA bus error and a freeze on the next stage
+     * card, on the port into the zeroes at address 0, whose link is to
+     * itself (docs/PORT.md, "Memory").
+     * The chip's memory ends up as the original's move leaves it, and
+     * nothing reads what the pieces leave in the scratch. */
+    {
+        u32 size = (u32)g_snd_vabs[id]->vab_body_size;
+        u32 at = (u32)scratch;
+        u32 room = ((u32)SYS_PRIM_BUFFER_0 - at) & ~SND_MOVE_ALIGN_MASK;
+
+        if (dest < src && at < (u32)SYS_PRIM_BUFFER_0 &&
+            at + size > (u32)SYS_PRIM_BUFFER_0 && room != 0) {
+            u32 moved;
+
+            for (moved = 0; moved < size; moved += room) {
+                u32 piece = size - moved < room ? size - moved : room;
+
+                SpuSetTransferStartAddr(src + moved);
+                SpuRead(scratch, piece);
+                SpuIsTransferCompleted(SPU_TRANSFER_WAIT);
+                SpuSetTransferStartAddr(dest + moved);
+                SpuWrite(scratch, piece);
+                SpuIsTransferCompleted(SPU_TRANSFER_WAIT);
+            }
+            SsVabFakeHead((u8 *)ADDR(g_snd_vabs[id]->vab_header), id, dest);
+            SsVabFakeBody(id);
+            g_snd_vab_spu_addrs[id] = dest;
+            return dest + size;
+        }
+    }
+#endif
     SpuSetTransferStartAddr(src);
     SpuRead(scratch, g_snd_vabs[id]->vab_body_size);
     SpuIsTransferCompleted(SPU_TRANSFER_WAIT);

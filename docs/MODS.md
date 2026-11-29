@@ -918,16 +918,18 @@ its result (`SCREEN_TEAM_RESULT`) and its ending, `vscpu-end` a run
 against the CPU of three opponents to its count (Kills Completed!), and
 `story-end` the first fighter's story, its forty fights, to its ending,
 and `story-end-NAME` (2026-11-29) each other fighter's story to its ending
-as well, sixteen of the seventeen (`port_art.STORIES`, each fighter's
+as well, all seventeen (`port_art.STORIES`, each fighter's
 fights counted from its script), the fighter written into the settings'
 first pick through the select screens (`g_game_settings`, held by a
 `poke`), whatever the cursor took: between them every stage card a story
-has, and the stages and cutscenes of all. Gengoro's story is left out:
-the port stops in it as his last henchman under the lost bridge falls by
-himself, 33 blanks into the fight, whether that fall is written for him
-or not ("rebushido: an ordering table of more than 1048576 primitives:
-its links go round", `DrawOTag`), and every stage of his is on another's
-route. That stop is not yet looked into.
+has, and the stages and cutscenes of all. Gengoro's (`story-end-gengoro`)
+was left out at first: the port stopped
+in it after his last henchman under the lost bridge ("rebushido: an
+ordering table of more than 1048576 primitives: its links go round"),
+where the original moves a sound bank's samples over the frame's
+primitives and the console's GPU draws them; the port now moves them in
+pieces (docs/PORT.md, "Memory", "Samples over the primitives"), and the
+play test `gengoro_story` is that tour, written out.
 The **memory card's** pages with a card in are `card`, the options'
 memory card page with a new card in each slot (save, save again over it,
 load), and `card-boot`, the game started with the card `card` saved on
@@ -960,8 +962,6 @@ stories' cards are lettered since 2026-11-29 (above). What no tour reaches:
 
 - **the link cable's picture** and a link battle: the port has no link
   cable;
-- **Gengoro's story** past his last henchman under the lost bridge
-  (above); its stages are all on others' routes;
 - **a run against the CPU lost**, and a group battle drawn;
 - **an unformatted card** and its question;
 - **the debug menu**, which no player reaches.

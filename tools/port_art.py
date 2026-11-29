@@ -17,7 +17,7 @@ Linux, or WSL), from the boot through each mode of the top menu, its select
 screens, a fight with its pause menu, the fight's end and the menus after it,
 versus mode's stage pages walked across, all three, the options' pages, the
 slash mode won, a group battle, a run against the CPU and the stories (every
-fighter's but Gengoro's) each played to its end, the memory card's pages with a card in, and the ten endings
+fighter's) each played to its end, the memory card's pages with a card in, and the ten endings
 (MODES; --modes for some), writing every texture
 the game draws (`--dump-textures`) into one folder, and where each was in
 video memory into its where.txt. A player who would rather play through the
@@ -111,15 +111,15 @@ MODES = ['story', 'vscpu', 'training', 'vs', 'group', 'link', 'setup', 'stages',
 # the first one's (END_RUNS, below): the fighter (the select screen's
 # number of it, enum Character) and its fights, counted from its script
 # (story.c: a band of henchmen a fight each, an opponent one, an interlude
-# its band and its foe, the victim one). Sixteen of the seventeen scripts
-# besides Kannuki's, whose stage cards between them are every stage a story
-# has. Gengoro's is left out: the port stops in it as his last henchman
-# under the lost bridge falls (its ordering table run round in a loop:
-# docs/MODS.md, "What is covered"), and every stage of his is on another's
-# route.
+# its band and its foe, the victim one). The seventeen scripts besides
+# Kannuki's, whose stage cards between them are every stage a story has.
+# Gengoro's is the run tests/play/gengoro_story.toml plays: past his last
+# henchman under the lost bridge, where the original's move of a sound
+# bank runs into the frame's primitives (snd_MoveVabSamples; docs/PORT.md,
+# "Memory").
 STORIES = {
     'tatsumi': (1, 40), 'mikado': (2, 40), 'utsusemi': (3, 40), 'red-shadow': (4, 40), 'sazanka': (6, 40),
-    'suminagashi': (7, 41), 'nightstalker': (8, 40), 'matsumushi': (9, 40), 'kaun': (13, 34),
+    'suminagashi': (7, 41), 'nightstalker': (8, 40), 'matsumushi': (9, 40), 'gengoro': (12, 34), 'kaun': (13, 34),
     'jo': (14, 34), 'hongou': (15, 34), 'highwayman': (17, 34), 'chihiro': (18, 34), 'utamaru': (19, 34),
     'tony-umeda': (20, 34), 'isohachi': (21, 34),
 }

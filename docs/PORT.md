@@ -255,6 +255,34 @@ it here:
   The first two were found on the way to a fight's end, the others by
   the sweep of the menu's rows ("How it is proved"). The next one will
   stop the port and say where.
+- **Samples over the primitives** (2026-11-29). In Gengoro's story,
+  after the last henchman of the band under the lost bridge (stage 14,
+  fight 31 of 34), the story loads its opponent's weapons
+  (`story_SetOpponent`), and loading their bank closes up the sound
+  chip's memory: bank 7's 108,000 bytes of samples are moved down by way
+  of main RAM (`snd_MoveVabSamples`), at the end of the weapons' file in
+  the staging area, 0x801BE75C, which is 0x1A0A4 bytes short of the first
+  buffer of primitives (`SYS_PRIM_BUFFER_0`). The samples run 0x53C bytes
+  into it, on a frame whose own primitives are there and are drawn after
+  the load. The original does it: the emulator's run of the same story
+  (the tour's presses and pokes, `tests/play/README.md`, "Writing into
+  the game's memory") had the same bytes there at that frame's
+  `DrawOTag` (0xB200E13C, where the port's primitive was), sent the GPU
+  seven words of no command and stopped its list with a DMA bus error,
+  and, after the opponent's fight, froze on the stage card, its frame
+  count still for 1,800 blanks. On the port the overwritten primitive's link went to
+  0x00E13C, zeroes, whose link is address 0, whose link is itself:
+  "an ordering table of more than 1048576 primitives: its links go
+  round". The port moves the samples in pieces of the room there is
+  below the primitives (64-byte blocks), under `RB_PORT`, whatever the
+  setting: the chip's memory is what the original's move leaves, and
+  the frame is drawn whole. The same move compiled into a trial
+  ReBushido disc took the emulator through the same run to the story's
+  ending, with no word of no command and no bus error: the freeze on
+  the stage card was this. The play test `gengoro_story` plays the
+  story through it to its ending on the port. (On the PlayStation it is
+  still the original's: a fix there, `RB_FIX_...` under Bugfixes, is
+  not made.)
 - **A table on a stack that has gone.** `disp_DrawLoadingScreen`
   (`main.c`) draws the loading screen with an ordering table of two
   words on its own stack, makes it the frame's (`g_disp_ot`) and leaves
