@@ -7,6 +7,7 @@ weapons").
     python3 tools/weapon_kanabo.py [--out src/port/mods/kanabo/models/kanabo.glb]
                                    [--picture tmp/kanabo/kanabo.png]
     python3 tools/weapon_kanabo.py --motions disc/MOTION --mod DIR
+    python3 tools/weapon_kanabo.py --sounds IMAGE.cue --mod DIR
 
 The second makes the club its own motions from your disc, the example of a
 move joined to another file's motion (docs/MODS.md): the katana's file of
@@ -15,6 +16,15 @@ commands 00d5 and 00d6 lead to from standing) playing the broadsword's
 (K123.BBM's moves of the same commands), as DIR/motions/kanabo.bbm, and
 `motions = kanabo` in DIR/weapons/kanabo.txt. DIR is a copy of the mod;
 nothing of the disc is in the one the program ships.
+
+The third makes the club a bank of sounds of its own from your disc, the
+example of a weapon's own sounds (docs/MODS.md, "Its own bank of sounds"):
+a stand-in, not a recording of a club, made of the game's own samples as
+the game makes its team battles' banks of its first set's (the same
+samples at other notes, tools/weapon_bank.py list): the broadsword's bank
+of most characters (kind 8) with every sound four half tones deeper, as
+DIR/sounds/kanabo.se, and `bank = kanabo` (format 4) in
+DIR/weapons/kanabo.txt.
 
 Everything in it is made here, by arithmetic: the mesh, its normals and the
 small picture it is coloured from. Nothing is read from the disc, and no mesh
@@ -431,6 +441,9 @@ MOTIONS_INTO = 'U123.BBM'
 MOTIONS_FROM = 'K123.BBM'
 MOTIONS_COMMANDS = (0x00D5, 0x00D6)
 MOTIONS_KEY = 'kanabo'
+SOUNDS_KIND = 8
+SOUNDS_NOTES = -4
+SOUNDS_KEY = 'kanabo'
 
 
 def led_to(motion_file, command):
@@ -467,14 +480,50 @@ def make_motions(folder, mod):
     print('weapon_kanabo: %s: %d bytes' % (out, len(data)))
 
 
+def make_sounds(image, mod):
+    """The club's own bank of sounds into the mod at `mod`, from the disc
+    image `image`."""
+    import weapon_bank
+    pack = weapon_bank.retune(weapon_bank.kind_bank(weapon_bank.disc(image), 0, SOUNDS_KIND),
+                              SOUNDS_NOTES)
+    why = weapon_bank.problem(pack)
+    if why:
+        raise SystemExit('weapon_kanabo: the bank made is not one the port takes: %s' % why)
+    os.makedirs(os.path.join(mod, 'sounds'), exist_ok=True)
+    out = os.path.join(mod, 'sounds', SOUNDS_KEY + '.se')
+    with open(out, 'wb') as f:
+        f.write(pack)
+    weapon = os.path.join(mod, 'weapons', 'kanabo.txt')
+    with open(weapon, encoding='utf-8') as f:
+        lines = f.read().split('\n')
+    lines = ['format = 4' if line.split('=')[0].strip() == 'format' else line for line in lines]
+    if not any(line.split('=')[0].strip() == 'bank' for line in lines):
+        if lines and lines[-1] == '':
+            lines.pop()
+        lines += ['# its own bank of sounds, made from the disc by tools/weapon_kanabo.py --sounds:',
+                  "# a stand-in, the broadsword's samples four half tones deeper",
+                  'bank = %s' % SOUNDS_KEY, '']
+    with open(weapon, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(lines))
+    print('weapon_kanabo: %s: %s' % (out, weapon_bank.describe(pack)))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--out', default=OUT, help='the .glb written')
     ap.add_argument('--picture', help="also write the club's picture as a PNG here, for review")
     ap.add_argument('--motions', help="the disc's motion files (disc/MOTION): make the club's own "
                     'motions into --mod instead of its model')
-    ap.add_argument('--mod', help='the kanabo mod (a copy of src/port/mods/kanabo/) --motions writes into')
+    ap.add_argument('--sounds', help="the disc image (.cue): make the club's own bank of sounds "
+                    'into --mod instead of its model')
+    ap.add_argument('--mod', help='the kanabo mod (a copy of src/port/mods/kanabo/) --motions and '
+                    '--sounds write into')
     args = ap.parse_args()
+    if args.sounds:
+        if not args.mod:
+            ap.error('--sounds needs --mod')
+        make_sounds(args.sounds, args.mod)
+        return 0
     if args.motions:
         if not args.mod:
             ap.error('--motions needs --mod')

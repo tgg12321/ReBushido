@@ -816,19 +816,32 @@ static void port_DuoOpenSounds(s32 slot, s32 part, s32 pack) {
 }
 
 /* The weapon's sounds of each team's second, with `banks` the bank of
- * the firsts' that is his (or -1) and `kinds` his weapon's sound kind:
- * of his first's kind, his first's bank (-1 in `banks`); of the other
- * first's, that bank; of another kind, a bank of his own, the two seconds'
- * read in one go (one file has both kinds) to `staging`. */
-static void port_DuoWeaponSounds(s32 *banks, const s32 *kinds, s32 staging) {
+ * the firsts' that is his (or -1), `kinds` his weapon's sound kind and
+ * `own` his mod's weapon's own bank (port_WeaponBank, or 0): of his
+ * first's kind and own bank, his first's bank (-1 in `banks`); of the
+ * other first's, that bank; of a mod's weapon's own bank no first has, that
+ * bank read to `staging` and opened as his; of another kind, a bank of his
+ * own, the two seconds' read in one go (one file has both kinds) to
+ * `staging`. */
+static void port_DuoWeaponSounds(
+    s32 *banks, const s32 *kinds, const s32 *own, s32 staging) {
     s32 want[2];
     s32 pack[2];
     s32 slot;
 
     for (slot = 0; slot < 2; slot++) {
         banks[slot] =
-            kinds[slot] < 0 ? -1 : resource_PortWeaponSoundsBank(kinds[slot]);
-        want[slot] = kinds[slot] >= 0 && banks[slot] < 0 ? kinds[slot] : -1;
+            kinds[slot] < 0
+                ? -1
+                : resource_PortWeaponSoundsBank(kinds[slot], own[slot]);
+        want[slot] = kinds[slot] >= 0 && banks[slot] < 0 && own[slot] == 0
+                         ? kinds[slot]
+                         : -1;
+        if (kinds[slot] >= 0 && banks[slot] < 0 && own[slot] != 0 &&
+            port_WeaponReadBank(own[slot], (void *)ADDR(staging),
+                                PORT_WEAPON_BANK_BYTES) != 0) {
+            port_DuoOpenSounds(slot, PORT_DUO_SOUND_WEAPON, staging);
+        }
         if (banks[slot] == (slot == 0 ? SND_VAB_WEAPON_1 : SND_VAB_WEAPON_2)) {
             banks[slot] = -1;
         }
@@ -988,6 +1001,14 @@ void port_DuoObjectSounds(s32 index, s32 kind) {
 
 void port_DuoObjectSoundsDone(void) { g_port_duo.sounding = 0; }
 
+s32 port_DuoObjectOwner(s32 index) {
+    const PortDuo *duo = &g_port_duo;
+
+    return duo->on && index >= 0 && index < OBJECT_COUNT
+               ? (s32)duo->object_by[index] - 1
+               : -1;
+}
+
 /* (port_duo.h) A fighter's sound is one of the 40 of his slot's, or of a
  * thrown thing's thrower's. */
 SoundDef *port_DuoSound(s32 sound, SoundDef *def) {
@@ -1033,6 +1054,7 @@ SoundVab *port_DuoVab(s32 id) {
 void port_DuoLoadPartners(s32 staging) {
     PortDuo *duo = &g_port_duo;
     s32 kinds[2] = {-1, -1};
+    s32 own[2] = {0, 0};
     s32 banks[2];
     s32 slot;
 
@@ -1072,14 +1094,20 @@ void port_DuoLoadPartners(s32 staging) {
             }
         }
         port_DuoAskWeapons(slot, roster, duo->partner_weapon[slot]);
-        kinds[slot] =
+        /* his side's mod's weapon's sounds, of another weapon's
+         * (`sounds =`) or its own bank (`bank =`), as his first's are
+         * (port_weapons.h) */
+        kinds[slot] = port_WeaponSoundKind(
+            slot, duo->partner_weapon[slot],
+            g_fighter_roster_characters[roster], FALSE,
             g_resource_weapon_sound_kinds[g_fighter_roster_characters[roster]]
-                                         [duo->partner_weapon[slot]];
+                                         [duo->partner_weapon[slot]]);
+        own[slot] = port_WeaponBank(slot, duo->partner_weapon[slot]);
     }
     if (!duo->will_be_on) {
         return;
     }
-    port_DuoWeaponSounds(banks, kinds, staging);
+    port_DuoWeaponSounds(banks, kinds, own, staging);
     for (slot = 0; slot < 2; slot++) {
         duo->weapon_bank[slot] = (s8)banks[slot];
     }

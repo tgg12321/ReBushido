@@ -30,6 +30,20 @@ static s32 g_resource_loaded_weapon_file = -1;
 static s16 g_resource_weapon_sounds[2];
 /* The set the requested models are of, or -1 while none is requested. */
 static s32 g_resource_weapon_set;
+#if RB_PORT
+/* (The native port.) Each fighter's mod's weapon's own bank of sounds
+ * that the last load loaded in place of his kind's (port_WeaponBank), or
+ * 0. */
+static s8 g_resource_weapon_banks[2];
+
+/* The bank a fighter with a weapon sound kind has of his mod's weapon's
+ * own, or 0. */
+static s32 resource_PortBankOf(s32 fighter) {
+    return g_resource_weapon_sounds[fighter] >= 0
+               ? port_WeaponBank(fighter, g_fighters[fighter].weapon_id)
+               : 0;
+}
+#endif
 
 void resource_ClearWeaponRequests(void) {
     s32 i;
@@ -178,6 +192,17 @@ void resource_LoadWeapons(s32 staging_addr) {
         g_resource_loaded_weapon_file = i;
         unchanged = 0;
     }
+#if RB_PORT
+    /* a mod's weapon's own bank of sounds in place of a fighter's kind's
+     * (port_weapons.h): the file read again where that changed */
+    for (lo = 0; lo < 2; lo++) {
+        hi = resource_PortBankOf(lo);
+        if (g_resource_weapon_banks[lo] != hi) {
+            g_resource_weapon_banks[lo] = (s8)hi;
+            unchanged = 0;
+        }
+    }
+#endif
     if (!unchanged) {
         resource_FreeWeapons();
         resource_LoadWeaponFile(
@@ -187,18 +212,38 @@ void resource_LoadWeapons(s32 staging_addr) {
 }
 
 #if RB_PORT
-/* (The native port.) Two on two's partners' weapon sounds (resource.h). */
-s32 resource_PortWeaponSoundsBank(s32 kind) {
+/* (The native port.) Two on two's partners' weapon sounds (resource.h),
+ * asked before the load: a mod's weapon's own bank is the same bank only
+ * where it is the same weapon's, and a kind's only where no such bank
+ * stands in for it. */
+s32 resource_PortWeaponSoundsBank(s32 kind, s32 own) {
+    s32 fighter;
+
     if (kind < 0) {
         return -1;
     }
-    if (g_resource_weapon_sounds[0] == kind) {
-        return SND_VAB_WEAPON_1;
-    }
-    if (g_resource_weapon_sounds[1] == kind) {
-        return SND_VAB_WEAPON_2;
+    for (fighter = 0; fighter < 2; fighter++) {
+        if (g_resource_weapon_sounds[fighter] >= 0 &&
+            resource_PortBankOf(fighter) == own &&
+            (own != 0 || g_resource_weapon_sounds[fighter] == kind)) {
+            return fighter == 0 ? SND_VAB_WEAPON_1 : SND_VAB_WEAPON_2;
+        }
     }
     return -1;
+}
+
+/* A fighter's mod's weapon's own bank (port_weapons.h) read to `at` in
+ * place of his section of the weapons' file: the end of it, or 0 where
+ * he has none (or it cannot be read: his kind's section, then). */
+static s32 resource_PortOwnBank(s32 fighter, s32 at) {
+    u32 got;
+
+    if (g_resource_weapon_banks[fighter] == 0) {
+        return 0;
+    }
+    got = port_WeaponReadBank(g_resource_weapon_banks[fighter],
+                              (void *)ADDR(at), PORT_WEAPON_BANK_BYTES);
+    return got != 0 ? at + (s32)got : 0;
 }
 
 /* (resource.h) The file of the two kinds, the lower first, as
@@ -503,7 +548,15 @@ s32 snd_LoadWeaponVabs(s32 pack_table_addr, s32 output_addr) {
     if (slot0_selection >= 0) {
         *(s32 *)ADDR(header_cursor_addr) = SND_VAB_WEAPON_1;
         header_cursor_addr += 4;
+#if RB_PORT
+        /* a mod's weapon's own bank in place of the fighter's section */
+        copy_end_addr = resource_PortOwnBank(0, pack_cursor_addr);
+        if (copy_end_addr != 0) {
+            /* (read) */
+        } else if (slot0_selection == 0) {
+#else
         if (slot0_selection == 0) {
+#endif
             mem_MoveWords(
                 first_section_addr, pack_cursor_addr, first_section_size);
             copy_end_addr = pack_cursor_addr + first_section_size;
@@ -519,7 +572,14 @@ s32 snd_LoadWeaponVabs(s32 pack_table_addr, s32 output_addr) {
 
     if (slot1_selection >= 0) {
         *(s32 *)ADDR(header_cursor_addr) = SND_VAB_WEAPON_2;
+#if RB_PORT
+        copy_end_addr = resource_PortOwnBank(1, pack_cursor_addr);
+        if (copy_end_addr != 0) {
+            /* (read) */
+        } else if (slot1_selection == 0) {
+#else
         if (slot1_selection == 0) {
+#endif
             mem_MoveWords(
                 first_section_addr, pack_cursor_addr, first_section_size);
             copy_end_addr = pack_cursor_addr + first_section_size;

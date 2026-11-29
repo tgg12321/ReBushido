@@ -200,7 +200,8 @@ static void object_QueueAll(void) {
         /* the picture's: a dropped weapon is its fighter's, whose mod's
          * weapon may have a model of its own (port_weapons.h) */
         if (OBJECT_IS_WEAPON(kind)) {
-            port_RemasterNoteLooseWeapon(g_disp_prim_cursor, obj->owner);
+            port_RemasterNoteLooseWeapon(
+                g_disp_prim_cursor, (s32)(obj - g_object_pool));
         }
 #endif
         weapon_Queue(weapon_model, WEAPON_DRAW_FREE, &obj->pos.x, obj->rot);

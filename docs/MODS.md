@@ -51,8 +51,9 @@ mods/
   stage's grass, water and particles, `.txt`, and its meshes, `.obj`:
   "Dressing"),
   `music/` (`.ogg` and `.wav`: "Music"), `stages/` (any ending:
-  "Stages"), `arenas/` (`.arena`: "Custom arenas"), `weapons/` (`.txt`)
-  and `motions/` (`.bbm`: "Weapons and motions"). Under a kind's folder the files may be in folders of any
+  "Stages"), `arenas/` (`.arena`: "Custom arenas"), `weapons/` (`.txt`),
+  `motions/` (`.bbm`) and `sounds/` (a weapon's own bank of sounds,
+  `.se`: "Weapons and motions"). Under a kind's folder the files may be in folders of any
   names, four deep.
 - A file's **key** is its name without its ending, in small letters,
   wherever it is under its kind's folder. A texture has to end `.png`,
@@ -2133,6 +2134,8 @@ sounds = broadsword      # (format 3) the weapon whose sounds the character
                          # makes with it: a blade's of a blade, a gun's of a gun
 dropped = broadsword     # (format 3) the weapon whose dropped weapon it
                          # becomes when its fighter is cut down
+bank = kanabo            # (format 4) its own bank of sounds, the mod's
+                         # sounds/KEY.se, in place of the game's
 ```
 
 Only `format` and `base` must be there; whatever else is left out is the
@@ -2257,11 +2260,28 @@ weapon models (PORT.md, "The fighters' own models", "The weapons"). The
 fighter is the one whose hand `weapon_Queue` put the weapon in
 (`port_FighterHeldModel`). The console's picture,
 Graphics: Original, draws `models =`'s numbers, the base's if it does not
-say; so does two on two. A defeated fighter's weapon lying loose is
+say. A defeated fighter's weapon lying loose is
 his mod's weapon's model too, as it falls and where it lies, and in the
 replay of the kill (`port_RemasterNoteLooseWeapon`: `object_QueueAll`
 and the replay's draws say whose it is). A model
 that no mod has is said in the log, and the base's is drawn.
+
+**In two on two** (PORT.md, "Two on two") a side's mod's weapon is both
+of its fighters', the first's and his partner's, wherever the partner's
+weapon is its base: his motions, his model in both pictures (the
+console's numbers, `port_DuoAskWeapons`), his sounds (`sounds =` and
+`bank =`) and his dropped weapon, as his first's. In the remastered
+picture its own model is drawn in each one's hand and where each one's
+weapon lies: the weapon's node is written down as `weapon_Queue` makes it,
+with the model of the fighter who is in the slot then (a team's two are
+stepped there by turns, and the frame is drawn after the last of the
+four), and a dropped weapon by the one of the four who dropped it
+(`port_DuoObjectOwner`); each note holds for its frame and the next
+(`src/port/fighter_view.c`). A partner's bank of his weapon's own is his
+first's where the first has the same weapon's (the same bank, opened
+once), and otherwise read from the mod and opened as his own in the
+port's second bank of sound memory, as a partner's bank of a kind of his
+own is (`port_DuoWeaponSounds`, `src/port/duo.c`).
 
 **Its own motions.** `motions = KEY` (format 2) names a mod's
 `motions/KEY.bbm`, a whole motion file in the disc's format
@@ -2296,7 +2316,51 @@ gun's (the team battles' table has the blades' alone). `dropped = WEAPON`
 than the katana's. Both are numbers of the game's: `port_WeaponSoundKind`
 (`fight.c`, `story.c`, where `resource_SetWeaponSounds` is told) and
 `port_WeaponDropped` (`fighter.c`, where `object_DropWeapon` is called).
-A weapon's own recorded sounds are not done (below).
+
+**Its own bank of sounds.** `bank = KEY` (format 4) names a mod's
+`sounds/KEY.se`, a bank of sounds laid out as the game's weapon banks
+are: a VAB pack ([`formats/SE.md`](formats/SE.md): a head of four words,
+the sounds' table, Sony's VH and VB), whose sounds 0 to 15 are the
+fighter's weapon's (the swings are the motions', the rest are these: the
+cut, the clang, the lock, the dropped weapon's landing; `snd_data.c`,
+`SND_VAB_WEAPON_1`). Every character fighting with the weapon makes
+them, in every mode, team battles and practice too. The game reads the
+file of the two fighters' pair of sound kinds as ever, and where a
+fighter's weapon has a bank the bank is read from the mod in place of
+his section of it (`snd_LoadWeaponVabs`, `src/main/resource_weapon.c`,
+under `RB_PORT`: `port_WeaponReadBank`), copied where the game copies
+his, and opened by the game's own `snd_LoadVab`: its samples sent into
+the sound chip's memory through libsnd (`src/port/spu.c`), its table and
+VH kept in the weapons' block of the arena, played by the game's queue as
+the game's are. A change of bank alone loads the weapons again
+(`resource_LoadWeapons`). What a bank may be is checked as the program
+starts, and a weapon whose bank no mod has or is not one is left out
+with the reason in the log (`bank: sounds/kanabo.se: its samples are not
+the rest of the file; left out`): its head's offsets in order and on
+words, a table of 16 sounds at least, the VH's `pBAV` and as long as its
+programs make it, what stays in memory (head, table, VH: one or two
+programs) 4,096 bytes at most, as a partner's of two on two has room for,
+and its samples 61,440 at most (the game's largest weapon bank's are
+61,200). The log says it: `weapons: kanabo: its own bank of sounds,
+sounds/kanabo.se, 48004 bytes, 44816 of samples`, and as it is read,
+`weapons: kanabo's own bank of sounds, sounds/kanabo.se: 48004 bytes`.
+
+**`tools/weapon_bank.py`** makes and checks one: `list IMAGE.cue` the
+game's kinds of weapon sounds (16 of the first set, 8 of team battles'),
+each bank's size, samples and the note of each of its 16 sounds;
+`extract IMAGE.cue --kind N [--set 1] -o FILE.se` a kind's bank as a
+file, a mod's starting point; `retune FILE.se --notes -4 -o OUT.se`
+every sound's note moved (the key-on table's note: lower is deeper and
+longer); `check FILE.se` whether the port takes it, by the same rules.
+`tools/repack_vab.py` takes one apart into its samples and puts it back,
+to change the samples themselves. Which kind a character's weapon has is
+`g_resource_weapon_sound_kinds` (`fight_data.c`): the broadsword's is 8
+for most, 9 for Kannuki, Sazanka and Hongou (and three of the bosses), 7
+for Gengoro.
+
+**A file of format 4**: `bank =` is its, refused in an earlier format
+("bank is format 4's"); a program before it refuses a format 4 file
+with "a later ReBushido is needed".
 
 **A file of format 3**: `sounds =` and `dropped =` are its, refused in
 an earlier format ("sounds and dropped are format 3's"); a program before
@@ -2320,6 +2384,18 @@ broadsword's dropped weapon, which bounces less (`sounds = broadsword`,
 widening to the cap, rows of iron studs, a corded grip, a collar and a
 pommel ring, its texture drawn by the script; nothing of the disc's or of
 any other game's, and no AI-made or bought mesh.
+
+**Its own sounds** are a stand-in, not a recording of a club: no
+recording exists, and none is made up. `python3 tools/weapon_kanabo.py
+--sounds IMAGE.cue --mod DIR` makes, from your disc, into a copy of the
+mod at DIR, `sounds/kanabo.se`: the broadsword's bank of most characters
+(kind 8) with every sound four half tones deeper, the game's own samples
+played slower, as the game itself makes its team battles' banks of its
+first set's samples at other notes; and `bank = kanabo` (format 4) in
+its weapon's file. The mod the program ships keeps `sounds =
+broadsword`. A recording of the club's own, made into a bank by
+`tools/repack_vab.py` from the stand-in, takes its place with nothing
+else changed.
 
 ### What is not done yet
 
@@ -2351,14 +2427,12 @@ any other game's, and no AI-made or bought mesh.
   the game's state and the weapon picked (`g_port_weapon_pick`), says
   the same thing without touching the structures the play tests and the
   emulator's comparisons read (`FightConfig`, `Fighter`).
-- **A weapon's own recorded sounds**: `sounds =` takes one of the
-  game's banks; a bank of the mod's own (a VAB of its own samples, laid
-  out as the game's weapon banks are, read in place of the pair's file,
-  `resource_PortReadWeaponSounds`) is not done.
+- **The kanabo's own recording**: its bank is a stand-in of the game's
+  samples made deeper (above); a recording of an iron-studded club's
+  blows, made into a bank, is not.
 - **The CPU's own weapons** in versus the CPU (`g_vscpu_weapons`) and
   team battle's are the game's: the CPU never fights with a mod's new
   weapon.
-- **Its own model in two on two**.
 
 ### Netplay
 
@@ -2450,9 +2524,34 @@ away with the reason on the online page.
   game, "gameplay mods ... are not the same".
   `tests/rebushido/bbm_join.py`: two made-up files joined, read by the
   format's decoder; the disc's files packed again byte for byte.
+- **Its own bank of sounds** (format 4; the kanabo picked as above),
+  both sizes, each size's trace and sound (`--wav`) the other's: with
+  `bank =` a copy of the disc's bank `sounds = broadsword` loads for the
+  fighter (kind 9, Kannuki's), the trace and the sound are format 3's
+  byte for byte (the bank read from the mod: the log says so); with the
+  kanabo's stand-in (kind 8 four half tones deeper) the fight is the same
+  line for line but for the sound lines, from the first clash (line
+  1,657): the weapon's 14 key-ons at pitch 0x0659 for 0x0800, four half
+  tones; `tools/port_wav.py` reads the fight's sound at the same length
+  and key-ons, its RMS 6,278 to 6,414; a bank cut short is refused as
+  the program starts ("its samples are not the rest of the file") and
+  the weapon left out (R1 then does nothing). Two on two (tools/port_duo.py's
+  `four` with Tatsumi on a katana for the first team's partner,
+  `--weapon 1=kanabo`, the stand-in): with Kannuki on the katana both
+  fight with the club and share its bank; with Kannuki on a yari, the
+  partner alone has it, his bank read from the mod and opened as his own;
+  both sizes the same trace and sound, and the rollback self-test passes
+  with it (110 rounds, 880 frames, both sizes). The pictures and the two
+  sounds: `tmp/mod-weapon2/` of the work.
+- **Its model in two on two**: the same fight of four in the remastered
+  picture (the GL prover's build, `--fighter-models on`): the club in
+  Kannuki's hand and in his partner Tatsumi's, and where it lies when
+  it falls; without `--weapon`, the katana in both. `tmp/mod-weapon2/` of
+  the work.
 - `tests/port/weapons.c`: a weapon's file read, every line that can be
   wrong refused with its reason (the sounds' and the dropped weapon's
-  among them), the factors, a folder of mods with a
+  and the bank's among them), a bank and every way it may not be one, the
+  club's bank found by its weapon and read whole, the factors, a folder of mods with a
   new slot, one that replaces and one left out, every answer to the
   game with and without them, and the session's hash, worked out again.
   `tests/port/discfiles.c`: a motion file of a made-up disc's MOTION/
@@ -2476,6 +2575,7 @@ away with the reason on the online page.
 | `src/port/vorbis.c`, `src/port/vendor/` | stb_vorbis as it ships, and the empty C library headers it is compiled over |
 | `src/port/xa.c`, `src/port/spu.c`, `src/port/sound.c`, `src/port/cd.c` | the hooks: the drive's volumes on other samples (`port_MixCdAudio`), the chip's `heard`, the call in the mix, the stream playing (`port_GetCdStream`) |
 | `include/port_discfiles.h`, `src/port/discfiles.c` | the disc's directory, a stage's files by key, `--dump-stages`, the mods' files over the disc's sectors (stages and motions); `src/port/disc.c` calls it for every sector it reads |
+| `tools/weapon_bank.py` | a weapon's own bank of sounds: the game's kinds listed, one extracted from the disc, retuned, checked by the port's rules |
 | `tools/bbm_join.py`, `tests/rebushido/bbm_join.py` | a move joined to another file's motion: the frames decoded, the motion, its marks and frames copied in, the stream packed again and checked |
 | `include/port_weapons.h`, `src/port/weapons.c` | the weapons' files read and checked, `--weapon`, the answers to the game (`fighter_pose.c`, `fighter.c`, `cpu.c` under `RB_PORT`), the session's hash of the gameplay mods (`port_ModsGameplayHash`, `mods.c`) |
 | `tests/port/weapons.c` | the weapons' files, the folder, the answers and the hash |

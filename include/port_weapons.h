@@ -20,14 +20,33 @@
 #include "common.h"
 #include "psxsdk/libgte.h"
 
+struct Fighter;
+
 /* The version of the file's format this program reads: a file says
  * `format = 1`, 2 for a file that names a model or motions of its own
- * (`model =`, `motions =`), or 3 for one that takes another weapon's
- * sounds or dropped weapon (`sounds =`, `dropped =`). A later program
- * reads every earlier format. */
-#define PORT_WEAPON_FORMAT 3
+ * (`model =`, `motions =`), 3 for one that takes another weapon's
+ * sounds or dropped weapon (`sounds =`, `dropped =`), or 4 for one with
+ * a bank of sounds of its own (`bank =`). A later program reads every
+ * earlier format. */
+#define PORT_WEAPON_FORMAT 4
 #define PORT_WEAPON_FORMAT_OWN_FILES 2
 #define PORT_WEAPON_FORMAT_SOUNDS 3
+#define PORT_WEAPON_FORMAT_BANK 4
+/* A weapon's own bank of sounds (`bank =`, the mod's `sounds/KEY.se`):
+ * a VAB pack as the game's weapon banks are (docs/formats/SE.md: the
+ * head, the sounds' table, the VH, the VB), whose sounds 0 to 15 are the
+ * fighter's weapon's. What stays in memory (the head, the table and the
+ * VH: one or two programs) is this much at most, as a partner's of two on
+ * two has room for (PORT_DUO_HEAD_BYTES); the samples are no more than the
+ * game's largest weapon bank's, near enough (61,200 bytes); the file no
+ * more than the two and a short tail. */
+#define PORT_WEAPON_BANK_KEPT_MAX 0x1000
+#define PORT_WEAPON_BANK_BODY_MAX 0xF000
+#define PORT_WEAPON_BANK_TAIL_MAX 16
+#define PORT_WEAPON_BANK_BYTES                                                 \
+    (PORT_WEAPON_BANK_KEPT_MAX + PORT_WEAPON_BANK_BODY_MAX +                   \
+     PORT_WEAPON_BANK_TAIL_MAX)
+#define PORT_WEAPON_BANK_SOUNDS 16
 /* the most points a weapon has (the pole arms' three) */
 #define PORT_WEAPON_POINTS_MAX 3
 #define PORT_WEAPON_NAME_SIZE 48
@@ -92,6 +111,10 @@ typedef struct {
      * PORT_WEAPON_UNSET for the base's. */
     s32 sounds;
     s32 dropped;
+    /* `bank =`: the mod's `sounds/KEY.se`, the bank of the fighter's
+     * weapon's sounds in place of the game's, for every character; empty
+     * for the game's (or `sounds =`'s) */
+    char bank_key[PORT_WEAPON_KEY_SIZE];
 } PortWeapon;
 
 /* A motion set (include/motion.h, MOTION_SET) whose weapon class is this
@@ -155,6 +178,20 @@ extern s32 port_WeaponCpuRange(s32 index, s32 weapon_id, s32 own);
  * `alt` for the table of team battles and practice. */
 extern s32 port_WeaponSoundKind(
     s32 index, s32 weapon_id, s32 character, s32 alt, s32 own);
+/* The bank of sounds of its own fighter `index`'s weapon has (`bank =`):
+ * the weapon's place in port_WeaponAt plus one, or 0 for the game's. */
+extern s32 port_WeaponBank(s32 index, s32 weapon_id);
+/* That bank's file read into `dest` (`room` bytes, PORT_WEAPON_BANK_BYTES
+ * at the most it needs), as the game reads a section of its weapons' file
+ * (snd_LoadWeaponVabs, resource_PortReadWeaponSounds): its size, or 0
+ * where it is not there, does not fit or is not a bank. */
+extern u32 port_WeaponReadBank(s32 bank, void *dest, u32 room);
+/* Whether a file of `size` bytes, whose first bytes (all of it, or
+ * PORT_WEAPON_BANK_KEPT_MAX at least) are at `pack`, is a bank a weapon
+ * may have (the head's offsets in order and in the file, the sounds'
+ * table of 16 at least, the VH's `pBAV` and the rooms above): NULL, or
+ * why not. */
+extern const char *port_WeaponBankProblem(const u8 *pack, u32 size);
 /* The kind of loose object (object_DropWeapon) fighter `index`'s weapon
  * becomes, of the clan `clan`: the game's, or the one of `dropped =`. */
 extern s32 port_WeaponDropped(s32 index, s32 weapon_id, s32 clan, s32 own);
@@ -177,6 +214,10 @@ extern s32 port_WeaponReadMotions(s32 set, void *dest);
  * for the weapon model `weapon_model`, where his mod's weapon has one
  * (`model =`), or NULL. Read by the picture (fighter_view.c). */
 extern const char *port_WeaponHeldModel(s32 slot, s32 weapon_model);
+/* The same for `fighter` of side `side` (0 or 1, his place or with two on
+ * two his team), wherever he is (a team's second between his steps). */
+extern const char *port_WeaponModelOf(
+    s32 side, const struct Fighter *fighter, s32 weapon_model);
 
 /* ---- the weapon select (src/port/weapon_pick.c, a state file) ---- */
 
