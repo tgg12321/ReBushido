@@ -216,61 +216,81 @@ static Model *port_FighterViewModel(s32 slot) {
     return slot < MODEL_SLOT_COUNT ? model_Get(slot) : NULL;
 }
 
-/* The nodes weapon_Queue last put in each model slot's first hand
- * (port_RemasterNoteHeldWeapon), in each of the two buffers a frame is
- * built in by turns: a weapon's node is made afresh in each frame's
- * buffer, and a frame may be drawn after the next one is built. */
+/* The weapons' nodes noted as weapon_Queue makes them, in a fighter's
+ * first hand (port_RemasterNoteHeldWeapon) or lying loose
+ * (port_RemasterNoteLooseWeapon), where a mod's weapon's own model is
+ * drawn for them: the node, the model's key and the frame it was noted
+ * in. The key is found as the node is made, when the fighter whose it is
+ * is the one in his slot (with two on two a team's two are stepped there
+ * by turns, and the frame is drawn when the last of the four is). A
+ * weapon's node is made afresh in each frame's buffer, of the two a frame
+ * is built in by turns, and a frame may be drawn after the next one is
+ * built; a node's place is another's in a frame it is not drawn in. So a
+ * note holds for the frame it was made in and the next alone, and there
+ * is room for two frames' of four fighters and four loose weapons. */
 #define HELD_BUFFERS 2
-static PortAddress g_held_nodes[MODEL_SLOT_COUNT][HELD_BUFFERS];
-static s32 g_held_next[MODEL_SLOT_COUNT];
+#define HELD_NOTES 16
+
+typedef struct {
+    PortAddress node;
+    const char *key;
+    u32 serial;
+} PortHeldNote;
+
+static PortHeldNote g_held[HELD_NOTES];
+static s32 g_held_next;
+
+static void port_FighterNoteHeld(const void *node, const char *key) {
+    if (key != NULL) {
+        g_held[g_held_next].node = (PortAddress)node;
+        g_held[g_held_next].key = key;
+        g_held[g_held_next].serial = g_serial;
+        g_held_next = (g_held_next + 1) % HELD_NOTES;
+    }
+}
 
 void port_RemasterNoteHeldWeapon(const void *node, s32 slot) {
-    if (slot >= 0 && slot < MODEL_SLOT_COUNT) {
-        g_held_nodes[slot][g_held_next[slot]] = (PortAddress)node;
-        g_held_next[slot] = (g_held_next[slot] + 1) % HELD_BUFFERS;
+    const SceneNode *made = (const SceneNode *)node;
+
+    if (slot >= 0 && slot < PORT_WEAPON_SIDES) {
+        port_FighterNoteHeld(
+            node, port_WeaponHeldModel(
+                      slot, port_FighterWeaponModel(made->mesh / 2)));
     }
 }
 
-/* The nodes of each fighter's dropped weapon lying loose
- * (port_RemasterNoteLooseWeapon), likewise, with the frame each was
- * noted in: a dropped weapon is not drawn in every frame, and a node's
- * place is another's once it is not, so a note holds for the frame it
- * was made in and the next alone. */
-static PortAddress g_loose_nodes[MODEL_SLOT_COUNT][HELD_BUFFERS];
-static u32 g_loose_serials[MODEL_SLOT_COUNT][HELD_BUFFERS];
-static s32 g_loose_next[MODEL_SLOT_COUNT];
+/* A dropped weapon's model is its fighter's: with two on two the one of
+ * the four who dropped it, wherever he is now; else the slot it fell
+ * from. */
+void port_RemasterNoteLooseWeapon(const void *node, s32 object) {
+    const LooseObject *obj;
+    s32 who;
 
-void port_RemasterNoteLooseWeapon(const void *node, s32 owner) {
-    if (owner >= 0 && owner < MODEL_SLOT_COUNT) {
-        g_loose_nodes[owner][g_loose_next[owner]] = (PortAddress)node;
-        g_loose_serials[owner][g_loose_next[owner]] = g_serial;
-        g_loose_next[owner] = (g_loose_next[owner] + 1) % HELD_BUFFERS;
+    if (object < 0 || object >= OBJECT_COUNT) {
+        return;
+    }
+    obj = &g_object_pool[object];
+    who = port_DuoIsOn() ? port_DuoObjectOwner(object) : -1;
+    if (who >= 0) {
+        port_FighterNoteHeld(
+            node, port_WeaponModelOf(PORT_DUO_SLOT(who), port_DuoFighterOf(who),
+                                     obj->weapon_model));
+    } else {
+        port_FighterNoteHeld(
+            node, port_WeaponHeldModel(obj->owner, obj->weapon_model));
     }
 }
 
-/* Whether the node at `at` is the dropped weapon of the fighter in
- * `slot`, as noted this frame or the last. */
-static s32 port_FighterIsLoose(s32 slot, s32 i, PortAddress at) {
-    return g_loose_nodes[slot][i] == at &&
-           g_serial - g_loose_serials[slot][i] < HELD_BUFFERS;
-}
-
-/* The model of a mod's weapon (port_WeaponHeldModel) where the weapon
- * node is in a fighter's first hand or is his dropped weapon, or NULL
- * (two on two keeps the game's models). */
-static const char *port_FighterHeldModel(PortAddress at, s32 weapon_model) {
-    s32 slot;
+/* The model of a mod's weapon where the weapon node at `at` is in a
+ * fighter's first hand or is his dropped weapon, as noted this frame or
+ * the last, or NULL. */
+static const char *port_FighterHeldModel(PortAddress at) {
     s32 i;
 
-    if (port_DuoIsOn()) {
-        return NULL;
-    }
-    for (slot = 0; slot < MODEL_SLOT_COUNT; slot++) {
-        for (i = 0; i < HELD_BUFFERS; i++) {
-            if (g_held_nodes[slot][i] == at ||
-                port_FighterIsLoose(slot, i, at)) {
-                return port_WeaponHeldModel(slot, weapon_model);
-            }
+    for (i = 0; i < HELD_NOTES; i++) {
+        if (g_held[i].node == at && g_held[i].key != NULL &&
+            g_serial - g_held[i].serial < HELD_BUFFERS) {
+            return g_held[i].key;
         }
     }
     return NULL;
@@ -340,7 +360,7 @@ void port_FighterNoteNode(PortAddress at) {
 
         weapon->node = at;
         weapon->weapon = port_FighterWeaponModel(node->mesh / 2);
-        weapon->model_key = port_FighterHeldModel(at, weapon->weapon);
+        weapon->model_key = port_FighterHeldModel(at);
         weapon->serial = g_serial;
         port_FighterCopyMatrix(&weapon->world, &node->world);
         port_FighterCopyLights(weapon->light, weapon->color, weapon->back,

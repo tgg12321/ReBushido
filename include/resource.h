@@ -70,12 +70,13 @@ extern void resource_LoadWeapons(s32 staging_addr);
 extern void resource_ForgetWeapons(void);
 #if RB_PORT
 /* The native port's two on two (port_duo.h): the partners' weapon sound
- * kinds. The bank of the two fighters' that has kind `kind`
+ * kinds. The bank of the two fighters' that has kind `kind`, or with
+ * `own` (port_WeaponBank, not 0) that mod's weapon's own bank
  * (SND_VAB_WEAPON_1 or _2), -1 if neither has; and the weapon file of the
  * set asked for that has the kinds `first` and `second` (either -1 for
  * none), read to `staging` in one go: the address of each one's pack of
  * sounds (as snd_LoadVab takes it), 0 for none. FALSE if there are none. */
-extern s32 resource_PortWeaponSoundsBank(s32 kind);
+extern s32 resource_PortWeaponSoundsBank(s32 kind, s32 own);
 extern s32 resource_PortReadWeaponSounds(
     s32 first, s32 second, s32 staging, s32 *first_pack, s32 *second_pack);
 #endif

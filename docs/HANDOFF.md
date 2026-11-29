@@ -156,11 +156,18 @@ lessons still holds unless this section says otherwise.
 - 10's mod weapons (2026-11-26, MODS.md, "A mod's weapon on the select
   screens", "A move joined to another file's motion"): a weapon's sounds
   and dropped weapon (format 3), its model lying loose, and
-  `tools/bbm_join.py` done, the kanabo with them. Left with no owner: a
-  weapon's own recorded sounds (a VAB of its own in place of the pair's
-  bank); its model in two on two. With the owner: a place of its own on
-  the weapon scroll (room for one more; its art), and whether a
-  `weapon_id` of its own is wanted (MODS.md, "What is not done yet").
+  `tools/bbm_join.py` done, the kanabo with them. Since 2026-11-29 a
+  weapon's own bank of sounds (`bank =`, format 4, `sounds/KEY.se` read
+  in place of the fighter's section of the pair's file;
+  `tools/weapon_bank.py`; the kanabo's a stand-in made from the disc by
+  `tools/weapon_kanabo.py --sounds`, the broadsword's samples four half
+  tones deeper: no recording exists) and the mod's weapon in two on two
+  (both of a side's fighters', its own model in each one's hand and where
+  each one's lies, a partner's own bank; MODS.md, "A mod's weapon on the
+  select screens"). Left: a real recording for the kanabo. With the
+  owner: a place of its own on the weapon scroll (room for one more; its
+  art), and whether a `weapon_id` of its own is wanted (MODS.md, "What is
+  not done yet").
 - The fight's first frame: the driver's first-use work moved into the
   load (PORT.md, "The fight's first frame"), ra2's first blank 25 to 13
   ms, held by the bench's `first_blank`; since 2026-11-26 the stage's mesh

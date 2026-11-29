@@ -37,7 +37,19 @@ u8 g_object_dropped_weapon_kinds[2][WEAPON_ID_COUNT] = {
 typedef struct {
     const char *path;
     const char *text; /* NULL for a folder */
+    u32 size;         /* its bytes, or 0 for the text's length */
 } MadeEntry;
+
+/* A weapon's own bank of sounds (port_WeaponBankProblem): the head, a
+ * table of 16 sounds, a VH of one program and 32 bytes of samples, as
+ * test_MakeBank writes it; and one with no VH where its head says. */
+#define BANK_TABLE 16
+#define BANK_VH 80
+#define BANK_VB (BANK_VH + 0x20 + 0x800 + 0x200 + 0x200 + 4)
+#define BANK_SAMPLES 32
+#define BANK_SIZE (BANK_VB + BANK_SAMPLES + 4)
+static u8 g_made_bank[BANK_SIZE];
+static u8 g_made_bad_bank[BANK_SIZE];
 
 static const MadeEntry g_made_tree[] = {
     {"mods", NULL},
@@ -90,6 +102,17 @@ static const MadeEntry g_made_tree[] = {
      "0123456789012345678901234567890123456789012345678901234567890123456789"},
     {"mods/blades/models", NULL},
     {"mods/blades/models/kanabo.glb", "a club's model"},
+    /* a weapon with a bank of sounds of its own (format 4), one whose
+     * bank is not one, and one whose bank no mod has */
+    {"mods/blades/weapons/club.txt", "format = 4\nbase = broadsword\n"
+                                     "bank = Club\n"},
+    {"mods/blades/weapons/bad-bank.txt", "format = 4\nbase = katana\n"
+                                         "bank = bad\n"},
+    {"mods/blades/weapons/no-bank.txt", "format = 4\nbase = katana\n"
+                                        "bank = nothing\n"},
+    {"mods/blades/sounds", NULL},
+    {"mods/blades/sounds/club.se", (const char *)g_made_bank, BANK_SIZE},
+    {"mods/blades/sounds/bad.se", (const char *)g_made_bad_bank, BANK_SIZE},
 };
 #define MADE_ENTRIES ((s32)(sizeof(g_made_tree) / sizeof(g_made_tree[0])))
 
@@ -151,13 +174,17 @@ s32 port_HostOpen(const char *path) {
 
 void port_HostClose(s32 file) { g_made_open[file] = 0; }
 
+static u32 made_Size(const MadeEntry *entry) {
+    return entry->size != 0 ? entry->size : port_TextLength(entry->text);
+}
+
 u32 port_HostFileSize(s32 file) {
-    return port_TextLength(g_made_tree[g_made_open[file] - 1].text);
+    return made_Size(&g_made_tree[g_made_open[file] - 1]);
 }
 
 u32 port_HostReadAt(s32 file, u32 offset, void *dest, u32 count) {
     const char *text = g_made_tree[g_made_open[file] - 1].text;
-    u32 size = port_TextLength(text);
+    u32 size = made_Size(&g_made_tree[g_made_open[file] - 1]);
     u32 i;
 
     for (i = 0; i < count && offset + i < size; i++) {
@@ -289,7 +316,12 @@ static void test_File(void) {
         "format = 1\nbase = katana\nbase = yari\n", "line 3: said twice");
     test_Wrong("format = 1\nkatana\n", "line 2: not NAME = VALUE");
     test_Wrong("base = katana\n", "no `format = 1`");
-    test_Wrong("format = 4\nbase = katana\n", "line 1: a later format");
+    test_Wrong("format = 5\nbase = katana\n", "line 1: a later format");
+    test_Wrong(
+        "format = 3\nbase = katana\nbank = club\n", "bank is format 4's");
+    test_Wrong("format = 4\nbase = katana\nbank = a/club\n",
+               "line 3: bank takes the name of a mod's sounds/NAME.se");
+    test_Wrong("format = 4\nbase = katana\nbank =\n", "line 3: bank takes");
     test_Wrong("format = 2\nbase = katana\nsounds = nodachi\n",
                "sounds and dropped are format 3's");
     test_Wrong("format = 3\nbase = katana\nsounds = club\n",
@@ -364,6 +396,7 @@ static void test_None(void) {
             CHECK_EQ(port_WeaponSoundKind(index, weapon, 1, FALSE, 5), 5);
             CHECK_EQ(port_WeaponSoundKind(index, weapon, 1, TRUE, 3), 3);
             CHECK_EQ(port_WeaponDropped(index, weapon, 1, 21), 21);
+            CHECK_EQ(port_WeaponBank(index, weapon), 0);
         }
     }
     CHECK_EQ(port_WeaponsSessionHash(), 0);
@@ -371,16 +404,95 @@ static void test_None(void) {
 
 /* FNV-1a of 64 bits over a kind, a key and a file's bytes, written again
  * from port_mods.h's description. */
-static u64 test_FileHash(s32 kind, const char *key, const char *text) {
+static u64 test_FileBytesHash(
+    s32 kind, const char *key, const u8 *bytes, u32 size) {
     u64 hash = (0xCBF29CE484222325ULL ^ (u64)kind) * 0x100000001B3ULL;
+    u32 i;
 
     for (; *key != 0; key++) {
         hash = (hash ^ (u8)*key) * 0x100000001B3ULL;
     }
-    for (; *text != 0; text++) {
-        hash = (hash ^ (u8)*text) * 0x100000001B3ULL;
+    for (i = 0; i < size; i++) {
+        hash = (hash ^ bytes[i]) * 0x100000001B3ULL;
     }
     return hash;
+}
+
+static u64 test_FileHash(s32 kind, const char *key, const char *text) {
+    return test_FileBytesHash(
+        kind, key, (const u8 *)text, port_TextLength(text));
+}
+
+/* ---- a weapon's own bank of sounds ---- */
+
+static void test_PutWord(u8 *at, u32 word) {
+    at[0] = (u8)word;
+    at[1] = (u8)(word >> 8);
+    at[2] = (u8)(word >> 16);
+    at[3] = (u8)(word >> 24);
+}
+
+/* A bank as the game's weapon banks are (docs/formats/SE.md). */
+static void test_MakeBank(u8 *bank) {
+    s32 i;
+
+    for (i = 0; i < BANK_SIZE; i++) {
+        bank[i] = 0;
+    }
+    test_PutWord(bank, BANK_TABLE);
+    test_PutWord(bank + 4, BANK_VH);
+    test_PutWord(bank + 8, BANK_VB);
+    test_PutWord(bank + 12, BANK_SAMPLES);
+    for (i = 0; i < 16; i++) {
+        /* program 0, tone i, note 60 */
+        test_PutWord(bank + BANK_TABLE + i * 4, (60u << 11) | ((u32)i << 7));
+    }
+    bank[BANK_VH] = 'p';
+    bank[BANK_VH + 1] = 'B';
+    bank[BANK_VH + 2] = 'A';
+    bank[BANK_VH + 3] = 'V';
+    bank[BANK_VH + 0x12] = 1; /* one program */
+    for (i = 0; i < BANK_SAMPLES; i++) {
+        bank[BANK_VB + i] = (u8)(i * 7);
+    }
+}
+
+/* A bank that is one, and every way it may not be. */
+static void test_Bank(void) {
+    static u8 bank[BANK_SIZE];
+
+    test_MakeBank(bank);
+    CHECK(port_WeaponBankProblem(bank, BANK_SIZE) == NULL);
+    /* the tail may be a few bytes, or none */
+    CHECK(port_WeaponBankProblem(bank, BANK_SIZE - 4) == NULL);
+    CHECK(port_WeaponBankProblem(bank, 12) != NULL);
+    CHECK(port_WeaponBankProblem(bank, BANK_SIZE - 8) != NULL);
+    CHECK(port_WeaponBankProblem(bank, BANK_SIZE + 40) != NULL);
+    /* a table of fewer than 16 sounds */
+    test_PutWord(bank + 4, BANK_TABLE + 15 * 4);
+    CHECK(port_WeaponBankProblem(bank, BANK_SIZE) != NULL);
+    test_MakeBank(bank);
+    /* no pBAV */
+    bank[BANK_VH] = 'q';
+    CHECK(port_WeaponBankProblem(bank, BANK_SIZE) != NULL);
+    test_MakeBank(bank);
+    /* two programs: a VH longer than the room before the samples */
+    bank[BANK_VH + 0x12] = 2;
+    CHECK(port_WeaponBankProblem(bank, BANK_SIZE) != NULL);
+    test_MakeBank(bank);
+    /* no samples, and more than the room for them */
+    test_PutWord(bank + 12, 0);
+    CHECK(port_WeaponBankProblem(bank, BANK_SIZE) != NULL);
+    test_PutWord(bank + 12, PORT_WEAPON_BANK_BODY_MAX + 16);
+    CHECK(port_WeaponBankProblem(bank, BANK_SIZE) != NULL);
+    test_MakeBank(bank);
+    /* what stays in memory more than the room for it */
+    test_PutWord(bank + 8, PORT_WEAPON_BANK_KEPT_MAX + 4);
+    CHECK(port_WeaponBankProblem(bank, PORT_WEAPON_BANK_BYTES) != NULL);
+    test_MakeBank(bank);
+    /* the offsets not on a word */
+    test_PutWord(bank + 4, BANK_VH + 2);
+    CHECK(port_WeaponBankProblem(bank, BANK_SIZE) != NULL);
 }
 
 /* The weapon of the run's that has this key, or NULL. */
@@ -400,6 +512,32 @@ static const char *test_Text(const char *path) {
     return g_made_tree[made_Find(path)].text;
 }
 
+/* The club's own bank, the second side's: its number, and its file read
+ * whole where there is room for it; none for the first side, a weapon
+ * with no bank, or a number that is no weapon's. */
+static void test_Club(void) {
+    static u8 room[PORT_WEAPON_BANK_BYTES];
+    const PortWeapon *club = test_Weapon("club");
+    s32 bank;
+
+    CHECK(club != NULL && test_StringsEqual(club->bank_key, "club"));
+    CHECK_EQ(port_WeaponBank(1, WEAPON_ID_BROADSWORD), 0);
+    g_port_weapons.chosen[1] = club;
+    bank = port_WeaponBank(1, WEAPON_ID_BROADSWORD);
+    CHECK_EQ(bank, port_WeaponPlaceOf(club) + 1);
+    CHECK(port_WeaponAt(bank - 1) == club);
+    CHECK_EQ(port_WeaponBank(0, WEAPON_ID_BROADSWORD), 0);
+    CHECK_EQ(port_WeaponBank(1, WEAPON_ID_KATANA), 0);
+    CHECK_EQ(port_WeaponReadBank(bank, room, sizeof(room)), BANK_SIZE);
+    CHECK(test_BytesEqual(room, g_made_bank, BANK_SIZE));
+    CHECK_EQ(port_WeaponReadBank(bank, room, BANK_SIZE - 1), 0);
+    CHECK_EQ(port_WeaponReadBank(0, room, sizeof(room)), 0);
+    CHECK_EQ(port_WeaponReadBank(99, room, sizeof(room)), 0);
+    /* the yari that stands in has none */
+    CHECK_EQ(port_WeaponBank(1, WEAPON_ID_YARI), 0);
+    g_port_weapons.chosen[1] = NULL;
+}
+
 static void test_Run(void) {
     const PortWeapon *long_katana;
     const PortWeapon *yari;
@@ -413,12 +551,15 @@ static void test_Run(void) {
     CHECK(port_WeaponsChoose("1=KATANA-LONG"));
     port_ModsSetFolder("mods");
     port_ModsStart("ignored");
-    CHECK_EQ(port_ModsCount(PORT_MOD_WEAPONS), 5);
+    CHECK_EQ(port_ModsCount(PORT_MOD_WEAPONS), 8);
     CHECK_EQ(port_ModsCount(PORT_MOD_MOTIONS), 3);
+    CHECK_EQ(port_ModsCount(PORT_MOD_SOUNDS), 2);
     port_WeaponsStart();
-    /* broken.txt is left out: a naginata has three points; and huge.txt:
-     * its motions are larger than the disc's largest set's file */
-    CHECK_EQ(port_WeaponsCount(), 3);
+    /* broken.txt is left out: a naginata has three points; huge.txt: its
+     * motions are larger than the disc's largest set's file; bad-bank.txt:
+     * its bank has no VH; and no-bank.txt: no mod has its bank */
+    CHECK_EQ(port_WeaponsCount(), 4);
+    CHECK(test_Weapon("bad-bank") == NULL && test_Weapon("no-bank") == NULL);
     long_katana = test_Weapon("katana-long");
     yari = test_Weapon("heavy-yari");
     CHECK(test_Weapon("huge") == NULL);
@@ -457,28 +598,38 @@ static void test_Run(void) {
     CHECK_EQ(port_WeaponCpuReach(1, WEAPON_ID_YARI, 36), 36);
     /* the session's hash: the weapons' and the motion's files, not the
      * texture, and the one --weapon that found its weapon */
-    mods = test_FileHash(PORT_MOD_WEAPONS, "katana-long", g_made_tree[3].text) +
-           test_FileHash(PORT_MOD_WEAPONS, "heavy-yari", g_made_tree[4].text) +
-           test_FileHash(PORT_MOD_WEAPONS, "broken", g_made_tree[5].text) +
-           test_FileHash(PORT_MOD_MOTIONS, "u123", g_made_tree[9].text) +
-           test_FileHash(PORT_MOD_WEAPONS, "kanabo",
-                         test_Text("mods/blades/weapons/kanabo.txt")) +
-           test_FileHash(PORT_MOD_WEAPONS, "huge",
-                         test_Text("mods/blades/weapons/huge.txt")) +
-           test_FileHash(PORT_MOD_MOTIONS, "kanabo",
-                         test_Text("mods/blades/motions/kanabo.bbm")) +
-           test_FileHash(PORT_MOD_MOTIONS, "huge",
-                         test_Text("mods/blades/motions/huge.bbm"));
+    mods =
+        test_FileHash(PORT_MOD_WEAPONS, "katana-long", g_made_tree[3].text) +
+        test_FileHash(PORT_MOD_WEAPONS, "heavy-yari", g_made_tree[4].text) +
+        test_FileHash(PORT_MOD_WEAPONS, "broken", g_made_tree[5].text) +
+        test_FileHash(PORT_MOD_MOTIONS, "u123", g_made_tree[9].text) +
+        test_FileHash(PORT_MOD_WEAPONS, "kanabo",
+                      test_Text("mods/blades/weapons/kanabo.txt")) +
+        test_FileHash(PORT_MOD_WEAPONS, "huge",
+                      test_Text("mods/blades/weapons/huge.txt")) +
+        test_FileHash(PORT_MOD_MOTIONS, "kanabo",
+                      test_Text("mods/blades/motions/kanabo.bbm")) +
+        test_FileHash(PORT_MOD_MOTIONS, "huge",
+                      test_Text("mods/blades/motions/huge.bbm")) +
+        test_FileHash(PORT_MOD_WEAPONS, "club",
+                      test_Text("mods/blades/weapons/club.txt")) +
+        test_FileHash(PORT_MOD_WEAPONS, "bad-bank",
+                      test_Text("mods/blades/weapons/bad-bank.txt")) +
+        test_FileHash(PORT_MOD_WEAPONS, "no-bank",
+                      test_Text("mods/blades/weapons/no-bank.txt"));
     CHECK(port_ModsGameplayHash() == mods);
-    /* and the session's, the kanabo's own model in it too */
+    /* and the session's, the kanabo's own model in it too, and the club's
+     * own bank */
     mods += test_FileHash(
         PORT_MOD_MODELS, "kanabo", test_Text("mods/blades/models/kanabo.glb"));
+    mods += test_FileBytesHash(PORT_MOD_SOUNDS, "club", g_made_bank, BANK_SIZE);
     CHECK(port_WeaponsSessionHash() != mods);
     g_port_weapons.chosen[0] = NULL;
     CHECK(port_WeaponsSessionHash() == mods);
     /* the long katana was --weapon's; the kanabo is no one's until it is
      * picked */
     CHECK(port_WeaponOf(0, WEAPON_ID_KATANA) == NULL);
+    test_Club();
 }
 
 /* The weapon select: the katana's two new slots, gone round with L1 and
@@ -574,7 +725,11 @@ static void test_Pick(void) {
 }
 
 void test_Main(void) {
+    test_MakeBank(g_made_bank);
+    test_MakeBank(g_made_bad_bank);
+    g_made_bad_bank[BANK_VH] = 'x';
     test_File();
+    test_Bank();
     test_None();
     test_Run();
     test_Pick();

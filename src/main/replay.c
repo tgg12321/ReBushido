@@ -455,12 +455,10 @@ void replay_PlayFrame(void) {
                 /* the picture's: a dropped weapon is still in the pool,
                  * in the slot the draw was recorded from, with its
                  * fighter (port_weapons.h) */
-                const LooseObject *obj = &g_object_pool[draw->rot_x_and_slot >>
-                                                        REPLAY_DRAW_SLOT_SHIFT];
+                s32 slot = draw->rot_x_and_slot >> REPLAY_DRAW_SLOT_SHIFT;
 
-                if (OBJECT_IS_WEAPON(obj->kind)) {
-                    port_RemasterNoteLooseWeapon(
-                        g_disp_prim_cursor, obj->owner);
+                if (OBJECT_IS_WEAPON(g_object_pool[slot].kind)) {
+                    port_RemasterNoteLooseWeapon(g_disp_prim_cursor, slot);
                 }
             }
 #endif

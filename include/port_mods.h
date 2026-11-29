@@ -30,6 +30,7 @@ enum {
     PORT_MOD_MOVIES,   /* a movie made larger, .rbmv (gl_movie.h) */
     PORT_MOD_DRESSING, /* a stage's dressing, .txt, and its meshes, .obj
                           (port_dressing.h) */
+    PORT_MOD_SOUNDS,   /* a weapon's own bank of sounds, .se (port_weapons.h) */
     PORT_MOD_KINDS
 };
 

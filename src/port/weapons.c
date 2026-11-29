@@ -223,7 +223,8 @@ enum {
     SAID_MODEL = 1 << 12,
     SAID_MOTIONS = 1 << 13,
     SAID_SOUNDS = 1 << 14,
-    SAID_DROPPED = 1 << 15
+    SAID_DROPPED = 1 << 15,
+    SAID_BANK = 1 << 16
 };
 
 /* Whether `model` is one a weapon in a hand can be: one of the models the
@@ -314,6 +315,8 @@ static const char *port_WeaponTakeLine(
         bit = SAID_SOUNDS;
     } else if (port_WeaponWordIs(name, name_length, "dropped")) {
         bit = SAID_DROPPED;
+    } else if (port_WeaponWordIs(name, name_length, "bank")) {
+        bit = SAID_BANK;
     } else if (port_WeaponWordIs(name, name_length, "author") ||
                port_WeaponWordIs(name, name_length, "about")) {
         return NULL;
@@ -332,7 +335,7 @@ static const char *port_WeaponTakeLine(
             return "format takes the format's number, 1";
         }
         if (numbers[0] > PORT_WEAPON_FORMAT) {
-            return "a later format than this program reads (3): a later "
+            return "a later format than this program reads (4): a later "
                    "ReBushido is needed";
         }
         weapon->format = numbers[0];
@@ -418,6 +421,11 @@ static const char *port_WeaponTakeLine(
                        : "motions takes the name of a mod's motions/NAME.bbm";
         }
         break;
+    case SAID_BANK:
+        if (!port_WeaponTakeKey(weapon->bank_key, value, value_length)) {
+            return "bank takes the name of a mod's sounds/NAME.se";
+        }
+        break;
     case SAID_SOUNDS:
     case SAID_DROPPED:
         i = port_WeaponIdOf(value, value_length);
@@ -470,6 +478,9 @@ static const char *port_WeaponCheck(const PortWeapon *weapon, u32 said) {
     if ((said & (SAID_SOUNDS | SAID_DROPPED)) &&
         weapon->format < PORT_WEAPON_FORMAT_SOUNDS) {
         return "sounds and dropped are format 3's: say `format = 3`";
+    }
+    if ((said & SAID_BANK) && weapon->format < PORT_WEAPON_FORMAT_BANK) {
+        return "bank is format 4's: say `format = 4`";
     }
     /* a blade's sounds are a blade's, a gun's a gun's: the team battles'
      * table has the blades' alone */
@@ -533,6 +544,7 @@ s32 port_WeaponParse(
     weapon->motion_number = PORT_WEAPON_UNSET;
     weapon->sounds = PORT_WEAPON_UNSET;
     weapon->dropped = PORT_WEAPON_UNSET;
+    weapon->bank_key[0] = TEXT_END;
     while (at < length) {
         u32 start = at;
         u32 end;
@@ -653,6 +665,110 @@ static u32 port_WeaponMotionRoom(void) {
     return room;
 }
 
+/* ---- a weapon's own bank of sounds ---- */
+
+/* A VAB pack's head (docs/formats/SE.md): the offsets of the sounds'
+ * table, the VH and the VB from the pack's start, and the VB's size; and
+ * in the VH, its `pBAV`, where the count of programs is, and its size,
+ * the programs' and the samples' tables around ps programs' tones. */
+#define BANK_HEAD_WORDS 4
+#define BANK_WORD 4
+#define BANK_HEAD_BYTES (BANK_HEAD_WORDS * BANK_WORD)
+#define BANK_VH_MAGIC 0x56414270 /* "pBAV" */
+#define BANK_VH_PROGRAMS_AT 0x12
+#define BANK_VH_FIXED_BYTES (0x20 + 0x800 + 0x200)
+#define BANK_VH_PROGRAM_BYTES 0x200
+
+static u32 port_WeaponWordAt(const u8 *bytes, u32 at) {
+    return (u32)bytes[at] | ((u32)bytes[at + 1] << 8) |
+           ((u32)bytes[at + 2] << 16) | ((u32)bytes[at + 3] << 24);
+}
+
+/* (port_weapons.h) The rules a bank is held to, in the order a file is
+ * laid out: the head, the table, the VH, the samples. */
+const char *port_WeaponBankProblem(const u8 *pack, u32 size) {
+    u32 table;
+    u32 head;
+    u32 body;
+    u32 body_size;
+    u32 programs;
+
+    if (size < BANK_HEAD_BYTES) {
+        return "shorter than a bank's head";
+    }
+    table = port_WeaponWordAt(pack, 0);
+    head = port_WeaponWordAt(pack, BANK_WORD);
+    body = port_WeaponWordAt(pack, 2 * BANK_WORD);
+    body_size = port_WeaponWordAt(pack, 3 * BANK_WORD);
+    if (table < BANK_HEAD_BYTES || table % BANK_WORD != 0 ||
+        head % BANK_WORD != 0 || body % BANK_WORD != 0 ||
+        head < table + PORT_WEAPON_BANK_SOUNDS * BANK_WORD) {
+        return "its head's offsets are not a bank's: the table of its "
+               "sounds (16 at least), then the VH, each on a word";
+    }
+    if (body > PORT_WEAPON_BANK_KEPT_MAX || body > size ||
+        head + BANK_VH_PROGRAMS_AT + 2 > body) {
+        return "its sounds' table and VH are more than 4,096 bytes (one or "
+               "two programs)";
+    }
+    if (port_WeaponWordAt(pack, head) != BANK_VH_MAGIC) {
+        return "no VH (pBAV) where its head says";
+    }
+    programs = (u32)pack[head + BANK_VH_PROGRAMS_AT] |
+               ((u32)pack[head + BANK_VH_PROGRAMS_AT + 1] << 8);
+    if (programs == 0 ||
+        head + BANK_VH_FIXED_BYTES + programs * BANK_VH_PROGRAM_BYTES > body) {
+        return "its VH is not as long as its programs make it";
+    }
+    if (body_size == 0 || body_size > PORT_WEAPON_BANK_BODY_MAX) {
+        return "its samples are more than 61,440 bytes, or none";
+    }
+    if (body + body_size > size ||
+        size > body + body_size + PORT_WEAPON_BANK_TAIL_MAX) {
+        return "its samples are not the rest of the file";
+    }
+    return NULL;
+}
+
+/* A weapon's `bank =` there and a bank, as the program starts: FALSE
+ * and why where not. */
+static s32 port_WeaponBankFound(
+    const PortWeapon *weapon, char *problem, u32 room) {
+    static u8 head[PORT_WEAPON_BANK_KEPT_MAX];
+    const char *path = port_ModFind(PORT_MOD_SOUNDS, weapon->bank_key);
+    const char *why;
+    u32 size;
+    u32 got;
+
+    if (path == NULL) {
+        port_WeaponSay(
+            problem, room, "bank: no mod has sounds/%s.se", weapon->bank_key);
+        return FALSE;
+    }
+    size = port_ModFileSize(path);
+    if (size > PORT_WEAPON_BANK_BYTES) {
+        port_WeaponSay(problem, room,
+                       "bank: sounds/%s.se is %u bytes, more than a weapon's "
+                       "bank may be (%u)",
+                       weapon->bank_key, size, (u32)PORT_WEAPON_BANK_BYTES);
+        return FALSE;
+    }
+    got = port_ModReadFile(path, head, sizeof(head));
+    why = got == (size < sizeof(head) ? size : (u32)sizeof(head))
+              ? port_WeaponBankProblem(head, size)
+              : "cannot be read";
+    if (why != NULL) {
+        port_WeaponSay(
+            problem, room, "bank: sounds/%s.se: %s", weapon->bank_key, why);
+        return FALSE;
+    }
+    port_Log("weapons: %s: its own bank of sounds, sounds/%s.se, %u bytes, "
+             "%u of samples\n",
+             weapon->key, weapon->bank_key, size,
+             port_WeaponWordAt(head, 3 * BANK_WORD));
+    return TRUE;
+}
+
 /* A weapon's own files, as the program starts: its motion file there and
  * no larger than the game's room for one (it is read into the game's
  * memory, and is how the game plays), and a number of its own; its model
@@ -670,6 +786,10 @@ static s32 port_WeaponOwnFiles(PortWeapon *weapon, char *problem, u32 room) {
         port_Log("weapons: %s: no mod has models/%s.glb: the base's model is "
                  "drawn\n",
                  weapon->key, weapon->model_key);
+    }
+    if (weapon->bank_key[0] != TEXT_END &&
+        !port_WeaponBankFound(weapon, problem, room)) {
+        return FALSE;
     }
     if (weapon->motions_key[0] == TEXT_END) {
         return TRUE;
@@ -849,6 +969,14 @@ u64 port_WeaponsSessionHash(void) {
         if (path != NULL) {
             hash += port_ModFileHash(PORT_MOD_MODELS, weapon->model_key, path);
         }
+        /* and its own bank, which is what is heard and also how the
+         * game's memory is laid out after it */
+        path = weapon->bank_key[0] != TEXT_END
+                   ? port_ModFind(PORT_MOD_SOUNDS, weapon->bank_key)
+                   : NULL;
+        if (path != NULL) {
+            hash += port_ModFileHash(PORT_MOD_SOUNDS, weapon->bank_key, path);
+        }
     }
     return hash;
 }
@@ -968,6 +1096,37 @@ s32 port_WeaponSoundKind(
                : g_resource_weapon_sound_kinds[character][weapon->sounds];
 }
 
+s32 port_WeaponBank(s32 index, s32 weapon_id) {
+    const PortWeapon *weapon = port_WeaponOf(index, weapon_id);
+
+    return weapon != NULL && weapon->bank_key[0] != TEXT_END
+               ? (s32)(weapon - g_port_weapons.weapons) + 1
+               : 0;
+}
+
+/* (port_weapons.h) The bank's file read whole and held to the rules
+ * again: it is read into the game's memory, where a file changed since
+ * the program started must not land. */
+u32 port_WeaponReadBank(s32 bank, void *dest, u32 room) {
+    const PortWeapon *weapon = port_WeaponAt(bank - 1);
+    const char *path = weapon != NULL && weapon->bank_key[0] != TEXT_END
+                           ? port_ModFind(PORT_MOD_SOUNDS, weapon->bank_key)
+                           : NULL;
+    u32 size = path != NULL ? port_ModFileSize(path) : 0;
+    u32 got;
+
+    if (path == NULL || size > room) {
+        return 0;
+    }
+    got = port_ModReadFile(path, dest, size);
+    if (got != size || port_WeaponBankProblem((const u8 *)dest, size) != NULL) {
+        return 0;
+    }
+    port_Log("weapons: %s's own bank of sounds, sounds/%s.se: %u bytes\n",
+             weapon->key, weapon->bank_key, size);
+    return size;
+}
+
 s32 port_WeaponDropped(s32 index, s32 weapon_id, s32 clan, s32 own) {
     const PortWeapon *weapon = port_WeaponOf(index, weapon_id);
 
@@ -1056,13 +1215,22 @@ s32 port_WeaponReadMotions(s32 set, void *dest) {
 /* The model key of the weapon in a slot's hand (port_weapons.h): his
  * own weapon's model alone, not a second weapon's. */
 const char *port_WeaponHeldModel(s32 slot, s32 weapon_model) {
+    return slot >= 0 && slot < PORT_WEAPON_SIDES
+               ? port_WeaponModelOf(slot, &g_fighters[slot], weapon_model)
+               : NULL;
+}
+
+/* (port_weapons.h) His own weapon's model alone, not a second
+ * weapon's: the weapon model must be the one he holds. */
+const char *port_WeaponModelOf(
+    s32 side, const struct Fighter *fighter, s32 weapon_model) {
     const PortWeapon *weapon;
 
-    if (slot < 0 || slot >= PORT_WEAPON_SIDES ||
-        g_fighters[slot].weapon_model != weapon_model) {
+    if (side < 0 || side >= PORT_WEAPON_SIDES || fighter == NULL ||
+        fighter->weapon_model != weapon_model) {
         return NULL;
     }
-    weapon = port_WeaponOf(slot, g_fighters[slot].weapon_id);
+    weapon = port_WeaponOf(side, fighter->weapon_id);
     return weapon != NULL && weapon->model_key[0] != TEXT_END
                ? weapon->model_key
                : NULL;

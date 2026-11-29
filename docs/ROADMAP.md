@@ -229,10 +229,15 @@ the stage").
     (`tools/bbm_join.py`, lossless: the disc's streams packed again come
     back byte for byte), the kanabo given the broadsword's sounds and
     dropped weapon, and from the player's disc the broadsword's two first
-    blows (`tools/weapon_kanabo.py --motions`). Left: a weapon's place of
+    blows (`tools/weapon_kanabo.py --motions`). Then (2026-11-29): **a
+    weapon's own bank of sounds** (`bank =`, format 4,
+    `tools/weapon_bank.py`; the kanabo's a stand-in of the disc's samples
+    made deeper, `--sounds`), and the mod's weapon **in two on two** (its
+    model in both of a side's fighters' hands and where theirs lie, their
+    sounds and banks). Left: a weapon's place of
     its own on the weapon scroll (room for one, and its art: the owner's
-    look), whether a `weapon_id` of its own is wanted at all, a weapon's
-    own recorded sounds; larger arenas and pieces; the weapons' pages
+    look), whether a `weapon_id` of its own is wanted at all, a recording
+    of the kanabo's own; larger arenas and pieces; the weapons' pages
     ("What is not done yet", "What a stage editor needs next", "What is
     next").
 11. **Menus and UI**: the menus redrawn (the Japanese options of the

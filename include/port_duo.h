@@ -198,6 +198,10 @@ extern struct SoundDef *port_DuoSound(s32 sound, struct SoundDef *def);
 extern void port_DuoObjectLaunched(s32 index, s32 slot);
 extern void port_DuoObjectSounds(s32 index, s32 kind);
 extern void port_DuoObjectSoundsDone(void);
+/* Who of the four threw or dropped object `index` of g_object_pool, or
+ * -1 for no one known (the picture's: a dropped weapon's own model,
+ * port_remaster.h). */
+extern s32 port_DuoObjectOwner(s32 index);
 /* A partner's bank of sounds, open (PORT_DUO_VAB): its head; NULL if not. */
 extern struct SoundVab *port_DuoVab(s32 id);
 /* The stage's banks of sounds are to be loaded again (fight.c,
