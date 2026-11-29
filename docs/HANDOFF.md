@@ -95,6 +95,17 @@ lessons still holds unless this section says otherwise.
 
 ## Next, what needs no owner
 
+- The budget and the HD cloth (2026-11-29, PORT.md, "The budget", "What
+  was stale, and the cloth's ten milliseconds"): `port_budget.py` failed
+  on the cloth with the owner's `fighters` mod, but the cloth's 10 ms was
+  Mesa running the card's compute shaders on the processor; on the RTX
+  3090 the processor's cloth is 0.03 to 0.11 ms and the card's 0.40. The
+  dispatches' time is now `card`, the budget reads the step's thread too
+  (its run-ahead rows had read only the window's), holds `run_ahead 1` to
+  0 and 2 to 1, and says which mods it read. Left: the card's cloth with
+  the fighters' models, 0.40 ms against 0.22 with the old hd mod (a
+  distance field of the body a pose would make the walks a few reads).
+
 - ROADMAP 28, the resync (2026-11-27, NETPLAY.md, section 21): done on
   the port, proved on desyncs made on purpose (`port_net.py resync`,
   `port_net_lobby.py` `relay-resync`, `rooms-resync`,
