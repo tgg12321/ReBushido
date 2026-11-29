@@ -128,7 +128,7 @@ def run(checks):
             for checkpoint, _, _, value, _ in port_art.tour_pokes(mode):
                 checks.true('%s: its poke of %s at a checkpoint of its own' % (mode, value), checkpoint in names)
                 checks.true('%s: %s a value it names' % (mode, value),
-                            value in plan.get('state', {}) or value in ('screen', 'p2_defeated'))
+                            value in plan.get('state', {}) or value in ('screen', 'p2_defeated', 'winner'))
         checks.true('the options are the seventh row with the slash mode shut, the slash mode the seventh open',
                     port_art.OPTIONS_ROW == 6 and port_art.MODE_ROWS['slash'] == 6 and
                     'menu+%d DOWN' % (30 + 30 * 5) in port_art.plan_text('setup') and
@@ -137,6 +137,31 @@ def run(checks):
                     ('movie', 10, 1, 'unlocks', port_art.ALL_UNLOCKS) in port_art.tour_pokes('slash') and
                     port_art.tour_args('slash') == [])
         checks.equal('the endings, eight tours of the ten', sorted(port_art.ENDINGS.values()), list(range(8)))
+        # the runs played to their end: a fight won for each, and the
+        # screen the run ends on
+        for mode, (_, fights, screen, _, _) in port_art.END_RUNS.items():
+            plan = tomllib.loads(port_art.plan_text(mode))
+            names = [c['name'] for c in plan['checkpoint']]
+            checks.true('%s: a fight and its fall for each of its %d, then its %s' % (mode, fights, screen),
+                        all('fight-%d' % n in names and 'won-%d' % n in names for n in range(1, fights + 1)) and
+                        plan['checkpoint'][-2]['when'] == 'screen == %s' % screen)
+            checks.equal('%s: the fall written at each fight' % mode,
+                         sum(1 for p in port_art.tour_pokes(mode) if p[3] == 'p2_defeated'), fights)
+        checks.true('the cards: the card tour has a new card in each slot, the start after it the card it saved on',
+                    port_art.tour_args('card', 'W')[1] == os.path.join('W', 'card-card1.mcd') and
+                    port_art.tour_args('card-boot', 'W')[1] == os.path.join('W', 'card-card1.mcd') and
+                    port_art.AFTER['card-boot'] == 'card' and
+                    port_art.MODES.index('card') < port_art.MODES.index('card-boot'))
+        # the best times written into the save: all ten digits on the slash
+        # mode's page, and on the table after the run, where the run's own
+        # time (00'02"00) puts the third out
+        def shown(frames):
+            return '%02d%02d%02d' % (frames // 1800, frames // 30 % 60, frames % 30 * 100 // 30)
+
+        times = [shown(t) for t in port_art.BEST_TIMES]
+        checks.equal('the best times: all ten digits on the page', set(''.join(times)), set('0123456789'))
+        checks.equal('the best times: all ten digits after the run', set('000200' + ''.join(times[:2])),
+                     set('0123456789'))
         checks.true('the slash mode won fast goes on to the ending of no continue',
                     ('fight', 60, 1, 'clean_unlock', 1) in port_art.tour_pokes('ending-6'))
     finally:

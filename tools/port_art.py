@@ -16,7 +16,9 @@ drawn again at a higher resolution, for the remastered picture
 Linux, or WSL), from the boot through each mode of the top menu, its select
 screens, a fight with its pause menu, the fight's end and the menus after it,
 versus mode's stage pages walked across, all three, the options' pages, the
-slash mode won and the ten endings (MODES; --modes for some), writing every texture
+slash mode won, a group battle, a run against the CPU and a story each played
+to its end, the memory card's pages with a card in, and the ten endings
+(MODES; --modes for some), writing every texture
 the game draws (`--dump-textures`) into one folder, and where each was in
 video memory into its where.txt. A player who would rather play through the
 screens themselves runs the game with `--dump-textures FOLDER` and gives that
@@ -98,10 +100,12 @@ MADE_BY = '''# its pictures and paintings made larger by %s
 # The tours, each a run of its own: each mode of the top menu with its
 # select screens and a fight; `stages`, versus mode's stage pages walked
 # across; `setup`, the options and their pages; `slash`, the slash mode
-# (shut until it is won: opened by the save's unlocks written) to its end; and the
-# endings, `ending-N`, each begun from a fight (below, ENDINGS).
+# (shut until it is won: opened by the save's unlocks written) to its end;
+# the runs played to their end, `*-end` (END_RUNS); the memory card with a
+# card in, `card` and `card-boot`; and the endings, `ending-N`, each begun
+# from a fight (below, ENDINGS).
 MODES = ['story', 'vscpu', 'training', 'vs', 'group', 'link', 'setup', 'stages', 'slash',
-         'ending-0', 'ending-1', 'ending-2', 'ending-3', 'ending-4', 'ending-5', 'ending-6', 'ending-7']
+         'group-end', 'vscpu-end', 'story-end', 'card', 'card-boot', 'ending-0', 'ending-1', 'ending-2', 'ending-3', 'ending-4', 'ending-5', 'ending-6', 'ending-7']
 # The top menu's rows, from the top: each mode is chosen by going down to
 # it. With the slash mode shut (an empty save) the options' row is the
 # seventh, 6; with it open (`slash`) the slash mode is 6.
@@ -277,6 +281,9 @@ SLASH_STATE = '''[state]
 chanbara_count = "g_chanbara_count:u8"
 unlocks = "g_saved_record+0:s32"
 staff_rolls = "g_saved_record+4:u8"
+time_1 = "g_saved_record+12:s32"
+time_2 = "g_saved_record+20:s32"
+time_3 = "g_saved_record+28:s32"
 '''
 # What follows the fight, each screen pressed on from a checkpoint of its
 # own, so that a load that takes another number of frames on another
@@ -303,14 +310,163 @@ after = 300
 shot = false
 '''
 SLASH_PRESSES = ['replay+60 CROSS', 'times+240 CROSS', 'save+120 CROSS']
-SLASH_POKES = [('movie', 10, 1, 'unlocks', ALL_UNLOCKS), ('movie', 10, 1, 'staff_rolls', ALL_STAFF_ROLLS),
-               ('fight', 60, 1, 'chanbara_count', 100), ('fight', 120, 1, 'p2_defeated', 1)]
+# The best times the save holds, written with the unlocks, in frames of a
+# thirtieth of a second (sys.h, FRAMES_PER_SECOND): 01'34"56, 07'38"93
+# and 09'52"96, so that the slash mode's page draws all ten digits, and so
+# does the table after the run, whose own time (00'02"00) puts the third
+# out (memcard.h, TimeRec; a frame is 100/30 of a hundredth)
+BEST_TIMES = [1 * 1800 + 34 * 30 + 17, 7 * 1800 + 38 * 30 + 28, 9 * 1800 + 52 * 30 + 29]
+SLASH_POKES = [('movie', 10, 1, 'unlocks', ALL_UNLOCKS), ('movie', 10, 1, 'staff_rolls', ALL_STAFF_ROLLS)] + [
+    ('movie', 10, 1, 'time_%d' % (i + 1), t) for i, t in enumerate(BEST_TIMES)] + [
+    ('fight', 60, 1, 'chanbara_count', 100), ('fight', 120, 1, 'p2_defeated', 1)]
 
 
-def tour_args(mode):
-    """What the tour's run is given besides its plan."""
+# The runs played to their end (`*-end`): the mode chosen and its select
+# screens pressed through as the other tours do, then each fight won as it
+# begins -- the opponent's fall written (`poke`) a little after it, and Cross
+# pressed every two seconds from there through the replay, the cutscenes,
+# the stage cards and the menus between -- until the screen the run ends
+# on: the group battle's result (three matches of one point), the count of
+# a run against the CPU (with the first six fighters, short of the twenty
+# whose run ends with an ending), the story's ending. Each fight is two
+# checkpoints, so that a henchman of a band who walks in after another is a
+# fight of its own: `won-N` waits for the fall, `fight-N+1` for a fight with
+# both standing.
+END_RUNS = {
+    # mode: (the top menu's row, fights, the screen it ends on, its
+    # state and its pokes at the first fight)
+    'group-end': ('group', 3, 'SCREEN_TEAM_RESULT_UPDATE',
+                  'points_to_win = "g_team_points_to_win:u8"\n', [('points_to_win', 1)]),
+    'vscpu-end': ('vscpu', 3, 'SCREEN_KILL_COUNT_UPDATE', 'opponents = "g_vscpu_count:u8"\n',
+                  [('opponents', 3)]),
+    'story-end': ('story', 40, 'SCREEN_ENDING_UPDATE', '', []),
+}
+# a run's blanks at most
+END_LIMIT = 60000
+# blanks from the top menu that Cross is pressed through the select screens,
+# where a run is over before the other tours' 2600 (`vscpu-end`'s count
+# would be pressed away)
+END_MENU_PRESSES = {'vscpu': 1100}
+# blanks from a fight's first frame to the opponent's fall
+END_FALL = 40
+# Cross after a fall, every this many blanks, so many times
+END_PRESS_EVERY = 120
+END_PRESSES = 12
+END_FIGHT = '''[[checkpoint]]
+name = "fight-%(n)d"
+when = "screen == SCREEN_FIGHT_UPDATE && p1_defeated == 0 && p2_defeated == 0"
+at_frame = true
+within = 6000
+shot = false
+[[checkpoint]]
+name = "won-%(n)d"
+when = "p2_defeated != 0"
+within = 600
+shot = false
+'''
+TEAM_CHECKPOINT = '''[[checkpoint]]
+name = "team"
+when = "menu_page == MENU_PAGE_TEAM_SELECT"
+within = 3000
+shot = false
+'''
+TEAM_DOWNS = [200, 290, 380, 470]
+# the second side's cursor begins on its second fighter and stops at the
+# foot of the list: up to the first, for its third
+TEAM_UPS = [560, 650, 740, 830, 920, 1010]
+END_LAST = '''[[checkpoint]]
+name = "result"
+when = "screen == %(screen)s"
+within = 6000
+shot = false
+[[checkpoint]]
+name = "end"
+after = 900
+shot = false
+'''
+
+# `card`: the options' pages walked as `setup` walks them, with a new card
+# in each slot (formatted and empty, made by the port), so that the memory
+# card's page saves and loads and says so: its messages with a card in
+CARD_MODES = ('card',)
+# Each step from a checkpoint of its own, as the card takes as long as it
+# takes: into the options, the cursor put on the memory card's row (`poke`:
+# its three bits of g_menu_cursors, menu_pages.c, CURSOR_OPTIONS, the rest
+# of that byte nothing) and Cross; on its page (`card`) up to Save and YES
+# (`save`), and back on the page (`saved`); Save again, YES, and YES to
+# writing over the save (`save2`, `saved2`); up to Load, now open, and YES
+# (`load`), and back (`loaded`)
+CARD_PRESSES = (['menu+%d DOWN' % (30 + 30 * i) for i in range(OPTIONS_ROW)] + [
+    'menu+240 CROSS', 'options+300 CROSS', 'card+60 UP', 'card+120 CROSS', 'save+120 CROSS',
+    'saved+120 CROSS', 'save2+120 CROSS', 'save2+300 CROSS',
+    'saved2+120 UP', 'saved2+180 CROSS', 'load+120 CROSS'])
+OPTIONS_ROW_MEMCARD = 3
+CARD_POKES = [('options', 200, 1, 'cursors_high', OPTIONS_ROW_MEMCARD << 2)]
+CARD_STATE = '''[state]
+cursors_high = "g_menu_cursors+1:u8"
+options_step = "g_menu_options_step:s32"
+'''
+CARD_STEPS = [('options', 'menu_page == MENU_PAGE_OPTIONS'), ('card', 'options_step == 1'),
+              ('save', 'menu_page == MENU_PAGE_OPTIONS_SAVE'), ('saved', 'menu_page == MENU_PAGE_OPTIONS'),
+              ('save2', 'menu_page == MENU_PAGE_OPTIONS_SAVE'), ('saved2', 'menu_page == MENU_PAGE_OPTIONS'),
+              ('load', 'menu_page == MENU_PAGE_OPTIONS_LOAD'), ('loaded', 'menu_page == MENU_PAGE_OPTIONS')]
+CARD_AFTER = 300
+CARD_CHECKPOINT = ''.join('''[[checkpoint]]
+name = "%s"
+when = "%s"
+within = 3000
+shot = false
+''' % step for step in CARD_STEPS)
+
+# `card-boot`: the game started with the card `card` saved on (so played
+# after it, AFTER): its question at the start, YES, the save loaded, and the
+# top menu
+AFTER = {'card-boot': 'card'}
+CARD_BOOT_PLAN = '''about = "tools/port_art.py: the screens of card-boot"
+discs = ["port"]
+cards = "new"
+limit = %(limit)d
+input = [
+    "page+30 START", "movie+300 START", "movie+600 CROSS", "movie+900 START", "ask+120 CROSS"
+]
+[[checkpoint]]
+name = "page"
+when = "rb_page == RB_PAGE_UP"
+within = 2000
+shot = false
+[[checkpoint]]
+name = "movie"
+when = "screen == SCREEN_MOVIE"
+within = 1000
+shot = false
+[[checkpoint]]
+name = "ask"
+when = "menu_page == MENU_PAGE_CARD_ASK_LOAD"
+within = 3000
+shot = false
+[[checkpoint]]
+name = "menu"
+when = "screen == SCREEN_MENU_UPDATE && menu_page == MENU_PAGE_TOP"
+within = 3000
+shot = false
+[[checkpoint]]
+name = "end"
+after = 300
+shot = false
+'''
+
+
+def tour_args(mode, work=None):
+    """What the tour's run is given besides its plan: for a tour with
+    cards, new ones in `work`."""
     if mode in ENDINGS:
         return list(ENDING_FIGHT)
+    if mode in CARD_MODES and work:
+        return ['--card1', os.path.join(work, mode + '-card1.mcd'), '--card2', os.path.join(work, mode + '-card2.mcd')]
+    if mode in AFTER and work:
+        # the card the tour before it saved on, and an empty slot
+        return ['--card1', os.path.join(work, AFTER[mode] + '-card1.mcd'),
+                '--card2', os.path.join(work, mode + '-card2.mcd')]
     return []
 
 
@@ -319,6 +475,17 @@ def tour_pokes(mode):
     name, value)]."""
     if mode == 'slash':
         return list(SLASH_POKES)
+    if mode in CARD_MODES:
+        return list(CARD_POKES)
+    if mode in END_RUNS:
+        _, fights, _, _, first = END_RUNS[mode]
+        pokes = [('fight-1', 10, 1, name, value) for name, value in first]
+        for n in range(1, fights + 1):
+            # the fall, and who won: the game's own blow says both
+            # (fighter.c), and the replay and the view of the winner read
+            # the second
+            pokes += [('fight-%d' % n, END_FALL, 1, 'p2_defeated', 1), ('fight-%d' % n, END_FALL, 1, 'winner', 0)]
+        return pokes
     if mode in ENDINGS:
         n = ENDINGS[mode]
         pokes = [('fight', 60, 1, 'ending', n)]
@@ -353,9 +520,57 @@ def plan_text(mode, limit=9000):
     Cross through its select screens, walks in and pauses the fight, fights
     it to its end and presses on through the menus after it; or the
     options' pages walked (`setup`), or an ending begun from a fight."""
-    if mode == 'setup':
-        presses = ['page+30 START', 'movie+300 START', 'movie+600 CROSS', 'movie+900 START'] + SETUP_PRESSES
-        return SETUP_PLAN % {'limit': limit, 'presses': ',\n'.join('    "%s"' % p for p in presses)}
+    if mode in AFTER:
+        return CARD_BOOT_PLAN % {'limit': limit}
+    if mode == 'setup' or mode in CARD_MODES:
+        presses = ['page+30 START', 'movie+300 START', 'movie+600 CROSS', 'movie+900 START']
+        presses += CARD_PRESSES if mode in CARD_MODES else SETUP_PRESSES
+        text = SETUP_PLAN % {'limit': limit, 'presses': ',\n'.join('    "%s"' % p for p in presses)}
+        if mode in CARD_MODES:
+            first = '[[checkpoint]]\nname = "page"'
+            end = '[[checkpoint]]\nname = "end"'
+            text = text.replace('the screens of setup', 'the screens of %s' % mode).replace(
+                'cards = "none"', 'cards = "new"').replace(first, CARD_STATE + first).replace(
+                end, CARD_CHECKPOINT + end).replace('after = 3600', 'after = %d' % CARD_AFTER)
+        return text
+    if mode in END_RUNS:
+        menu_mode, fights, screen, state, _ = END_RUNS[mode]
+        limit = max(limit, END_LIMIT)
+        row = MODE_ROWS[menu_mode]
+        presses = ['page+30 START', 'movie+300 START', 'movie+600 CROSS', 'movie+900 START']
+        presses += ['menu+%d DOWN' % (30 + 30 * i) for i in range(row)]
+        presses.append('menu+%d CROSS' % (60 + 30 * row))
+        # the select screens pressed through until the first fight, short
+        # of a run that is over before the other tours stop pressing
+        for t in range(300, END_MENU_PRESSES.get(menu_mode, 2600), 90):
+            presses.append('menu+%d CROSS' % t)
+            if menu_mode in TWO_PADS:
+                presses.append('menu+%d P2 CROSS' % (t + 20))
+        between = ''
+        if menu_mode == 'group':
+            # each side's three picked one under another: the cursor stays
+            # on a fighter picked, which Cross cannot pick again
+            between = TEAM_CHECKPOINT
+            for t in TEAM_DOWNS:
+                presses += ['team+%d DOWN' % t, 'team+%d P2 DOWN' % (t + 20)]
+            presses += ['team+%d P2 UP' % (t + 20) for t in TEAM_UPS]
+        for n in range(1, fights + 1):
+            between += END_FIGHT % {'n': n}
+            if n == fights and menu_mode in ('group', 'vscpu'):
+                # the last fight goes on to the result by itself, which
+                # Cross would leave at once
+                continue
+            for k in range(1, END_PRESSES + 1):
+                presses.append('won-%d+%d CROSS' % (n, END_PRESS_EVERY * k))
+                if menu_mode in TWO_PADS:
+                    presses.append('won-%d+%d P2 CROSS' % (n, END_PRESS_EVERY * k + 20))
+        presses += ['result+300 CROSS']
+        text = PLAN % {'mode': mode, 'limit': limit, 'end': 0, 'between': '',
+                       'state': '[state]\n' + state if state else '',
+                       'presses': ',\n'.join('    "%s"' % p for p in presses)}
+        # the fights in place of the one fight and its end
+        cut = text.index('[[checkpoint]]\nname = "fight"\n')
+        return text[:cut] + between + END_LAST % {'screen': screen}
     if mode == 'slash':
         # the top menu's row and the select screens as the other modes',
         # then the fight won as it begins (SLASH_POKES) and the screens
@@ -435,7 +650,12 @@ def dump(args):
     lines = set()
     while waiting or running:
         while waiting and len(running) < DUMP_JOBS:
-            mode = waiting.pop(0)
+            # a tour that needs one before it waits for it to end
+            ready = [m for m in waiting if AFTER.get(m) not in waiting + [r[0] for r in running]]
+            if not ready:
+                break
+            mode = ready[0]
+            waiting.remove(mode)
             plan = os.path.join(work, mode + '.plan')
             with open(plan, 'w', encoding='utf-8', newline='\n') as f:
                 f.write('\n'.join(plan_lines(mode, playtest, names, work)) + '\n')
@@ -445,7 +665,7 @@ def dump(args):
             # with no mods, so that every texture is written out, the
             # built-in mods' own among them
             cmd = [program, '--image', args.image, '--plan', plan, '--out', out, '--graphics', 'remastered',
-                   '--gl-scale', '1', '--mods', empty, '--dump-textures', args.dump] + tour_args(mode)
+                   '--gl-scale', '1', '--mods', empty, '--dump-textures', args.dump] + tour_args(mode, work)
             running.append((mode, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT), log))
         mode, process, log = running.pop(0)
         process.wait()

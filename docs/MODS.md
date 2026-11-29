@@ -602,14 +602,14 @@ says otherwise; its order is -100, as the English menu's.
 | The menu after a fight | Rematch, Return to Sub Menu, Return to Top Menu |
 | The top menu's captions | Story Mode, Vs. CPU Mode, Training Mode, Vs. Mode, Group Battle Mode, Link Mode, Option Menu, and the second ones under the picture (Battle of the Two Schools, Trust Your Skills, Master Your Weapon, Select Battle Stage, May the Best School Win, 2 Player Link Battle, Other Options); Side View and POV on their panel |
 | The select screens | Select Character, Select Weapon, Select School, and Select Battle Stage, its "Battle Stage" in the titles' look; every fighter's name, the fourteen every unlock brings among them; every weapon's name (Katana, Nodachi, Long Sword, Broadsword, Naginata, Yari); the stages' names on all three pages and ( Map 1 ), ( Map 2 ) (the game's own reads ( Map ? )), ( Map 3 ) |
-| The group battle | its page (Group Battle Mode, Number of Entries, Match, Time Limit, Start, Return to Top Menu, and the values: 1 point, 3 point, 3 4 5, 60 120 sec); the teams' names; 1ST 2ND 3RD in each colour; the fighters and the weapons in the list's black and the sides' blue and red, and its small Select Weapon; the card before the battle and after each (the sides, 1ST 2ND 3RD, and every fighter's name, the twenty of the game's sheet of them) -- each name in each colour that one group battle's picks showed (a name in a colour no run has shown yet is still the game's); WINS, KILLS |
+| The group battle | its page (Group Battle Mode, Number of Entries, Match, Time Limit, Start, Return to Top Menu, and the values: 1 point, 3 point, 3 4 5, 60 120 sec); the teams' names; 1ST 2ND 3RD in each colour; the fighters and the weapons in the list's black and the sides' blue and red, and its small Select Weapon; the card before the battle and after each (the sides, 1ST 2ND 3RD, and every fighter's name, the twenty of the game's sheet of them) -- each name in each colour that one group battle's picks showed (a name in a colour no run has shown yet is still the game's); WINS, KILLS; the names of a team picked whole, in their own blue and red; IPPON and WARNING on the strip, IPPON under 一本; the schools' names 鳴鏡 and 捨陰 on the result's table |
 | The training mode | Training Mode, Practice, Practice Round, Return to Top Menu and the six lines under them; the Select button's page (Attack, Dash) |
 | The story | the narration that opens it (Off the sea of Setonaikai ...); the stage card (Next Battle Stage, Battle Stage, Outside the Meikyokan) |
-| The memory card | Checking Memory Card, Please wait, Do not remove Memory Card; Memory Card has been removed; Save current data on Memory Card? YES / NO |
+| The memory card | Checking Memory Card, Please wait, Do not remove Memory Card; Memory Card has been removed; Save current data on Memory Card? YES / NO; and with a card in: Loading and Saving with their Please wait and Do not remove Memory Card, Load completed, Save completed, Overwrite data? Previous data will be erased, and Load data from Memory Card? as the game starts with a save on it |
 | The options (setup) | Option Menu and its rows (Monitor, Difficulty, Music, Memory Card, Key Configuration, Return to Top Menu) in white and in the cursor's gold, and their choices (Color, B&W, Hard, Easy, On, Off); the memory card's page (Memory Card, Load Data, Save Data, Return); the key configuration (Key Configuration, 1P and 2P with their rules, Frontal Attack, Reverse Attack, Change Stance, Default, Custom, and EXIT, N/A and OK on their panels) |
-| The slash mode | Slash Mode, the top menu's caption and its page's title; 100 Kills Time Trial Records; its banner, 100 Kills Time Trial |
+| The slash mode | Slash Mode, the top menu's caption and its page's title; 100 Kills Time Trial Records; its banner, 100 Kills Time Trial; the best times' digits, all ten, on its page and on the table after a run |
 | The staff roll | every heading and name of it, Square's upright and the Lightweight staff's leant as the game's italic is (the face has no italic of its own: `text(slant=)`) |
-| Elsewhere | the fight's digits 0 to 9 (5 to 9 the slash mode's clock reaches), on and off, Frontal and Reverse; REMATCH, under the story's 再戦 |
+| Elsewhere | the fight's digits 0 to 9 (5 to 9 the slash mode's clock reaches), on and off, Frontal and Reverse; REMATCH, under the story's 再戦; Kills Completed!, the count of a run against the CPU |
 | ReBushido's options page | every character of the built-in font (`font.c`), eight by eight and the seven by seven its larger text reads |
 
 **How it is made.** `python tools/port_ui.py` draws the pictures into
@@ -861,24 +861,43 @@ frames and icons as well). `--check` ends 1 if a texture is `NONE`;
 `--sheet` draws each tour's of no replacement and of the art's lettering
 with their keys. A tour that ended short of its screens says so.
 
+The tours with **runs played to their end** (2026-11-28, `*-end`) win
+each fight as it begins: the opponent's fall and the winner written into
+the game's memory a little after its first frame (`poke`, as the endings'
+tours begin theirs), and Cross every two seconds through what follows --
+the replay, the cutscenes, the stage cards, the menus -- to the screen the
+run ends on: `group-end` a group battle of three matches of one point to
+its result (`SCREEN_TEAM_RESULT`) and its ending, `vscpu-end` a run
+against the CPU of three opponents to its count (Kills Completed!), and
+`story-end` the first fighter's story, its forty fights, to its ending.
+The **memory card's** pages with a card in are `card`, the options'
+memory card page with a new card in each slot (save, save again over it,
+load), and `card-boot`, the game started with the card `card` saved on
+(its question, the load): the one tour that waits for another. The
+`slash` tour writes three best times into the save as the menu begins
+(01'34"56, 07'38"93, 09'52"96), so its page and the table after the run
+draw all ten digits.
+
 With the art built from the same dump every texture the tours draw has a
-replacement (2026-11-22: 1,591 textures; 567 the built-in mods', 883 the
-art's, 141 small). So the gap it shows is what the tours
-do not reach, which no tool can list, or an art mod made before a tour was
-added: the art of a disc made before the options, the slash mode and the
-endings were toured has 159 `NONE` of them. What no tour reaches:
+replacement (2026-11-28: 1,981 textures, of the 22 tours; 665 the built-in
+mods', 1,136 the art's, 180 small; `report --check` ends 0). An art mod made before a tour
+was added has `NONE` of what it draws: one made before the runs to their
+end and the card had 275 (2026-11-28), most of them the story's stages
+and fighters, which the art of a new dump has. What is still the art's
+and is lettering: **the endings' pictures** (their titles, an English
+line, a kanji line and its reading, cut into 64 by 64 sprites of one
+page for the two endings of a side), **the brushed titles** (一本, 再戦,
+弐, 壱: pictures more than letters), the select screens' weapons'
+names in katakana, and the kill count's large digits but the one a tour
+draws. What no tour reaches:
 
 - **the link cable's picture** and a link battle: the port has no link
   cable;
-- **a group battle played to its end**: its endings are the
-  `ending-4` and `ending-5` tours', but its result screen
-  (`SCREEN_TEAM_RESULT`) is not toured;
-- **a run against the CPU played to its end**, and its kill count, and
-  **the story past its first fight** (its later stage cards, cutscenes and
-  interludes): the tours stop after one fight;
-- **the memory card's pages with a card in** (load, save and their
-  messages): every tour runs with no card, so that a run is the same on any
-  PC;
+- **the other fighters' stories** and their stages, cutscenes and
+  endings past what the endings' tours show: `story-end` plays the first
+  one's;
+- **a run against the CPU lost**, and a group battle drawn;
+- **an unformatted card** and its question;
 - **the debug menu**, which no player reaches.
 
 ## The title picture

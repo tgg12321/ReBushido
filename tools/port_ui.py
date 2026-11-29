@@ -1486,6 +1486,131 @@ BLOCKS = [
         ('64x10-4-bf5f976697e035d8', 0, 0), ('26x10-4-eb04d7182efe1d56', 64, 0),
     ]),
     # -- end of a fight begun again (story) --
+    # -- the memory card with a card in (card, card-boot) --
+    # Loading / Please wait / Do not remove Memory Card, Load completed,
+    # Overwrite data? / Previous data will be erased, Saving / Please wait /
+    # Do not remove Memory Card (whose "ry Card" is the first's piece)
+    block((253, 252), [
+        text('Loading', [(0, 1, 71, 13)], 'sans', 'shadow', (199, 199, 199), (174, 174, 174), (16, 16, 16), screen='card'),
+        text('Please wait', [(0, 15, 103, 25)], 'sans', 'shadow', (211, 211, 211), (208, 208, 208), (16, 16, 16), screen='card'),
+        text('Do not remove Memory Card', [(0, 29, 253, 41)], 'sans', 'shadow', (180, 180, 180), (172, 172, 172), (16, 16, 16), screen='card'),
+        text('Load completed', [(0, 113, 141, 125)], 'sans', 'shadow', (199, 199, 199), (174, 174, 174), (16, 16, 16), screen='card'),
+        text('Overwrite data?', [(0, 169, 142, 179)], 'sans', 'shadow', (199, 199, 199), (174, 174, 174), (16, 16, 16), screen='card'),
+        text('Previous data will be erased', [(0, 183, 249, 193)], 'sans', 'shadow', (199, 199, 199), (174, 174, 174),
+             (16, 16, 16), screen='card'),
+        text('Saving', [(0, 211, 61, 223)], 'sans', 'shadow', (199, 199, 199), (174, 174, 174), (16, 16, 16), screen='card'),
+        text('Please wait', [(0, 225, 103, 235)], 'sans', 'shadow', (211, 211, 211), (208, 208, 208), (16, 16, 16), screen='card'),
+        text('Do not remove Memory Card', [(0, 239, 253, 251)], 'sans', 'shadow', (180, 180, 180), (172, 172, 172),
+             (16, 16, 16), screen='card'),
+    ], [
+        ('64x42-4-5330238da010fb3c', 0, 0), ('64x42-4-44f76702f45de5de', 64, 0), ('64x42-4-37103d619631e4ed', 128, 0),
+        ('61x42-4-b69cf32f6e9b7b74', 192, 0), ('64x14-4-97e6038e6f680746', 0, 112), ('64x14-4-40f786268665120b', 64, 112),
+        ('13x14-4-6dde198d013fd667', 128, 112), ('64x28-4-eea037b8fcebf64f', 0, 168), ('64x28-4-808e60a526aede4e', 64, 168),
+        ('64x28-4-78d4462cd061011d', 128, 168), ('57x28-4-0632cc7ffaec56ef', 192, 168), ('64x42-4-54b3c21d037b7420', 0, 210),
+        ('64x42-4-719382a24b8ef236', 64, 210), ('64x42-4-41e494351e6b8cf8', 128, 210),
+    ]),
+    # Save completed / Load data from Memory Card? (the question as the
+    # game starts with a save on the card)
+    block((212, 182), [
+        text('Save completed', [(0, 1, 143, 13)], 'sans', 'shadow', (199, 199, 199), (174, 174, 174), (16, 16, 16), screen='card'),
+        text('Load data from Memory', [(0, 155, 212, 167)], 'sans', 'shadow', (199, 199, 199), (174, 174, 174),
+             (16, 16, 16), screen='card'),
+        text('Card?', [(2, 169, 55, 179)], 'sans', 'shadow', (199, 199, 199), (174, 174, 174), (16, 16, 16), screen='card'),
+    ], [
+        ('64x16-4-728920866ea56aae', 0, 0), ('64x16-4-349934b058436ccc', 64, 0), ('15x16-4-f4dc85be640bace6', 128, 0),
+        ('64x14-4-e558978861910ddc', 0, 154), ('64x14-4-63f51975a4af2269', 64, 154), ('64x14-4-907a35ca72ec7683', 128, 154),
+        ('20x14-4-d053d186b191a84d', 192, 154), ('55x14-4-6800f840d1aa1885', 0, 168),
+    ]),
+    # -- end of the memory card with a card in (card, card-boot) --
+    # -- the runs played to their end (group-end, vscpu-end, story-end) --
+    # MIKADO / TATSUMI, KAUN / JO: the group battle's names of a team
+    # picked whole, a colour table of their own
+    block((62, 22), [
+        text('MIKADO', [(1, 1, 58, 10)], 'thin', 'plain', (120, 109, 180), (117, 105, 180), (0, 0, 0)),
+        text('TATSUMI', [(1, 12, 61, 21)], 'thin', 'plain', (119, 108, 180), (106, 96, 180), (0, 0, 0)),
+    ], [
+        ('59x11-4-afe7bc74527d8d35', 0, 0), ('62x11-4-cd278c880a21a1c9', 0, 11),
+    ]),
+    block((46, 77), [
+        text('KAUN', [(1, 1, 39, 10)], 'thin', 'plain', (181, 86, 70), (185, 105, 89), (0, 0, 0)),
+        text('JO', [(25, 67, 45, 76)], 'thin', 'plain', (187, 117, 101), (188, 122, 106), (0, 0, 0)),
+    ], [
+        ('40x11-4-2c1580ef82438b12', 0, 0), ('22x11-4-ced3254afff3c68d', 24, 66),
+    ]),
+    # IPPON / WARNING (the group battle's strip)
+    block((64, 28), [
+        text('IPPON', [(1, 1, 41, 13)], 'sans', 'edge', (217, 217, 217), (171, 171, 171), (0, 0, 0), screen='group'),
+        text('WARNING', [(1, 15, 63, 27)], 'sans', 'edge', (197, 197, 197), (155, 155, 155), (0, 0, 0), screen='group'),
+    ], [
+        ('60x14-4-5298712b11c7286e', 0, 0), ('64x14-4-a7c47ea53c9fd861', 0, 14),
+    ]),
+    # IPPON (under the group battle's 一本, a point)
+    block((56, 10), [
+        text('IPPON', [(0, 0, 56, 10)], 'sans', 'edge', (220, 220, 220), (181, 181, 181), (0, 0, 0), screen='group'),
+    ], [
+        ('56x10-4-e5dfb832d2b811c4', 0, 0),
+    ]),
+    # Kills Completed! (the count of a run against the CPU, after its
+    # number: the number is the large digits', the art's)
+    block((256, 80), [
+        text('Kills Completed!', [(2, 0, 256, 40), (0, 40, 132, 80)], 'heavy', 'edge', (255, 255, 0), (220, 192, 0),
+             (49, 4, 0), screen='kills'),
+    ], [
+        ('192x40-4-42bda0e1116e972c', 0, 0), ('64x40-4-e90d64d31ecab77e', 192, 0), ('136x40-4-89fb483b49b9fcc1', 0, 40),
+    ]),
+    # -- end of the runs played to their end (group-end, vscpu-end, story-end) --
+    # -- the best times' digits (slash) --
+    # 0123456789: the best times' digits (the slash mode's page)
+    block((240, 16), [
+        text('0', [(2, 2, 22, 14)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('1', [(28, 2, 43, 14)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('2', [(50, 2, 70, 14)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('3', [(74, 2, 94, 14)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('4', [(97, 2, 118, 14)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('5', [(122, 2, 142, 14)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('6', [(146, 2, 166, 14)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('7', [(171, 2, 189, 14)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('8', [(194, 2, 214, 14)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('9', [(219, 2, 239, 14)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+    ], [
+        ('24x16-4-6c365c60b3b86d89', 0, 0), ('24x16-4-283d6ffc088d41e2', 24, 0), ('24x16-4-4999e89f0b856746', 48, 0),
+        ('24x16-4-becba8bad6beea4a', 72, 0), ('24x16-4-e00d6ca2291cf117', 96, 0), ('24x16-4-8c6965b8f09ff961', 120, 0),
+        ('24x16-4-ad883cc2a516f9f8', 144, 0), ('24x16-4-ba97c4cffeb3695e', 168, 0), ('24x16-4-fd22500ce7d02aae', 192, 0),
+        ('24x16-4-f562682a2d06ede7', 216, 0),
+    ]),
+    # 0123456789: the best times' digits (the table after a run)
+    block((240, 12), [
+        text('0', [(2, 0, 22, 12)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('1', [(28, 0, 43, 12)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('2', [(50, 0, 70, 12)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('3', [(74, 0, 94, 12)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('4', [(97, 0, 118, 12)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('5', [(122, 0, 142, 12)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('6', [(146, 0, 166, 12)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('7', [(171, 0, 189, 12)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('8', [(194, 0, 214, 12)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+        text('9', [(219, 0, 239, 12)], 'serif', 'edge', (193, 193, 249), (162, 161, 209), (30, 30, 44), screen='times'),
+    ], [
+        ('24x12-4-d8cff364522ddd0d', 0, 0), ('24x12-4-91f944e072b5ec7e', 24, 0), ('24x12-4-2ab0ca781cbeee72', 48, 0),
+        ('24x12-4-61f018647f6c53ee', 72, 0), ('24x12-4-33bcde71d6c8bf7b', 96, 0), ('24x12-4-835219f40186e975', 120, 0),
+        ('24x12-4-c263c8681eceaabc', 144, 0), ('24x12-4-3963b82dfd76b89a', 168, 0), ('24x12-4-00c1c905048a9dca', 192, 0),
+        ('24x12-4-2977448e536fdcfb', 216, 0),
+    ]),
+    # -- end of the best times' digits (slash) --
+    # -- the Japanese titles (group-end) --
+    # (the brushed ones, 一本 and 再戦, are pictures, and stay the art's)
+    # 鳴鏡 / 捨陰 (the two schools, Narukagami and Shainto: the group
+    # battle's table, their names in English over them)
+    block((134, 64), [
+        text('鳴鏡', [(0, 3, 134, 29)], 'heavy', 'edge', (234, 234, 234), (255, 255, 255), (102, 102, 102),
+             screen='titles'),
+        text('捨陰', [(0, 35, 133, 61)], 'heavy', 'edge', (240, 240, 240), (255, 255, 255), (104, 104, 104),
+             screen='titles'),
+    ], [
+        ('64x32-4-9553ae2c8b79350d', 0, 0), ('64x32-4-734afada0c3573f0', 64, 0), ('6x32-4-72aaff51f39c5e20', 128, 0),
+        ('64x32-4-fe33515fcb989958', 0, 32), ('64x32-4-e91bbfe342a6a71d', 64, 32), ('6x32-4-870ddf064330219a', 128, 32),
+    ]),
+    # -- end of the Japanese titles (group-end) --
 ]
 
 # The built-in font's characters: each key, eight by eight and seven by
