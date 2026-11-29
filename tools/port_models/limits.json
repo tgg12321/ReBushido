@@ -13,6 +13,8 @@
   "silhouette_every": 12,
   "self_intersection_frames": 6,
   "self_intersection_share": 0.002,
+  "motion_clipping_of_game": 1.01,
+  "motion_clipping_share": 0.002,
   "budgets": {
     "lod0": {"triangles": 40000, "vertices": 32000},
     "lod1": {"triangles": 12000, "vertices": 9000},

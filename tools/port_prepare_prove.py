@@ -170,13 +170,9 @@ def run_developer(image, out):
               os.path.join(mods, 'art')],
              [sys.executable, 'tools/port_stage_hd.py', 'build', '--dump', os.path.join(dev, 'stage-dump'), '--out',
               os.path.join(mods, 'stages-hd')]]
-    ref = os.path.join(dev, 'fighters-ref')
-    for name, model, joints in port_prepare.FIGHTERS:
-        steps.append([sys.executable, 'tools/fighter_export.py', '--image', image, '--models', str(model), '--out',
-                      ref])
-        steps.append([sys.executable, 'tools/port_models/geometry.py', os.path.join(ref, name + '.glb'),
-                      os.path.join(mods, 'fighters', 'models', name + '.glb'), '--passes',
-                      str(port_prepare.FIGHTER_PASSES), '--joints', joints])
+    os.makedirs(os.path.join(mods, 'fighters', 'models'), exist_ok=True)
+    steps += [cmd for _, cmd in port_prepare.fighter_steps('tools', image, os.path.join(dev, 'fighters-ref'),
+                                                           os.path.join(mods, 'fighters', 'models'))]
     for cmd in steps:
         proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
         if proc.returncode != 0:
@@ -234,7 +230,7 @@ def main():
             ok = False
         ok = compare(name, sums(os.path.join(made, name)), sums(os.path.join(want, name))) and ok
     owner = os.path.join(main_checkout(), 'tmp', 'mods')
-    for name, _, _ in port_prepare.FIGHTERS:
+    for name, _, _, _ in port_prepare.FIGHTERS:
         theirs = os.path.join(owner, 'fighters', 'models', name + '.glb')
         if os.path.isfile(theirs):
             mine = sums(os.path.join(made, 'fighters', 'models')).get(name + '.glb')

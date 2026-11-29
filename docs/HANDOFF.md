@@ -291,7 +291,8 @@ session's); how to play is [`PLAYING.md`](PLAYING.md); online play is
   first start rebuilds `mods/art` and `mods/stages-hd` from the disc,
   about 3.5 minutes; the old ones had been emptied by a cleanup on
   2026-11-19 and are gone) and `mods/fighters` (Tatsumi's geometry-only
-  model, geo-01).
+  model, geo-01; every fighter's since 2026-11-28, made into the main
+  checkout's `tmp/mods/fighters/`, for the next `tools/owner_copy.py`).
 - **Releases** are the owner's, on GitHub Releases (2026-11-20): players
   and testers get builds from there; no hand-made test zips. None is
   published yet. The lobby on the VPS is version 2 (rooms of several,
@@ -614,9 +615,10 @@ lighting overhaul".
    one-in-a-hundred late first picture is ever seen, and full screen
    against a window.
 5. **Faces and hands** of the HD fighters (ROADMAP 19: the pipeline and
-   its checks are in, `tools/port_models/`, and Tatsumi is remade; the
-   other fighters are left); the chanbara, henchman and practice tints
-   never reached in a fight.
+   its checks are in, `tools/port_models/`; every fighter has had the
+   geometry-only pass, 2026-11-28, pictures in the main checkout's
+   `tmp/hd-fighters/`; a remade pass of the others waits on the owner);
+   the chanbara, henchman and practice tints never reached in a fight.
 6. **New weapons**, **2D still only upscaled**, and the older items: as
    in ROADMAP.md.
 

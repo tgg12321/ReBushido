@@ -488,9 +488,14 @@ the stage").
     **The joints blended** (2026-11-25; PORT.md, "The joints blended"):
     the renderer bends every model's shoulders, elbows, waist, hips and
     knees as one skin by dual quaternions, the head, hands and feet
-    rigid, `joints = blended|rigid`. Left: the clipping, which is the
-    game's own; the other fighters (`tools/port_models/README.md`); the port
-    choosing among the levels of detail.
+    rigid, `joints = blended|rigid`. **Every fighter's geometry mended**
+    (2026-11-28; PORT.md, "Every fighter's geometry mended"): the
+    geometry-only pass of Tatsumi given to all eighteen models, each held
+    by the checks over his own motions, a new one among them that no
+    fighter clips more in motion than the game's own model. Left: the
+    clipping, which is the game's own; the remade pass (a smooth mesh, the
+    texture cleaned) for the others, if the owner wants it after all; the
+    port choosing among the levels of detail.
 20. **Time of day and many lights** (the owner, 2026-11-19: the sun must
     not be every stage's only light): each stage gets a time-of-day
     choice on the stage select (dawn, day, dusk, night, and the stage's

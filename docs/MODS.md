@@ -138,7 +138,8 @@ the stages loaded: stage 17
   work), seven runs of the art's tour at once and the 38 stages' tours six
   at once, on a window never shown, on the PC's graphics card. Then the
   same `build` functions the developer tools call, and fighter_export and
-  geometry for Tatsumi. Each mod is written in `prepare-work/` and moved into
+  geometry for every fighter (`FIGHTERS`; eighteen models, 2026-11-28).
+  Each mod is written in `prepare-work/` and moved into
   `mods/` whole, `made-from-disc.txt` beside its `mod.txt`; when all three
   are made `prepare-work/` goes.
 - **Skipped and resumed.** Escape, or a controller's B, Back or Start, ends
@@ -152,7 +153,7 @@ the stages loaded: stage 17
   byte for byte what the developer tools make (`tools/port_prepare_prove.py`
   unpacks the zip into a folder of its own, runs its program with no Python
   on PATH and SDL's dummy drivers, makes the three again by the developer
-  tools, and compares every file; the fighter with the owner's
+  tools, and compares every file; the fighters with the owner's
   `tmp/mods/fighters/` too). Three things had to be held for it:
   the program's runs play with the prover's settings, not the window's
   (the window's stage select in every mode and its fight music took the
@@ -165,7 +166,7 @@ the stages loaded: stage 17
   another of its kernels differed in 40 of 955 pages; Nehalem's runs on
   every processor numpy runs on. numpy's own code for each processor
   (`NPY_DISABLE_CPU_FEATURES=X86_V3`, as a PC without AVX2 runs it) gives
-  the art and the stages the same bytes; the fighter's model, whose
+  the art and the stages the same bytes; the fighters' models, whose
   vertices are floats written to the last bit, is the same on every PC
   with AVX2 and FMA (any of the last ten years) and differs in a few of
   its floats on one without. The art's pictures and paintings made by the
@@ -177,7 +178,9 @@ the stages loaded: stage 17
 - **Time and room**, measured on the owner's PC (Ryzen 9 9950X3D, its own
   graphics card): 205 seconds in all; the art 63 (50 of them the seven
   runs that dump), the stages 139 (75 dumping, 64 making the 955 pages
-  larger, six at once), the fighter 3. `prepare-work/` holds about 500 MB
+  larger, six at once), the fighter 3 (Tatsumi alone; the eighteen of
+  2026-11-28 took 59 seconds on the owner's PC while it was loaded with
+  other work, one after another). `prepare-work/` holds about 500 MB
   while it works; the mods are 190 MB (the art 29, the stages 160). With
   the art's learned upscaler (2026-11-20, an RTX 3090): the art's `build`
   17 seconds (the model 6 of them), the art 39 MB; the whole first start,
