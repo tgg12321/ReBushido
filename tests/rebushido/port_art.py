@@ -193,8 +193,22 @@ def run(checks):
                 port_art.END_RUNS[mode][:3] == ('story', fights, 'SCREEN_ENDING_UPDATE') and
                 ('menu', port_art.STORY_PICK_FROM, port_art.STORY_PICK_BLANKS, 'pick', fighter)
                 in port_art.tour_pokes(mode) and 'g_game_settings+0:u8' in port_art.plan_text(mode))
-        checks.equal("the stories: sixteen fighters' besides the first (Gengoro's left out)",
-                     len(port_art.STORIES), 16)
+        checks.equal("the stories: the seventeen fighters' besides the first",
+                     len(port_art.STORIES), 17)
+        # Gengoro's, written out as the play test that holds the port past
+        # the original's overwritten primitives: the tour's presses, pokes
+        # and checkpoints, whatever the tour becomes
+        import tomllib
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'play',
+                               'gengoro_story.toml'), 'rb') as f:
+            written = tomllib.load(f)
+        tour = tomllib.loads(port_art.plan_text('story-end-gengoro'))
+        pokes = ['%s+%d %s=%d%s' % (cp, after, name, value, ' hold %d' % hold if hold > 1 else '')
+                 for cp, after, hold, name, value in port_art.tour_pokes('story-end-gengoro')]
+        checks.true("tests/play/gengoro_story.toml: the tour story-end-gengoro's presses, pokes and checkpoints",
+                    written['input'] == tour['input'] and written['poke'] == pokes and
+                    [cp['name'] for cp in written['checkpoint']] == [cp['name'] for cp in tour['checkpoint']] and
+                    written['state'] == tour['state'] and written['limit'] == tour['limit'])
         checks.true('the cards: the card tour has a new card in each slot, the start after it the card it saved on',
                     port_art.tour_args('card', 'W')[1] == os.path.join('W', 'card-card1.mcd') and
                     port_art.tour_args('card-boot', 'W')[1] == os.path.join('W', 'card-card1.mcd') and

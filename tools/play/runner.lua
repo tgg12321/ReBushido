@@ -98,6 +98,9 @@ local limit, stall, alive_at, text_lo, text_hi = 0, 1800, nil, 0, 0
 local movie_at, movie_value
 local no_cards = false
 local vars, checkpoints, presses, dumps, snaps = {}, {}, {}, {}, {}
+-- The values written into the game's memory (`poke`), each on a run of
+-- blanks from its checkpoint: first and last are nil until it is reached.
+local pokes = {}
 local due = {} -- [frame] = {{pad, button, down}, ...}
 local next_cp, last_cp_frame = 1, 0
 -- The game's own frames: where one begins, how many have begun, how many
@@ -118,6 +121,16 @@ local function read(addr, size, signed)
     for i = size - 1, 0, -1 do v = v * 256 + base[at + i] end
     if signed and v >= 2 ^ (size * 8 - 1) then v = v - 2 ^ (size * 8) end
     return v
+end
+
+-- VALUE written into the console's memory at ADDR, SIZE bytes of it.
+local function write(addr, size, value)
+    local base, at = mem, bit.band(addr, 0x1FFFFF)
+    if bit.rshift(addr, 12) == 0x1F800 then base, at = scratch, bit.band(addr, 0x3FF) end
+    for i = 0, size - 1 do
+        base[at + i] = value % 256
+        value = math.floor(value / 256)
+    end
 end
 
 -- SIZE bytes of the console's memory from ADDR, as a string.
@@ -177,6 +190,9 @@ local function load_plan()
         elseif kind == 'in' then
             presses[#presses + 1] = {cp = tonumber(w[2]), offset = tonumber(w[3]), pad = tonumber(w[4]),
                                      button = w[5], hold = tonumber(w[6]), frames = w[7] == 'f'}
+        elseif kind == 'poke' then
+            pokes[#pokes + 1] = {cp = tonumber(w[2]), offset = tonumber(w[3]), hold = tonumber(w[4]),
+                                 addr = tonumber(w[5]), size = tonumber(w[6]), value = tonumber(w[7])}
         elseif kind == 'cp' then
             local what = tonumber(w[3])
             local cp = {name = w[2], shot = bit.band(what, 1) ~= 0, snap = bit.band(what, 2) ~= 0,
@@ -280,6 +296,9 @@ local function schedule(cp_index, from)
             table.insert(list[up], {p.pad, p.button, false})
         end
     end
+    for _, p in ipairs(pokes) do
+        if p.cp == cp_index then p.first, p.last = from + p.offset, from + p.offset + p.hold - 1 end
+    end
     -- a press no frame after a checkpoint that a frame reached: now
     if due_game[game_frame] then
         press_all(due_game[game_frame])
@@ -356,6 +375,10 @@ local on_blank = guarded(function()
     if list then
         press_all(list)
         due[frame] = nil
+    end
+    -- the values due at this blank, as the port writes them (plan.c)
+    for _, p in ipairs(pokes) do
+        if p.first and frame >= p.first and frame <= p.last then write(p.addr, p.size, p.value) end
     end
 
     if not take_checkpoints('blank') then return end

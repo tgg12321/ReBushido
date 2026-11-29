@@ -424,7 +424,7 @@ class Test:
         data = load_toml(path)
         unknown = set(data) - {"about", "discs", "limit", "stall", "seconds", "input", "compare", "state",
                                "checkpoint", "cards", "frames_from", "dump", "common_state", "snapshot",
-                               "port_gpu"}
+                               "port_gpu", "poke"}
         if unknown:
             raise TestError("not understood: %s" % ", ".join(sorted(unknown)))
         self.about = data.get("about", "")
@@ -437,6 +437,9 @@ class Test:
         self.stall = int(data.get("stall", 1800))
         self.seconds = min(int(data.get("seconds", RUN_SECONDS)), RUN_SECONDS_MAX)
         self.input = list(data.get("input", []))
+        # values written into the game's memory, a developer's tool
+        # (README.md, "Writing into the game's memory")
+        self.poke = list(data.get("poke", []))
         self.compare = list(data.get("compare", []))
         # the port's GPU draws as the console, or as the emulator where the
         # two differ (include/port_gpu.h)
@@ -644,6 +647,23 @@ class Test:
             lines.append("in %d %d %s %s %d%s" % (cp_index.get(base, 0), int(frames), pad or "1", button,
                                                  int(hold or (HOLD_FRAMES if unit else HOLD_BLANKS)),
                                                  " f" if unit else ""))
+        for item in self.poke:
+            m = re.fullmatch(r"\s*(\w[\w-]*)\s*\+\s*(\d+)\s+(\w+)\s*=\s*(-?\w+)(?:\s+hold\s+(\d+))?\s*", item)
+            if not m:
+                raise TestError("poke `%s`: write `CHECKPOINT+BLANKS NAME=VALUE`, NAME a value of [state], "
+                                "with `hold N` after it to write it on N blanks" % item)
+            base, after, name, value, hold = m.groups()
+            if base not in every:
+                raise TestError("poke `%s`: no checkpoint `%s`" % (item, base))
+            if name not in index:
+                raise TestError("poke `%s`: the %s disc has no value `%s`" % (item, disc.name, name))
+            if base not in cp_index:
+                continue  # timed from a checkpoint this run does not have
+            if hold is not None and int(hold) < 1:
+                raise TestError("poke `%s`: held for one at least" % item)
+            address, size = state[name][0], state[name][1]
+            lines.append("poke %d %d %d %d %d %d" % (cp_index[base], int(after), int(hold or 1), address, size,
+                                                    evaluate(value, names) & 0xFFFFFFFF))
         if in_frames and not disc.port:
             # where the emulator stops to count the game's frames
             if disc.exe:

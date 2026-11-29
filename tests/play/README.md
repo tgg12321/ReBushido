@@ -123,6 +123,7 @@ retail program has none.
 | `port_sound` | ReBushido, then the native port | The port's sound is the emulator's: `port_game`'s run, comparing what Sony's sound libraries keep in memory (the common bank's header, where each bank is in sound memory, each voice's registers as last set, the library's record of each voice with its envelope's level, the keys, the reverb, the disc's volume) and, at twenty checkpoints, the sound chip itself: all of sound memory but the chip's own first 4 KB, and every register a program writes ("The sound") |
 | `port_movie` | ReBushido, then the native port | The opening movie: the port plays it to its end, and what is compared is the game's state through the whole movie and after it, the title picture to the pixel, all of video memory at that moment (the two display buffers hold the last frame each program decoded, at different frames of it: 74,241 pixels differ, the number the test holds), and the sound chip at three moments of the movie, which is what showed that the console's movie is not silent (docs/PORT.md, "The movie") |
 | `port_group` | ReBushido, then the native port | A group battle: the first side's three and the second's picked, the first match won by the first fighter's strikes, the card of the scores between matches, and the second match begun and 300 frames of it, the two held to each other on the fighters, the screen, the match, its points and the loading screen. The card is drawn by a loader that runs inside a frame of the fight, after which the frame's HUD is linked into the loading screen's ordering table: on the stack in the original, which crashed the window's build (docs/PORT.md, "A table on a stack that has gone") |
+| `gengoro_story` | the native port | Gengoro's story from power on to its ending, each of its 34 fights won as it begins by the fall written (`poke`): tools/port_art.py's tour `story-end-gengoro`, written out (`tests/rebushido/port_art.py` holds the two the same). After the last henchman under the lost bridge the original moves a sound bank through a scratch that runs into the frame's primitives, and the console's GPU draws its samples: this holds that the port moves it in pieces and plays on (`docs/PORT.md`, "Memory"). On the port alone: the console does not get past that frame whole |
 | `gte_model` | the GTE probe, no disc | The native port's C does what the PlayStation's coprocessor and assembly do: 125,800 made-up cases come out the same on the emulator and on the host ("The GTE probe") |
 
 ## The GTE probe
@@ -322,6 +323,7 @@ expect = [
 | `discs` | The discs to run on, in order: `retail`, or the name of an image in `build/play/` without `.cue` and in any case (`rebushido`, `quickboot`, `quickboot-playtest`). A name that is a program there and no image (`gteprobe`: `GteProbe.exe`) is loaded with no disc |
 | `limit` | The vertical blank the run ends at, at the latest |
 | `input` | The presses (below) |
+| `poke` | Values written into the game's memory ("Writing into the game's memory") |
 | `compare` | With two discs or more: what must be the same on every disc as on the first, at every checkpoint both runs have. Names of `state.toml`, `frame` (the blank the checkpoint was reached at), `picture` (the screenshot, pixel for pixel), `vram` (video memory at the checkpoints that say `vram`: "The picture"), `spu` (the sound chip at the checkpoints that say `spu`: "The sound"); `["*"]` is the values, `frame` and `picture`. A value that one of the two programs does not have is not compared |
 | `frames_from` | A checkpoint's name: `frame` is compared as the blanks since that checkpoint, at the checkpoints after it, and not at all up to it. For discs that reach the game's first screen at different times |
 | `cards` | The memory cards: `"new"` (two new, empty, formatted cards in every run; this if not given), `"keep"` (every run after the first starts with the cards the run before left), `"none"` (no card in either slot) |
@@ -374,6 +376,19 @@ order of the file, each one looked for only after the one before it:
 | `expect` | What must hold there: expressions of values, numbers and names, with `+ - * & \| == != < <= > >= && \|\|` and brackets; `frame` is the blank it was reached at |
 | `shot` | `false`: no picture |
 | `runs` | The runs that have this checkpoint, counted from 1 in the order of `discs` (`runs = [2]`); every run if not given. A press timed from a checkpoint is made only in the runs that have it |
+
+**Writing into the game's memory.** `poke` is a list of values written
+into the game's memory, each timed from a checkpoint as a press is:
+`"fight-1+40 p2_defeated=1"` writes 1 into the value `p2_defeated` of
+`state.toml` (or the test's `[state]`), as wide as it is, forty blanks
+after the checkpoint `fight-1` was reached; `hold N` after it writes it
+on N blanks one after another (once if not given). The value may be a
+name (`FIGHT_NOBODY`). It changes what the game computes, so it is a
+developer's tool: for getting through a long run quickly (each fight
+of a story won as it begins), not for what a test compares. The
+emulator's script writes it at the blank as the port does, before the
+checkpoints of that blank are looked for; the port's replay of a fight
+after a `poke` plays only on a build of that core (`src/port/plan.c`).
 
 **Values** are the names of [`state.toml`](state.toml): the screen, the
 menu's page, the mode and the stage, the random numbers, the frame counts,
