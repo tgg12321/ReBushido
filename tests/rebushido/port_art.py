@@ -116,6 +116,42 @@ def run(checks):
         checks.equal("the built-in mods' keys, the package's beside its program",
                      port_art.shipped_keys([mods]), {'8x4-4-0000000000000001'})
 
+        # the ui mod's lettering over the art's own picture of a piece (the
+        # weapons' names beside their blades): the game's letters taken out
+        # of its rectangles and a texel round them, the rest the art's
+        over = port_art.over_art()
+        checks.true("the ui mod's lettering over the art's pictures: the weapons' twelve pieces", len(over) == 12)
+        if over:
+            import sys
+
+            # Pillow imports tempfile, which wants the library's random, not
+            # tests/random.py: the tests' folder out of the path meanwhile
+            tests = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            path = list(sys.path)
+            sys.path[:] = [p for p in sys.path if os.path.abspath(p or '.') != tests]
+            try:
+                from PIL import Image as PilImage
+            finally:
+                sys.path[:] = path
+
+            key, (path, boxes) = sorted(over.items())[0]
+            w, h = (int(n) for n in key.split('-')[0].split('x'))
+            s = 6
+            art = PilImage.new('RGBA', (w * s, h * s), (200, 0, 0, 255))
+            laid = np.asarray(port_art.lay_over(art, path, boxes, s))
+            letters = np.asarray(PilImage.open(path).convert('RGBA').resize((w * s, h * s), PilImage.LANCZOS))
+            x0, y0, x1, y1 = boxes[0]
+            inside = laid[y0 * s:y1 * s, x0 * s:x1 * s]
+            gone = letters[y0 * s:y1 * s, x0 * s:x1 * s, 3] == 0
+            checks.true("over the art: the game's letters gone where the ui mod's have none",
+                        bool(gone.any()) and (inside[:, :, 3][gone] == 0).all())
+            keep = np.ones((h * s, w * s), bool)
+            for a, b, c, d in boxes:
+                keep[max(0, b * s - s):d * s + s, max(0, a * s - s):c * s + s] = False
+            keep &= letters[:, :, 3] == 0
+            checks.true("over the art: the art's picture kept away from the letters",
+                        bool(keep.any()) and (laid[keep] == (200, 0, 0, 255)).all())
+
         # the tours: each a plan, its checkpoints in order, its pokes of
         # values it can name
         import tomllib
@@ -147,6 +183,18 @@ def run(checks):
                         plan['checkpoint'][-2]['when'] == 'screen == %s' % screen)
             checks.equal('%s: the fall written at each fight' % mode,
                          sum(1 for p in port_art.tour_pokes(mode) if p[3] == 'p2_defeated'), fights)
+        # the other fighters' stories: each a run of its own to the ending,
+        # its fighter written into the settings' first pick through the
+        # select screens
+        for name, (fighter, fights) in port_art.STORIES.items():
+            mode = 'story-end-' + name
+            checks.true("%s: a story to its ending, the fighter's pick (%d) held through the select screens" % (
+                mode, fighter), mode in port_art.MODES and mode in port_art.PLAYER_MODES and
+                port_art.END_RUNS[mode][:3] == ('story', fights, 'SCREEN_ENDING_UPDATE') and
+                ('menu', port_art.STORY_PICK_FROM, port_art.STORY_PICK_BLANKS, 'pick', fighter)
+                in port_art.tour_pokes(mode) and 'g_game_settings+0:u8' in port_art.plan_text(mode))
+        checks.equal("the stories: sixteen fighters' besides the first (Gengoro's left out)",
+                     len(port_art.STORIES), 16)
         checks.true('the cards: the card tour has a new card in each slot, the start after it the card it saved on',
                     port_art.tour_args('card', 'W')[1] == os.path.join('W', 'card-card1.mcd') and
                     port_art.tour_args('card-boot', 'W')[1] == os.path.join('W', 'card-card1.mcd') and

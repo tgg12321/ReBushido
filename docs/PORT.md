@@ -1886,9 +1886,11 @@ game's look, and Shippori's heaviest weight makes the best titles.
 
 Three weights are kept, cut down to Latin by `tools/port_fonts.py`
 (printable ASCII, Latin-1, dashes, quotes, the ellipsis, arrows; no
-hinting), and the four kanji of the schools' names the sharp menus draw
-(鳴鏡, 捨陰: `KANJI`): about 36 KB each where the family's own files are eight
-megabytes for the Japanese. The licence allows a modified font to be
+hinting), and the Japanese the sharp menus draw (`KANJI`): the schools'
+names (鳴鏡, 捨陰), the endings' kanji (守人, 水軍, 手毬, 冬雷火,
+御鏡之舞, 燐察之燈, 天晴) and the weapons' names (打刀, 野太刀, 槍, 薙刀,
+ロング・ソード, ブロード・ソード): about 47 KB each where the family's own
+files are eight megabytes for the Japanese. The licence allows a modified font to be
 shipped under it, and the family reserves no name, so the subset keeps
 it. `tools/port_sdl_build.py` puts the three into the program as C
 arrays.

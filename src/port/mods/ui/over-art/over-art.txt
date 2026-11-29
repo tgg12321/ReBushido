@@ -1,0 +1,15 @@
+# the game's letters taken out of the art's picture of each piece before
+# its picture here is laid over it (tools/port_ui.py, OVER_ART): its key,
+# then each rectangle, texels of the piece: left,top,right,bottom
+48x12-4-14b5b04c6baff7e9 27,0,47,11
+48x12-4-4518cdcd211912fa 22,0,45,10
+48x12-4-515430df5d469d3a 20,0,47,10
+48x12-4-8c7093ef439b28c7 19,0,48,10
+48x12-4-a8c84d28af6db0e5 25,0,45,10
+48x12-4-f9572cb4fa3a206f 20,0,47,10
+48x64-4-1de97c87c887ce33 19,61,48,64
+48x64-4-1e2d1004dfe8da7f 27,2,47,64
+48x64-4-2a9b6e1c7cc3793b 20,37,47,64
+48x64-4-34512245242e17d4 22,46,45,64
+48x64-4-5dac7cc64f9c3577 20,46,47,64
+48x64-4-c5354c668484598c 25,12,45,64
