@@ -1621,8 +1621,9 @@ Run eight times over with the gate's first batch at once, beside
   gives the window's wait its turn before the first hello
   (`port_RelayMeet`; the window's first wait is never held back by the
   pace of its drawing, `sdl_net.c`), so the window is open before the
-  lobby can pair the program with anyone. `win-portmap` passed 9 of 9
-  with this alone.
+  lobby can pair the program with anyone. With the program's fixes
+  alone (the test as it was) the batch passed 6 runs of 6 under the same
+  load, `win-portmap` in each.
 - *A step of many blanks said nothing.* Netplay sends at a frame's
   boundary and in its waits; a step that runs many blanks (the boot's,
   a load) sent nothing, and a partner waiting on it gave up 15 s into
@@ -1665,6 +1666,14 @@ Run eight times over with the gate's first batch at once, beside
   host's words for a guest gone quiet ("The other player stopped
   answering", or "A player stopped answering" where the guest was past
   its cards).
+
+With all of it the batch passed 16 runs of 16 under that load (the
+spectators of `rooms-win` holding 21 of 21 each time),
+`rooms-four-stock-win` and `four-silent-win` 5 of 5 beside it, and the
+gate's whole `port-net-windows` passed. `rooms-four-stock-win`'s one
+failure of 2026-11-29 (match 2 never begun by its four players, Sora
+watching it, every program ending well) was not seen again in 11 runs;
+a failure of it now prints what each member said last.
 
 **Through the owner's server, across the internet**, two Windows
 programs of this PC (`tools/port_net_lobby.py internet --lobby
