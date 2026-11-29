@@ -236,6 +236,8 @@ void port_FeedFrame(u32 frame, const u16 *pads) {
     g_feed.fed = frame + 1;
 }
 
+/* A frame's final hash (port_room.h), and the next hashed frame whose
+ * inputs wait for theirs (port_FeedSendable). */
 void port_FeedHash(u32 frame, u64 hash) {
     WatchHash *at;
 
