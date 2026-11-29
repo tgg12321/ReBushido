@@ -23,6 +23,12 @@ hitboxes are lies to the player). Fails (exit 1) on any of:
 - self-intersection: faces of one connected surface passing through one
   another (a fold, a crushed elbow), at the bind pose and in the frames
   of the motions that bend the most;
+- motion clipping: in those most bent frames, the area of the faces
+  passing through their own surface, as a share of the whole, summed over
+  the frames: no more than the game's own model's (`motion_clipping_of_game`
+  of it), so that a joint cut finer clips no more in motion than the
+  game's band did (a share of the area, which cutting a face in two does
+  not change, where the count of faces does);
 - watertight: no hole the game's model has not (an edge only one
   triangle has, where the game's has none: a crack, a missing face), and
   no more triangles turned over against their neighbours than the game's;
@@ -297,7 +303,14 @@ def segment_hits(p0, p1, a, b, c):
 
 def self_intersections(m, P, shell_of, weld):
     """The triangles of one surface that pass through another triangle of
-    the same surface sharing no corner with it."""
+    the same surface sharing no corner with it: the pairs, and how many
+    triangles."""
+    pairs, involved = crossing_triangles(m, P, shell_of, weld)
+    return pairs, len(involved)
+
+
+def crossing_triangles(m, P, shell_of, weld):
+    """self_intersections' pairs, and the triangles themselves."""
     tris = m.tris
     shell = shell_of[tris[:, 0]]
     A, B, C = P[tris[:, 0]], P[tris[:, 1]], P[tris[:, 2]]
@@ -320,7 +333,7 @@ def self_intersections(m, P, shell_of, weld):
         iu, ju = np.triu_indices(len(idx), 1)
         pairs.append(np.stack([idx[iu], idx[ju]], 1))
     if not pairs:
-        return 0, 0
+        return 0, np.zeros(0, np.int64)
     pairs = np.unique(np.concatenate(pairs), axis=0)
     i, j = pairs[:, 0], pairs[:, 1]
     # boxes that overlap, and no corner shared
@@ -335,7 +348,7 @@ def self_intersections(m, P, shell_of, weld):
         hit |= segment_hits(P[Ti[:, s]], P[Ti[:, e]], P[Tj[:, 0]], P[Tj[:, 1]], P[Tj[:, 2]])
         hit |= segment_hits(P[Tj[:, s]], P[Tj[:, e]], P[Ti[:, 0]], P[Ti[:, 1]], P[Ti[:, 2]])
     involved = np.unique(np.concatenate([i[hit], j[hit]]))
-    return int(hit.sum()), len(involved)
+    return int(hit.sum()), involved
 
 
 def bent_poses(m, frames, limits):
@@ -377,6 +390,35 @@ def check_self_intersection(new, ref, frames, limits, rep):
               'their own surface%s; the game\'s own model %.3f%%; at most %.3f%%'
               % (len(np.unique(shell_of)), len(poses), worst[1], 100 * share,
                  ' (%s)' % worst[2] if worst[2] else '', 100 * ref_share, 100 * allowed))
+
+
+def clipped_area(m, poses):
+    """For each pose, the area of the triangles that pass through their
+    own surface, as a share of the whole surface's."""
+    shell_of, weld = shells(m)
+    out = []
+    for _, R, T in poses:
+        P = m.pose(R, T)
+        A, B, C = P[m.tris[:, 0]], P[m.tris[:, 1]], P[m.tris[:, 2]]
+        area = np.linalg.norm(np.cross(B - A, C - A), axis=1) / 2
+        _, involved = crossing_triangles(m, P, shell_of, weld)
+        out.append(float(area[involved].sum() / max(area.sum(), 1e-9)))
+    return out
+
+
+def check_motion_clipping(new, ref, frames, limits, rep):
+    poses = bent_poses(ref, frames, limits)[1:]
+    if not poses:
+        rep.check('motion_clipping', True, 'no motions to pose it through')
+        return
+    mine, game = clipped_area(new, poses), clipped_area(ref, poses)
+    allowed = sum(game) * limits['motion_clipping_of_game'] + limits['motion_clipping_share']
+    rep.numbers['motion_clipping'] = {'poses': [p[0] for p in poses], 'share': mine, 'game_share': game}
+    rep.check('motion_clipping', sum(mine) <= allowed,
+              'the %d most bent poses: the area passing through its own surface %s%% of it, %.2f in all; the '
+              'game\'s own %s, %.2f; at most %.2f'
+              % (len(poses), '/'.join('%.1f' % (100 * s) for s in mine), 100 * sum(mine),
+                 '/'.join('%.1f' % (100 * s) for s in game), 100 * sum(game), 100 * allowed))
 
 
 # ---- holes ----
@@ -525,6 +567,7 @@ def main():
     frames = frames_of(args.motions, name, every) if args.motions else []
     silhouette(new, ref, frames, limits, limits['silhouette_tolerance_units'], rep, args.report, '')
     check_self_intersection(new, ref, frames, limits, rep)
+    check_motion_clipping(new, ref, frames, limits, rep)
     check_watertight(new, ref, limits, rep)
     lods = [new]
     tols = limits['lod_silhouette_tolerance_units']

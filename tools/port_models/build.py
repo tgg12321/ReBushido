@@ -3,13 +3,22 @@
 command (tools/port_models/README.md):
 
     python tools/port_models/build.py --fighter M101 [--image "Bushido Blade 2 (USA).cue"]
-            [--steps reference,motions,prepare,unwrap,assemble,check,renders,port]
-            [--mod tmp/mods/remade] [--work tmp/models/work] [--also OLDER.glb] [--renders NAME]
+            [--pass geometry|remade] [--steps reference,motions,geometry,check,renders,port]
+            [--against tatsumi] [--mod tmp/mods/fighters] [--work tmp/models/work]
+            [--also OLDER.glb] [--renders NAME]
 
-reference  the game's own model (tools/fighter_export.py) and the hd mod's
-           at two levels of subdivision (tools/fighter_hd.py), into
-           tmp/models/ref/ of the main checkout
+The `geometry` pass (the default; the owner, 2026-11-19) is the game's own
+model with its geometry mended (geometry.py), into the `fighters` mod,
+tmp/mods/fighters/ of the main checkout; the `remade` pass (set aside) is
+the game's mesh made smooth with its texture cleaned, into tmp/mods/remade/.
+
+reference  the game's own model and the opponents' (tools/fighter_export.py)
+           and, for the remade pass, the hd mod's at two levels of
+           subdivision (tools/fighter_hd.py), into tmp/models/ref/ of the
+           main checkout
 motions    the game's motions of the fighter (motions.py, run in WSL)
+geometry   the geometry-only pass (geometry.py, as tools/port_prepare.py's
+           FIGHTERS says, which is what a player's program makes)
 prepare    the game's own mesh with more polygons, each of its charts cut
            for its new texture layout (prepare.py)
 unwrap     the charts' new layouts, laid flat in Blender
@@ -41,7 +50,8 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from recipe import main_checkout  # noqa: E402
 
-STEPS = 'reference,motions,prepare,unwrap,assemble,check,renders,port'
+STEPS = {'geometry': 'reference,motions,geometry,check,renders,port',
+         'remade': 'reference,motions,prepare,unwrap,assemble,check,renders,port'}
 # fighter_export's model ids and --fight's names (enum RosterId)
 ROSTER = {'M100': (3, 'kannuki'), 'M101': (4, 'tatsumi'), 'M102': (5, 'mikado'),
           'M103': (6, 'utsusemi'), 'M104': (7, 'redshadow'), 'M105': (8, 'tsubame'),
@@ -49,8 +59,13 @@ ROSTER = {'M100': (3, 'kannuki'), 'M101': (4, 'tatsumi'), 'M102': (5, 'mikado'),
           'M109': (12, 'matsumushi'), 'M200': (18, 'gengoro'), 'M201': (19, 'kaun'), 'M202': (20, 'jo'),
           'M203': (21, 'hongou'), 'M204': (22, 'katze'), 'M206': (24, 'chihiro'),
           'M207': (25, 'utamaru'), 'M208': (26, 'tonyumeda')}
-OPPONENTS = ('M103', 'M200')
-MOD = 'name = Remade fighters\nversion = 0.1\norder = 30\nauthor = ReBushido (tools/port_models/)\n'
+# whom each fighter's motions are recorded against: Tatsumi's were against
+# Utsusemi and Gengoro; every other fighter's against Tatsumi
+OPPONENTS = {'M101': ('M103', 'M200')}
+OPPONENT = ('M101',)
+MODS = {'remade': ('remade', 'name = Remade fighters\nversion = 0.1\norder = 30\n'
+                   'author = ReBushido (tools/port_models/)\n'),
+        'geometry': ('fighters', None)}  # port_prepare.FIGHTERS_MANIFEST, a player's own
 
 
 def blender():
@@ -97,35 +112,55 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--fighter', required=True, help='the model file, M101 for Tatsumi')
     ap.add_argument('--image', default=os.path.join(main_checkout(), 'Bushido Blade 2 (USA).cue'))
-    ap.add_argument('--steps', default=STEPS)
+    ap.add_argument('--pass', dest='kind', choices=sorted(STEPS), default='geometry')
+    ap.add_argument('--steps', default=None, help='some of the pass\'s steps (all of them)')
+    ap.add_argument('--against', default=None, help='the motions\' opponents, roster names (tatsumi)')
     ap.add_argument('--frames', default='0:1800:150', help='the renders\' frames of a motion')
-    ap.add_argument('--mod', default=None, help='the mod\'s folder (the main checkout\'s tmp/mods/remade)')
+    ap.add_argument('--mod', default=None, help='the mod\'s folder (the main checkout\'s tmp/mods/fighters '
+                    'or tmp/mods/remade)')
     ap.add_argument('--work', default=None, help='the working folder (the main checkout\'s tmp/models/work)')
     ap.add_argument('--also', default=None, help='another model to show in the renders, before the new one')
     ap.add_argument('--renders', default=None, help='the renders\' folder under tmp/models/renders/ (the fighter)')
     args = ap.parse_args()
     name = args.fighter
-    steps = args.steps.split(',')
+    steps = (args.steps or STEPS[args.kind]).split(',')
+    if args.against:
+        names = {v[1]: k for k, v in ROSTER.items()}
+        opponents = tuple(names[a] for a in args.against.split(','))
+    else:
+        opponents = OPPONENTS.get(name, OPPONENT)
+    folder, mod_text = MODS[args.kind]
     main_dir = main_checkout()
     ref = os.path.join(main_dir, 'tmp', 'models', 'ref')
     work = os.path.abspath(args.work) if args.work else os.path.join(main_dir, 'tmp', 'models', 'work')
-    mod = os.path.abspath(args.mod) if args.mod else os.path.join(main_dir, 'tmp', 'mods', 'remade')
+    mod = os.path.abspath(args.mod) if args.mod else os.path.join(main_dir, 'tmp', 'mods', folder)
     out = os.path.join(mod, 'models')
     renders = os.path.join(main_dir, 'tmp', 'models', 'renders', args.renders or name)
     motions = os.path.join(ref, 'motions')
     if 'reference' in steps:
-        ids = [ROSTER[name][0]] + [ROSTER[o][0] for o in OPPONENTS if o != name]
+        ids = [ROSTER[name][0]] + [ROSTER[o][0] for o in opponents if o != name]
         run([sys.executable, 'tools/fighter_export.py', '--image', args.image, '--models',
              ','.join(str(i) for i in ids), '--out', ref])
-        hd_level(name, 2, os.path.join(ref, 'hd2'), args.image)
+        if args.kind == 'remade':
+            hd_level(name, 2, os.path.join(ref, 'hd2'), args.image)
     if 'motions' in steps:
         # WSL's path of the main checkout's folders
         to_wsl = lambda p: subprocess.run(['wsl', 'wslpath', '-a', p.replace('\\', '/')],  # noqa: E731
                                           capture_output=True, text=True).stdout.strip()
-        against = ','.join(ROSTER[o][1] for o in OPPONENTS if o != name)
+        against = ','.join(ROSTER[o][1] for o in opponents if o != name)
         run(['wsl', 'python3', 'tools/port_models/motions.py', '--fighter', ROSTER[name][1],
              '--against', against, '--image', to_wsl(args.image), '--models', to_wsl(ref),
              '--out', to_wsl(motions)])
+    if 'geometry' in steps:
+        # the joints and passes are the players' own (port_prepare.FIGHTERS)
+        sys.path.insert(0, os.path.join(REPO, 'tools'))
+        import port_prepare
+        joints, passes = next((j, p) for n, _, j, p in port_prepare.FIGHTERS if n == name)
+        os.makedirs(out, exist_ok=True)
+        run(port_prepare.geometry_step(os.path.join(REPO, 'tools'), os.path.join(ref, name + '.glb'),
+                                       os.path.join(out, name + '.glb'), joints, passes))
+        with open(os.path.join(mod, 'mod.txt'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(port_prepare.FIGHTERS_MANIFEST)
     if 'prepare' in steps:
         run([sys.executable, os.path.join(HERE, 'prepare.py'), '--name', name, '--ref', ref, '--work', work])
     if 'unwrap' in steps:
@@ -138,13 +173,13 @@ def main():
         run([sys.executable, os.path.join(HERE, 'assemble.py'), '--name', name, '--work', work, '--ref', ref,
              '--out', out])
         with open(os.path.join(mod, 'mod.txt'), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(MOD)
+            f.write(mod_text)
     if 'check' in steps:
-        lod = os.path.join(mod, 'lod')
+        lods = [os.path.join(mod, 'lod', name + '.lod%d.glb' % k) for k in (1, 2)]
+        lods = sum((['--lod', p] for p in lods if os.path.exists(p)), [])
         run([sys.executable, os.path.join(HERE, 'check.py'), os.path.join(out, name + '.glb'),
-             '--reference', os.path.join(ref, name + '.glb'), '--motions', motions,
-             '--lod', os.path.join(lod, name + '.lod1.glb'), '--lod', os.path.join(lod, name + '.lod2.glb'),
-             '--report', os.path.join(work, name, 'check')])
+             '--reference', os.path.join(ref, name + '.glb'), '--motions', motions] + lods +
+            ['--report', os.path.join(work, name, 'check')])
     if 'renders' in steps:
         # the fight in which he is the first pad's: its first frame is his
         # stance as the fight begins
@@ -155,7 +190,8 @@ def main():
             for f in sorted(os.listdir(os.path.join(motions, run_dir))):
                 if f.startswith(name + '.') and clip is None:
                     clip = os.path.join(motions, run_dir, f)
-        models = [os.path.join(ref, name + '.glb'), os.path.join(ref, 'hd2', 'models', name + '.glb')] + \
+        hd = os.path.join(ref, 'hd2', 'models', name + '.glb')
+        models = [os.path.join(ref, name + '.glb')] + ([hd] if args.kind == 'remade' else []) + \
             ([os.path.abspath(args.also)] if args.also else []) + [os.path.join(out, name + '.glb')]
         shown = sum((['--model', m] for m in models), [])
         run_blender('tools/blender/fighter_scene.py',
@@ -180,7 +216,7 @@ def main():
                                  '--views', 'three', '--sheet', 'sheet.png', '--size', '700'])
         print('build: the renders are in %s' % renders)
     if 'port' in steps:
-        port_pictures(name, ref, out, renders, args.image, args.also)
+        port_pictures(name, ref, out, renders, args.image, args.also, args.kind == 'remade')
 
 
 def low_hands(clip):
@@ -197,16 +233,16 @@ def low_hands(clip):
     return int(score.argmax())
 
 
-def port_pictures(name, ref, out, renders, image, also=None):
+def port_pictures(name, ref, out, renders, image, also=None, hd=True):
     """The same fight in the port (the headless program, in WSL, on
-    llvmpipe) with the game's own model, the hd mod's and the new one, at
-    the same blanks, and the three side by side."""
+    llvmpipe) with the game's own model, the hd mod's (the remade pass) and
+    the new one, at the same blanks, side by side."""
     from PIL import Image
     to_wsl = lambda p: subprocess.run(['wsl', 'wslpath', '-a', p.replace('\\', '/')],  # noqa: E731
                                       capture_output=True, text=True).stdout.strip()
     folders = {}
-    kinds = [('game', 'off'), ('hd', os.path.join(ref, 'hd2', 'models'))] + \
-        ([('older', os.path.dirname(os.path.abspath(also)))] if also else []) + [('remade', out)]
+    kinds = [('game', 'off')] + ([('hd', os.path.join(ref, 'hd2', 'models'))] if hd else []) + \
+        ([('older', os.path.dirname(os.path.abspath(also)))] if also else []) + [('new', out)]
     for label, models in kinds:
         shots = os.path.join(renders, 'port', label)
         os.makedirs(shots, exist_ok=True)

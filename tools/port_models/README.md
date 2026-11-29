@@ -1,23 +1,30 @@
 # The fighters' models remade (ROADMAP 19)
 
-The pipeline from the player's disc to a checked `remade` mod, and the
-checks that hold a new model to the game's own. The why and the numbers
-are in `docs/PORT.md`, "The fighters remade"; this is how to run it.
+The pipeline from the player's disc to a checked mod of the fighters'
+models, and the checks that hold a new model to the game's own. The why
+and the numbers are in `docs/PORT.md`, "The fighters remade" and "Every
+fighter's geometry mended"; this is how to run it.
 
     python tools/port_models/build.py --fighter M101
 
-runs every step for one fighter (`M101` is Tatsumi; `build.py`'s `ROSTER`
-names the others). `--steps` takes some of them:
+runs every step of the geometry-only pass for one fighter (below; `M101`
+is Tatsumi, `build.py`'s `ROSTER` names the others), into the `fighters`
+mod, `tmp/mods/fighters/`, which `tools/owner_copy.py` copies beside the
+owner's program and a player's program makes for itself from his disc
+(`tools/port_prepare.py`, docs/MODS.md, "Made from your disc").
+`--pass remade` runs the remade pass's steps instead, into
+`tmp/mods/remade/`. `--steps` takes some of them:
 
 | step | what | where it writes (the main checkout's, git ignores them) |
 |---|---|---|
-| `reference` | the game's own model (`fighter_export.py`) and the hd mod's (`fighter_hd.py`) | `tmp/models/ref/` |
-| `motions` | the game's motions, as the port poses them (`motions.py`, in WSL; `--gl-fighter-motion`) | `tmp/models/ref/motions/` |
+| `reference` | the game's own model and his opponents' (`fighter_export.py`) and, for `remade`, the hd mod's (`fighter_hd.py`) | `tmp/models/ref/` |
+| `motions` | the game's motions, as the port poses them (`motions.py`, in WSL; `--gl-fighter-motion`), against Tatsumi (`--against`; Tatsumi's against Utsusemi and Gengoro) | `tmp/models/ref/motions/` |
+| `geometry` | the geometry-only pass (`geometry.py`), as `port_prepare.FIGHTERS` says | `tmp/mods/fighters/` |
 | `prepare` | the game's own mesh with more polygons, each of its charts cut for its new texture layout (`prepare.py`) | `tmp/models/work/NAME/` |
 | `unwrap` | the charts' new layouts, laid flat in Blender (`tools/blender/fighter_unwrap.py`) | the same |
 | `assemble` | the game's texture cleaned into the new layout, the file, its levels of detail, its maps (`assemble.py`) | `tmp/mods/remade/` |
 | `check` | the checks; the build fails with them (`check.py`) | `tmp/models/work/NAME/check/` |
-| `renders` | the game's, the hd mod's and the new model side by side, standing, close and in motion (`tools/blender/fighter_scene.py`) | `tmp/models/renders/NAME/` |
+| `renders` | the game's (the hd mod's, for `remade`) and the new model side by side, standing, close and in motion (`tools/blender/fighter_scene.py`) | `tmp/models/renders/NAME/` |
 | `port` | the same fight in the port's own renderer with each (headless, in WSL; `python3 tools/port_gl_build.py` first) | `tmp/models/renders/NAME/port/` |
 
 `--mod` and `--work` put the mod and the working files elsewhere (to try
@@ -37,7 +44,7 @@ pass is the game's own, with its texture, texels, colour tables and
 NEAREST filtering untouched, and only its geometry mended where the
 remastered renderer shows it wrong.
 
-    python tools/port_models/geometry.py tmp/models/ref/M101.glb tmp/models/versions/geo-01/M101.glb --passes 1 --joints 5-6,9-10
+    python tools/port_models/geometry.py tmp/models/ref/M101.glb tmp/mods/fighters/models/M101.glb --passes 1 --joints 5-6,9-10
 
 `geometry.py` parts the layers of one rigid piece that cross at a
 shallow angle (a lock of hair through the hair's cap, a finger across the
@@ -50,6 +57,55 @@ the shoulders', the knees' and the neck's bands this way was measured
 over Tatsumi's motions and made them pass through the body more, not
 less: a linear mix of bones cannot turn the band, and they are left the
 game's.
+
+**Every fighter** (2026-11-28) has had the same pass, each held by
+`check.py` over his own motions (two fights against Tatsumi, one on each
+pad, every 12th frame). Which elbows are cut, and how many times, is
+`tools/port_prepare.py`'s `FIGHTERS`, which a player's program makes the
+mod by: for each fighter the first of both elbows cut once, both cut
+twice, the first arm's alone and the second's alone that passes every
+check. Cutting a band's triangles in two counts more triangles through
+the sleeve that already crossed them at the bind pose, so for three
+fighters once was over the game's share and twice, whose halves lie
+nearer the game's face, is not; for three others the second arm's cut
+clipped more in motion than the game's band (`motion_clipping`, below),
+by about 2% of it, and only the first is cut.
+
+| model | fighter | elbows cut | triangles (the game's) | poses | through itself, bind | in motion, area (the game's) |
+|---|---|---|---|---|---|---|
+| M100 | Kannuki | both | 1201 (1133) | 149 | 16.2% (16.3%) | 54.6 (54.5) |
+| M101 | Tatsumi | both | 1087 (1019) | 339 | 14.4% (15.8%) | 69.9 (72.3) |
+| M102 | Mikado | both, twice | 1256 (1076) | 233 | 20.8% (21.0%) | 109.1 (109.0) |
+| M103 | Utsusemi | the first | 1035 (1001) | 122 | 19.9% (20.5%) | 80.4 (80.9) |
+| M104 | Red Shadow | both | 1130 (1062) | 211 | 11.4% (12.1%) | 37.0 (36.8) |
+| M105 | Tsubame | both | 1164 (1112) | 271 | 18.0% (18.8%) | 28.0 (28.7) |
+| M106 | Sazanka | the first | 1071 (1037) | 282 | 23.4% (23.5%) | 93.7 (93.3) |
+| M107 | Suminagashi | both | 1050 (978) | 285 | 27.4% (28.0%) | 62.1 (62.4) |
+| M108 | Nightstalker | both | 1082 (1016) | 211 | 21.3% (21.6%) | 64.0 (64.9) |
+| M109 | Matsumushi | both | 1155 (1087) | 195 | 20.0% (20.2%) | 90.1 (89.2) |
+| M200 | Gengoro | both | 980 (912) | 252 | 23.3% (23.9%) | 154.2 (155.0) |
+| M201 | Kaun | both, twice | 1284 (1104) | 235 | 20.9% (21.3%) | 92.8 (93.2) |
+| M202 | Jo | both | 1102 (1030) | 192 | 12.3% (13.1%) | 53.3 (53.7) |
+| M203 | Hongou | both, twice | 1262 (1054) | 179 | 18.7% (19.6%) | 65.6 (65.6) |
+| M204 | Katze | both | 1091 (1023) | 249 | 18.1% (18.2%) | 51.5 (51.2) |
+| M206 | Chihiro | both | 1002 (934) | 198 | 21.6% (22.9%) | 105.3 (104.8) |
+| M207 | Utamaru | both | 1045 (977) | 181 | 14.4% (14.5%) | 20.0 (19.9) |
+| M208 | Tony Umeda | the first | 1060 (1034) | 301 | 17.2% (17.2%) | 62.1 (62.4) |
+
+*Poses*: of his motions, every 12th frame, the silhouette checked in each
+(nothing outside the game's outline or uncovered in any). *Through
+itself, bind*: the share of triangles passing through their own surface
+at the worst of the bind pose and the six most bent (always the bind
+pose). *In motion*: the area through its own surface in the six most bent
+poses, as a share of the whole, summed (percent). Every one keeps the
+game's texture, colour tables and skeleton; the layers parted moved 23 to
+50 vertices a fighter, at most four units.
+
+    python tools/port_models/build.py --fighter M103
+
+remakes one from the disc and checks it; the pictures of every fighter
+beside the game's own (Blender, front, three-quarter and side; a fight
+in the window's build) were in the main checkout's `tmp/hd-fighters/`.
 
 ## What a remade fighter is
 
@@ -143,6 +199,12 @@ Exit 1 on any failure. The limits are `limits.json`:
 - **self-intersection**: triangles of one connected surface passing
   through another of it, at the bind pose and the six most bent poses, no
   more than the game's own model has (0.2% at the least);
+- **motion clipping**: in the six most bent poses, the area of the
+  triangles passing through their own surface, as a share of the whole,
+  summed over the poses: no more than the game's own model's and 1% of
+  it (and 0.2% of the area), so that a joint cut finer clips no more in
+  motion than the game's band did; an area, which cutting a triangle in
+  two does not change, where the count of triangles does;
 - **watertight**: no hole the game's model has not: every edge only one
   triangle has lies along such an edge of the game's (within 16 units: a
   hem, a cuff), and no more triangles are turned over against their
@@ -156,8 +218,8 @@ Exit 1 on any failure. The limits are `limits.json`:
 `tests/rebushido/fighter_check.py` holds the checks to models made up of
 boxes: the same model passes, and an arm made longer, a vertex half
 weighted, a bone's bind place moved, a budget exceeded, a surface
-pushed through itself, one with triangles missing and one with
-triangles turned over each fail.
+pushed through itself (self-intersection and motion clipping), one with
+triangles missing and one with triangles turned over each fail.
 
 ## The file
 
@@ -180,9 +242,10 @@ not read yet.
 
 ## The next fighter
 
-`build.py --fighter NAME`, then his `materials` in `fighters.json` (the
-colours of his texture: `work/NAME/atlas_game.png`) and again from
-`assemble`. `tools/blender/fighter_look.py MODEL.glb OUT.png bone03 0.36
+Of the geometry-only pass: none is left (above). A remade one (`--pass
+remade`): `build.py --fighter NAME --pass remade`, then his `materials`
+in `fighters.json` (the colours of his texture: `work/NAME/atlas_game.png`)
+and again from `assemble`. `tools/blender/fighter_look.py MODEL.glb OUT.png bone03 0.36
 front,three,side,back,top 600 lit +x -z` shows a part upright in its own
 bone's frame, whatever the bind pose does with it.
 

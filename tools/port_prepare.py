@@ -25,8 +25,8 @@ and `--dump-textures`, through the art tour's plans (port_art.plan_text)
 and the stages' (port_remaster_prove.plan_for, as port_stage_hd dumps
 them). Then the same functions as the developer tools' make them larger
 (port_art.build, port_stage_hd.build), and fighter_export.py and
-geometry.py make the fighter, so what is written is what those tools
-write.
+geometry.py make the fighters (fighter_steps), so what is written is what
+those tools write.
 
 It prints a line for the program at every step:
 
@@ -67,10 +67,22 @@ key = %s
 # what the art and the stages' dumps play to (port_art.plan_text's limit;
 # port_stage_hd.DUMP_FRAMES)
 ART_LIMIT = 9000
-# the fighters made: (name, fighter_export's model id, the joints cut);
-# tools/port_models/README.md, "The geometry-only pass"
-FIGHTERS = [('M101', 4, '5-6,9-10')]
-FIGHTER_PASSES = 1
+# the fighters made: (name, fighter_export's model id, the joints cut, the
+# passes that cut them); tools/port_models/README.md, "The geometry-only
+# pass". Each fighter's is the first of the elbows cut once, cut twice,
+# the first arm's alone, the second's alone, that passes every check of
+# tools/port_models/check.py over his own motions: cut once, the halved
+# triangles of Mikado's, Kaun's and Hongou's elbows crossing their sleeves
+# at the bind pose were a larger share than the game's; Utsusemi's,
+# Sazanka's and Tony Umeda's second elbow cut clipped more in motion than
+# the game's band (motion_clipping)
+ELBOWS = '5-6,9-10'
+FIRST_ELBOW = '5-6'
+FIGHTERS = [('M100', 3, ELBOWS, 1), ('M101', 4, ELBOWS, 1), ('M102', 5, ELBOWS, 2), ('M103', 6, FIRST_ELBOW, 1),
+            ('M104', 7, ELBOWS, 1), ('M105', 8, ELBOWS, 1), ('M106', 9, FIRST_ELBOW, 1), ('M107', 10, ELBOWS, 1),
+            ('M108', 11, ELBOWS, 1), ('M109', 12, ELBOWS, 1), ('M200', 18, ELBOWS, 1), ('M201', 19, ELBOWS, 2),
+            ('M202', 20, ELBOWS, 1), ('M203', 21, ELBOWS, 2), ('M204', 22, ELBOWS, 1), ('M206', 24, ELBOWS, 1),
+            ('M207', 25, ELBOWS, 1), ('M208', 26, FIRST_ELBOW, 1)]
 FIGHTERS_MANIFEST = '''# The fighters' own models with their geometry fixed (clipping, flicker,
 # joints) and the game's own texture, from your own disc, by
 # tools/port_models/geometry.py. Never committed.
@@ -81,7 +93,7 @@ author = ReBushido (tools/port_models/)
 '''
 # How long each piece takes, in seconds on the owner's PC (docs/MODS.md,
 # "Made from your disc"), for the share of the whole the bar shows
-WEIGHTS = {'art-dump': 50, 'art-build': 17, 'stage-dump': 75, 'stage-build': 64, 'fighters': 3}
+WEIGHTS = {'art-dump': 50, 'art-build': 17, 'stage-dump': 75, 'stage-build': 64, 'fighters': 40}
 RETRIES = 1
 RENAME_TRIES = 20
 # The settings the program dumps with, whatever the player's rebushido.cfg
@@ -313,21 +325,35 @@ def make_stages(args, progress, staging):
     return None
 
 
+def geometry_step(tools, ref_glb, out_glb, joints, passes):
+    """geometry.py's command for one fighter of FIGHTERS."""
+    return [sys.executable, os.path.join(tools, 'port_models', 'geometry.py'), ref_glb, out_glb,
+            '--passes', str(passes)] + (['--joints', joints] if joints else [])
+
+
+def fighter_steps(tools, image, ref, models):
+    """The commands that make the fighters' models, each with the name of
+    the fighter it finishes (None): every model exported from the disc at
+    once (tools/fighter_export.py), then each one's geometry pass."""
+    steps = [(None, [sys.executable, os.path.join(tools, 'fighter_export.py'), '--image', image, '--models',
+                     ','.join(str(model) for _, model, _, _ in FIGHTERS), '--out', ref])]
+    for name, _, joints, passes in FIGHTERS:
+        steps.append((name, geometry_step(tools, os.path.join(ref, name + '.glb'),
+                                          os.path.join(models, name + '.glb'), joints, passes)))
+    return steps
+
+
 def make_fighters(args, progress, staging):
     ref = os.path.join(args.work, 'fighters-ref')
     models = os.path.join(staging, 'models')
     os.makedirs(models, exist_ok=True)
     flags = CREATE_NO_WINDOW if os.name == 'nt' else 0
-    for name, model, joints in FIGHTERS:
-        steps = [[sys.executable, os.path.join(HERE, 'fighter_export.py'), '--image', args.image, '--models',
-                  str(model), '--out', ref],
-                 [sys.executable, os.path.join(HERE, 'port_models', 'geometry.py'), os.path.join(ref, name + '.glb'),
-                  os.path.join(models, name + '.glb'), '--passes', str(FIGHTER_PASSES), '--joints', joints]]
-        for cmd in steps:
-            proc = subprocess.run(cmd, capture_output=True, text=True, creationflags=flags)
-            if proc.returncode != 0:
-                return '%s: %s' % (os.path.basename(cmd[1]), (proc.stdout + proc.stderr).strip()[-300:])
-        progress.add(WEIGHTS['fighters'] / len(FIGHTERS), 'the fighters: %s' % name)
+    for name, cmd in fighter_steps(HERE, args.image, ref, models):
+        proc = subprocess.run(cmd, capture_output=True, text=True, creationflags=flags)
+        if proc.returncode != 0:
+            return '%s: %s' % (os.path.basename(cmd[1]), (proc.stdout + proc.stderr).strip()[-300:])
+        if name:
+            progress.add(WEIGHTS['fighters'] / len(FIGHTERS), 'the fighters: %s' % name)
     with open(os.path.join(staging, 'mod.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(FIGHTERS_MANIFEST)
     return None

@@ -417,21 +417,34 @@ def copy_mod(source, target):
         f.write(stamp)
 
 
-def make_mods(main_repo):
+def make_mods(main_repo, also=()):
     """build/bench/mods/: the shipped mods copied from the build, and the
-    disc-made ones copied from the main checkout's tmp/mods/ (copy_mod)."""
+    disc-made ones copied from the main checkout's tmp/mods/ (copy_mod),
+    with those of `also` (--mod) beside them; a copy of the bench's that is
+    not asked for this time is removed."""
+    import shutil
+
     mods = os.path.join(OUT_DIR, 'mods')
     os.makedirs(mods, exist_ok=True)
+    disc_made = tuple(DISC_MADE_MODS) + tuple(also)
     for name in os.listdir(mods):
         # junctions of the bench before 2026-11-25, and to mods no longer
         # made (tmp/mods/hd): removed alone
-        unjoin(os.path.join(mods, name))
+        path = os.path.join(mods, name)
+        if unjoin(path) or name in SHIPPED_MODS + disc_made:
+            continue
+        if os.path.isfile(os.path.join(path, '.bench-copy')):
+            for folder, dirs, files in os.walk(path):
+                for entry in dirs + files:
+                    if unjoin(os.path.join(folder, entry)):
+                        dirs[:] = [d for d in dirs if d != entry]
+            shutil.rmtree(path)
     for name in SHIPPED_MODS:
         source = os.path.join(os.path.dirname(PROGRAM), 'mods', name)
         if os.path.isdir(source):
             copy_mod(source, os.path.join(mods, name))
     missing = []
-    for name in DISC_MADE_MODS:
+    for name in disc_made:
         source = os.path.join(main_repo, 'tmp', 'mods', name)
         if not os.path.isdir(source) or not os.listdir(source):
             missing.append(name)
@@ -991,6 +1004,9 @@ def main():
     ap.add_argument('--set', action='append', default=[], metavar='KEY=VALUE',
                     help="a setting of rebushido.cfg changed for every case (a trial: its numbers are kept "
                          "as the commit's name with +KEY-VALUE)")
+    ap.add_argument('--mod', action='append', default=[], metavar='NAME',
+                    help="a disc-made mod of the main checkout's tmp/mods/ among the bench's (a trial: "
+                         "fighters, the fighters' own models; kept as the commit's name with +mod-NAME)")
     ap.add_argument('--reuse', action='store_true', help='measure the runs already in build/bench/runs/')
     ap.add_argument('--rollback', action='store_true',
                     help='a rollback of the whole window, one on one and two on two, instead of the cases')
@@ -1023,7 +1039,7 @@ def main():
             print('port-bench: skipped: there is no %s' % what)
             return 0
     os.makedirs(OUT_DIR, exist_ok=True)
-    mods, missing = make_mods(main_repo)
+    mods, missing = make_mods(main_repo, args.mod)
     if missing:
         print('port-bench: without the mods %s (not in tmp/mods/)' % ', '.join(missing))
     plan = os.path.join(OUT_DIR, 'plan.txt')
@@ -1103,6 +1119,8 @@ def main():
         name += '+' + ','.join(item.replace('=', '-').replace(' ', '') for item in args.set)
     if args.dressed_stage is not None:
         name += '+stage-%d' % args.dressed_stage
+    for mod in args.mod:
+        name += '+mod-' + mod
     keep = cache_dir(name)
     os.makedirs(keep, exist_ok=True)
     old = {}

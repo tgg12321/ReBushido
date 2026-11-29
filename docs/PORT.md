@@ -7871,6 +7871,55 @@ sleeve, the hair through another part), which is the game's own and
 would be taken out motion by motion; the other fighters; the port
 choosing among the levels of detail.
 
+### Every fighter's geometry mended
+
+The owner set the remade models aside (2026-11-19): a fighter's first
+pass is the game's own model, its texture, texels, colour tables and
+skeleton untouched, with only what the remastered renderer shows wrong
+mended (`tools/port_models/geometry.py`: the layers of one rigid piece
+that cross at a shallow angle parted by a unit, and the elbows' bands
+cut so that they bend rounder). Tatsumi had it first (geo-01); since
+2026-11-28 **all eighteen models** have it (`tools/port_models/README.md`,
+"The geometry-only pass", has each one's numbers), in the `fighters` mod
+a player's program makes from his disc at its first start
+(`tools/port_prepare.py`, `FIGHTERS`; docs/MODS.md, "Made from your
+disc") and the developer tools make into the main checkout's
+`tmp/mods/fighters/` (`tools/port_models/build.py`, whose default is now
+this pass), from which `tools/owner_copy.py` copies it.
+
+Each is held by `check.py` over his own motions (two fights against
+Tatsumi, one from each pad, `motions.py`; 122 to 301 poses): skeleton,
+weights, proportions, silhouette (nothing outside the game's outline or
+uncovered in any pose), self-intersection, watertight, budgets, and a
+check new with them, **motion clipping**: in the six most bent poses
+the area of the faces passing through their own surface, summed, no more
+than the game's own model's and 1% of it. The self-intersection check
+counts triangles, and a band's triangle that already crossed the sleeve
+at the bind pose, cut in two, counts twice; an area does not change when
+a face is cut, and holds a finer joint to clip no more in motion than
+the game's band did. Which elbows are cut, and how often, is the first of
+both once, both twice, the first arm's alone and the second's alone that
+passes every check: both once for twelve fighters, twice for Mikado,
+Kaun and Hongou (cut once, the halves of their elbows' triangles were a
+larger share of those through the sleeve at the bind pose than the
+game's), and the first arm's alone for Utsusemi, Sazanka and Tony Umeda
+(their second elbow cut clipped about 2% more in motion than the game's
+band). A fighter comes to 980 to 1,284 triangles against the game's 912
+to 1,112, and clips in motion within 1% of the game's (Tatsumi 3% less).
+`tests/rebushido/fighter_check.py` holds the new check too: the box
+pushed through itself fails it.
+
+The pictures, each fighter's game model beside the mended one (Blender:
+standing in his stance from the front, three-quarter and side, his face
+and chest close, and through a motion; and a fight on Tatara Shrine in
+the window's build, offscreen on llvmpipe, `--tap-window`, the game's
+model with `fighter_models = off` on the left), were in the main
+checkout's `tmp/hd-fighters/`.
+
+**Its cost on the card** (`tools/port_bench.py --mod fighters`, which
+puts a disc-made mod of `tmp/mods/` among the bench's for a trial and
+keeps its numbers apart, `+mod-fighters`): BENCH_TEXT
+
 ### The joints blended
 
 The game builds a fighter of rigid parts, one a bone, and joins two parts

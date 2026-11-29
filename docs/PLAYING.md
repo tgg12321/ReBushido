@@ -1222,7 +1222,7 @@ the painted backgrounds and maps by a learned upscaler, Real-ESRGAN, on
 your graphics card where it has Vulkan, and by plain smoothing where it
 has not), `mods/stages-hd/`
 (every stage's textures four times larger) and `mods/fighters/`
-(Tatsumi's model with its joints and crossing layers mended). From the
+(every fighter's model with his elbows and crossing layers mended). From the
 repository the same three are made by `tools/port_art.py`,
 `tools/port_stage_hd.py` and `tools/port_models/` ([`MODS.md`](MODS.md),
 "The art mod", "The stages' pages made larger"), into `tmp/mods/`, to be
