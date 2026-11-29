@@ -274,6 +274,12 @@ static PortFpsMeter g_port_blank_meter;
  * and the frame after it is worked out. */
 static s32 g_port_display_rate;
 static s32 g_port_tween_on;
+/* The blank's pictures follow the game's own (port_ShowPictures), and
+ * nothing reads the window before them: the frame on show's own picture,
+ * where it was set aside, is drawn there only if no picture between two
+ * frames is (port_DrawPicture; gl_tween.h, "The frame on show drawn
+ * once"). */
+static s32 g_port_own_later;
 static u32 g_port_tween_frames;
 static u32 g_port_frame_at;
 static u32 g_port_frame_period;
@@ -1199,6 +1205,14 @@ static void port_StartTween(void) {
         return;
     }
     g_port_tween_on = TRUE;
+    /* The frame on show drawn once (gl_tween.h): the game's own picture of
+     * a frame is set aside and drawn again only where it is shown.
+     * RB_ONCE=off draws it as it comes as well, as before. */
+    {
+        const char *once = SDL_getenv("RB_ONCE");
+
+        port_TweenSetOnce(once == NULL || strcmp(once, "off") != 0);
+    }
     if (g_port_settings.frame_rate == PORT_FRAME_RATE_DISPLAY) {
         port_Note("frame_rate: the display's own rate (%d a second as it "
                   "says, %d where it does not); the game steps at the "
@@ -2051,9 +2065,15 @@ static void port_DrawPicture(u32 blank, s32 may_tap) {
     if (!display.is_on) {
         return;
     }
-    if (g_port_has_gl && port_ShowsRemastered() &&
-        port_ShowRemastered(window_w, window_h)) {
-        return;
+    if (g_port_has_gl && port_ShowsRemastered()) {
+        /* the frame on show's own picture, where it was set aside and is
+         * to be shown here (gl_tween.h) */
+        if (!g_port_own_later && g_port_tween_on) {
+            (void)port_TweenDrawOwn();
+        }
+        if (port_ShowRemastered(window_w, window_h)) {
+            return;
+        }
     }
     if (!is_tapped && !g_port_unseen) {
         port_PaintSyncAll();
@@ -3884,6 +3904,33 @@ static void port_HandPicture(u32 for_refresh) {
 
 static void port_SwapPicture(void) { port_HandPicture(0); }
 
+/* The frame on show's own picture drawn again and put in the window,
+ * where it was set aside and nothing has drawn it since (gl_tween.h, "The
+ * frame on show drawn once"): where the blank's first picture is the
+ * game's own and not one between two frames. FALSE where it was not. */
+static s32 port_DrawOwnPicture(void) {
+    s32 window_w = 0;
+    s32 window_h = 0;
+    s32 was;
+
+    if (!g_port_tween_on || !port_ShowsRemastered()) {
+        return FALSE;
+    }
+    was = port_ProfileSwitch(PORT_PROFILE_TWEEN);
+    g_port_gpu_base = PORT_GPU_TWEEN;
+    if (!port_TweenDrawOwn()) {
+        g_port_gpu_base = PORT_GPU_SCENE;
+        port_ProfileSwitch(was);
+        return FALSE;
+    }
+    g_port_gpu_base = PORT_GPU_SCENE;
+    port_WindowSize(&window_w, &window_h);
+    port_GlClearWindow(window_w, window_h);
+    port_ShowRemastered(window_w, window_h);
+    port_ProfileSwitch(was);
+    return TRUE;
+}
+
 /* A picture between the frame on show and the frame after it, at the
  * phase the clock has reached, ready to be shown. FALSE where there is
  * none: the frames are unlike, or nothing has been written down yet, and
@@ -4016,6 +4063,10 @@ static void port_ShowPictures(u32 due) {
         g_port_wants_lag = FALSE;
         g_port_last_due = due;
         g_port_left_at = port_ReadClock();
+        /* a test's picture of the window is of the frame on show */
+        if (g_port_tap_pending) {
+            (void)port_DrawOwnPicture();
+        }
         port_TapShown();
         return;
     }
@@ -4027,6 +4078,10 @@ static void port_ShowPictures(u32 due) {
     if (slot != 0 && !(g_port_wants_shot && g_port_shot_picture == 0) &&
         port_DrawTween(slot)) {
         port_DrawCounter();
+    } else if (port_DrawOwnPicture()) {
+        /* the game's own, its picture set aside as it came (gl_tween.h) */
+        port_DrawCounter();
+        port_DrawNetLine();
     }
     /* how long after the last blank's pictures this one's first is ready:
      * the game's step and that picture, at its recent peak */
@@ -5096,7 +5151,12 @@ static void port_ShowBlank(u32 blank) {
     }
     port_ProfileSwitch(PORT_PROFILE_PICTURE);
     g_port_picture_began = port_Micros();
+    /* what follows draws the blank's first picture, and the frame on
+     * show's own only where that is not one between two frames -- unless
+     * the window is read before (a film's picture, a page's shot) */
+    g_port_own_later = !port_ExportWants() && !port_PageHasShot();
     port_DrawPicture(blank, TRUE);
+    g_port_own_later = FALSE;
     port_ExportTake(blank, TRUE);
     port_ProfileSwitch(PORT_PROFILE_WINDOW);
     g_port_profile_phase = -1;
@@ -5326,6 +5386,11 @@ static void port_CloseWindowWith(s32 code) {
                      "large to write down",
                      g_port_pictures, g_port_pictures_between, counts->frames,
                      counts->cuts, counts->overflowed);
+            port_Say("frame_rate: %u frames' own pictures set aside and %u "
+                     "of them drawn again where they were shown; %u set "
+                     "aside and lost (docs/PORT.md, \"The frame on show "
+                     "drawn once\")",
+                     counts->aside, counts->own, counts->lost);
             port_TweenStop();
         }
         port_DropGl();

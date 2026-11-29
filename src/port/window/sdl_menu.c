@@ -206,6 +206,8 @@ void port_PageShot(const char *path) {
     g_port_page.has_shot = TRUE;
 }
 
+s32 port_PageHasShot(void) { return g_port_page.has_shot; }
+
 const char *port_PageTakeShot(void) {
     if (!g_port_page.has_shot) {
         return NULL;

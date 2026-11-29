@@ -95,6 +95,7 @@ static struct {
     u64 software_frames; /* frames the software GPU drew */
     /* pictures between the game's frames (gl_tween.h) */
     s32 tween;              /* pictures a game frame: 1 is off */
+    s32 once;               /* the frame on show drawn once (--gl-once) */
     s32 strip_at;           /* the first blank of the strip of pictures */
     s32 strip_blanks;       /* how many blanks of it */
     u32 generation;         /* frames the tween has written down */
@@ -236,7 +237,12 @@ static const char g_usage[] =
     "                 check that each of the others lies between them\n"
     "                 (gl_tween.h). Not with --gl-compare\n"
     "  --gl-strip B,N every picture of N blanks from blank B as a PNG\n"
-    "                 into --gl-shots, a strip of what a screen shows\n";
+    "                 into --gl-shots, a strip of what a screen shows\n"
+    "  --gl-once      the frame on show drawn once, as the window draws it\n"
+    "                 with pictures between frames: each frame's own\n"
+    "                 picture set aside as it comes and drawn again from\n"
+    "                 what was written down of it at the blanks it is on\n"
+    "                 show (gl_tween.h); the pictures must be the same\n";
 
 /* ---- a PNG of 8-bit pixels ---- */
 
@@ -1005,6 +1011,11 @@ static void port_GlBlank(u32 blank) {
     started = port_Microseconds();
     port_RemasterShow();
     port_GlFinishFrame();
+    /* the frame on show's own picture, where it was set aside: what the
+     * window shows where no picture between two frames is (gl_tween.h) */
+    if (g_run.once) {
+        (void)port_TweenDrawOwn();
+    }
     /* the stage's mesh and its dressing built while the game loads, as the
      * window builds them (gl_stage.h): here at any blank, a stage's data
      * changing only as it loads */
@@ -1271,6 +1282,12 @@ static void port_GlQuit(s32 code) {
                 g_run.block_pictures, g_run.block_count, g_run.block_uneven,
                 g_run.block_different, g_run.block_far, g_run.block_worst);
     }
+    if (g_run.once) {
+        const PortTweenCounts *tween = port_TweenGetCounts();
+
+        fprintf(stderr, "gl run once aside %u own %u lost %u\n", tween->aside,
+                tween->own, tween->lost);
+    }
     if (g_run.tween > 1) {
         const PortTweenCounts *tween = port_TweenGetCounts();
 
@@ -1368,6 +1385,8 @@ int main(int argc, char **argv) {
             g_run.guesses = TRUE;
         } else if (!strcmp(word, "--gl-original")) {
             g_run.writes_original = TRUE;
+        } else if (!strcmp(word, "--gl-once")) {
+            g_run.once = TRUE;
         } else if (!has_value) {
             passed[count++] = word;
         } else if (!strcmp(word, "--gl-scale")) {
@@ -1566,13 +1585,14 @@ int main(int argc, char **argv) {
         fprintf(stderr, "rebushido-gl: %s\n", problem);
         return PORT_EXIT_FAILED;
     }
-    if (g_run.tween > 1) {
+    if (g_run.tween > 1 || g_run.once) {
         problem = port_TweenStart();
         if (problem != NULL) {
             fprintf(stderr, "rebushido-gl: %s\n", problem);
             return PORT_EXIT_FAILED;
         }
         port_TweenGuessOnly(g_run.guesses);
+        port_TweenSetOnce(g_run.once);
     }
     g_port_blank_hook = port_GlBlank;
     g_port_quit_hook = port_GlQuit;

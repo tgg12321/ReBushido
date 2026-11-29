@@ -126,6 +126,20 @@ extern s32 port_GlIsStarted(void);
  * itself in front of these and calls them itself (gl_tween.c). */
 extern const PortRemasterBackend *port_GlBackend(void);
 
+/* **A picture set aside** (docs/PORT.md, "The frame on show drawn once"):
+ * the game's own picture of the frame now coming, where the pictures
+ * between frames draw every picture of it that is shown (gl_tween.h,
+ * port_TweenSetOnce). What the pictures after it need of it is still
+ * done -- the stage's mesh built, the fighters' views and the shadows'
+ * casters taken, the mirror of video memory sent, the rectangles of video
+ * memory stretched, whether the sky goes over the frame decided -- and
+ * nothing of the scene is drawn: no primitive, no mesh and its dressing,
+ * no fighter, no sky, no shadow, none of the passes after the scene.
+ * Told by the pictures between frames before each call of the frame
+ * (gl_tween.c); port_GlFinishFrame ends it. */
+extern void port_GlSetAside(s32 on);
+extern s32 port_GlIsAside(void);
+
 /* Whether every triangle of a primitive is one the chip would draw at
  * all: inside 1023 pixels across and 511 down, and of some area. A
  * caller that moves a primitive's corners (gl_tween.c) asks before it

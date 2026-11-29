@@ -5,6 +5,7 @@
 #include "common.h"
 #include "gl.h"
 #include "gl_pause.h"
+#include "gl_tween.h"
 #include "port_remaster.h"
 
 /* ---- GL, as much of it as this file uses ---- */
@@ -125,6 +126,14 @@ static void port_GlPauseHold(s32 what, s32 from_x, s32 from_y, s32 x, s32 y) {
     }
     if (!port_GlIsStarted()) {
         return;
+    }
+    /* What is drawn here no frame wrote down, so the pause's frame is drawn
+     * as it comes, not set aside (gl_tween.h); and the fight's last frame,
+     * where its own picture was set aside, is drawn again into its half
+     * before it is kept. */
+    port_TweenSeen();
+    if (g_pause.kept_w == 0) {
+        (void)port_TweenDrawOwnAt(from_x, from_y);
     }
     /* what the frame has drawn so far goes first: the picture goes over
      * the frame's own clear and under the panel */

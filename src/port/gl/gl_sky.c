@@ -2210,10 +2210,32 @@ static void port_GlSkyLookNow(SkyLookNow *now, u32 color, s32 stage) {
 
 /* The frame's own clear has just been drawn: the sky over it, where the
  * frame is a fight's on a stage open to the sky (gl_sky.h). */
+/* A clear after which the renderer has drawn the stage's tiles is a frame
+ * of a fight, the stage in it (the frame's table is built before its
+ * clear: main.c). A picture between two frames is of the frame on show,
+ * which was decided at its clear. */
+static const PortStageView *port_GlSkyDecide(void) {
+    s32 is_between = FALSE;
+    const PortStageView *view = port_GlStageViewNow(&is_between);
+
+    if (!is_between) {
+        g_sky.is_stage_frame = view->frames != g_sky.last_frames;
+        g_sky.last_frames = view->frames;
+    }
+    return view;
+}
+
+void port_GlSkyNoteClear(void) { (void)port_GlSkyDecide(); }
+
+s32 port_GlSkyIsStageFrame(void) { return g_sky.is_stage_frame; }
+
+void port_GlSkySetStageFrame(s32 is_stage_frame) {
+    g_sky.is_stage_frame = is_stage_frame;
+}
+
 void port_GlSkyCleared(s32 x, s32 y, s32 w, s32 h, u32 color) {
     const PortStageView *view;
     PortGlPicture picture;
-    s32 is_between = FALSE;
     s32 stage;
     GLfloat turn[MATRIX_ELEMENTS];
     GLfloat middle[2];
@@ -2229,15 +2251,7 @@ void port_GlSkyCleared(s32 x, s32 y, s32 w, s32 h, u32 color) {
     s32 quarter;
     s32 i;
 
-    view = port_GlStageViewNow(&is_between);
-    if (!is_between) {
-        /* A clear after which the renderer has drawn the stage's tiles
-         * is a frame of a fight, the stage in it (the frame's table is
-         * built before its clear: main.c). A picture between two frames
-         * is of the frame on show, which was decided at its clear. */
-        g_sky.is_stage_frame = view->frames != g_sky.last_frames;
-        g_sky.last_frames = view->frames;
-    }
+    view = port_GlSkyDecide();
     /* a time of day of the port's own has its sky whatever `sky` says: a
      * day over a black fill is no day */
     if (!g_sky.is_started ||

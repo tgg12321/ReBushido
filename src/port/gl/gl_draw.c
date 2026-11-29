@@ -534,6 +534,8 @@ static struct {
     /* the lighting's passes ran on this picture (gl_post.h), which is
      * then averaged down into a buffer of its own */
     s32 is_post;
+    /* the picture now coming is set aside (gl.h, port_GlSetAside) */
+    s32 is_aside;
     /* The slots as the mesh writes them, in floating point (a whole
      * number of several samples a pixel cost the card more than a
      * millisecond a frame to write), one a pixel or `samples`, and what
@@ -2983,6 +2985,11 @@ static void port_GlDraw(const PortRemasterPrim *prim) {
     if (port_GlFighterTakes(prim)) {
         return;
     }
+    /* a picture set aside: the three above have taken what the pictures
+     * after it need of the primitive, and nothing is drawn (gl.h) */
+    if (g_gl.is_aside) {
+        return;
+    }
     /* ... and his cloth is held against the model's depth */
     if (port_GlFighterHolds() && prim->has_depth) {
         flags |= FLAG_HELD;
@@ -3398,7 +3405,11 @@ static void port_GlWroteVramFrom(
         /* the frame's own clear: where it is a fight's on a stage open
          * to the sky, the sky goes over it (gl_sky.h), and so over the
          * clear itself, which is drawn first */
-        if (is_one_color && !g_gl.options.is_exact) {
+        if (is_one_color && !g_gl.options.is_exact && g_gl.is_aside) {
+            /* whether the sky goes over the frame is decided at its clear
+             * all the same: the pictures drawn again of it read it */
+            port_GlSkyNoteClear();
+        } else if (is_one_color && !g_gl.options.is_exact) {
             port_GlDrawBlits();
             PORT_GPU_BEGIN(PORT_GPU_SKY);
             port_GlSkyCleared(
@@ -3910,6 +3921,10 @@ void port_GlGetOptions(PortGlOptions *options) { *options = g_gl.options; }
 
 s32 port_GlIsStarted(void) { return g_gl.is_started; }
 
+void port_GlSetAside(s32 on) { g_gl.is_aside = on != 0; }
+
+s32 port_GlIsAside(void) { return g_gl.is_aside; }
+
 /* The scene's twin (PortGlState.is_lit): the scene's three shaders made
  * again with the lights' loop compiled in (`PORT_LIGHTS_LIT`), which needs
  * GLSL 4.3 for the lights' buffers. Its uniforms found and its samplers
@@ -4350,6 +4365,16 @@ static s32 port_GlResolve(void) {
 
 void port_GlFinishFrame(void) {
     if (!g_gl.is_started) {
+        return;
+    }
+    if (g_gl.is_aside) {
+        /* A picture set aside (gl.h): what it wrote of video memory, and
+         * the shadows' casters taken (gl_shadow.h); none of the passes
+         * after the scene, since nothing of it is shown. */
+        port_GlFlush();
+        port_GlShadowFinish();
+        g_gl.is_aside = FALSE;
+        glFlush();
         return;
     }
     g_gl.host_picture++;

@@ -924,8 +924,12 @@ s32 port_GlShadowIsCast(void) {
     return port_GlShadowIsSoft() && g_shadow.is_cast;
 }
 
+/* the picture is of the newest frame gathered, alone (gl_shadow.h) */
+static s32 g_shadow_newest_alone;
+
 void port_GlShadowSetPhase(s32 phase) {
     g_shadow.phase = phase < 0 ? -1 : phase;
+    g_shadow_newest_alone = FALSE;
     /* a picture of its own begins or ends: nothing gathered for another is
      * this one's */
     g_shadow.is_prepared = FALSE;
@@ -1991,6 +1995,25 @@ static void port_GlShadowSendPair(
  * moves each triangle of the frame on show the way it went by the frame
  * after, and the camera with it (gl_tween.c). Where there is nothing to
  * cast from, the game's own silhouette, already gathered, stays. */
+/* The game's own frame's faces gathered, as the newest of the two kept,
+ * the one before them the older: what the pictures between it and the
+ * frames on either side move. */
+static u32 g_shadow_gathered;
+
+static const CastFrame *port_GlShadowGatherNewest(void) {
+    s32 next = g_shadow.newest == 0 ? 1 : 0;
+
+    g_shadow_gathered++;
+
+    port_GlShadowGather(&g_shadow.cast[next]);
+    /* the card may have posed a body or made a cloth, with programs and
+     * buffers of its own (gl_fighter_card.h) */
+    port_GlForgetState();
+    g_shadow.older = g_shadow.newest;
+    g_shadow.newest = next;
+    return &g_shadow.cast[next];
+}
+
 static void port_GlShadowCast(void) {
     const CastFrame *one;
     const CastFrame *two = NULL;
@@ -2004,15 +2027,13 @@ static void port_GlShadowCast(void) {
     }
     g_shadow.is_prepared = TRUE;
     if (g_shadow.phase < 0) {
-        s32 next = g_shadow.newest == 0 ? 1 : 0;
-
-        port_GlShadowGather(&g_shadow.cast[next]);
-        /* the card may have posed a body or made a cloth, with programs
-         * and buffers of its own (gl_fighter_card.h) */
-        port_GlForgetState();
-        g_shadow.older = g_shadow.newest;
-        g_shadow.newest = next;
-        one = &g_shadow.cast[next];
+        one = port_GlShadowGatherNewest();
+    } else if (g_shadow_newest_alone) {
+        if (g_shadow.newest < 0) {
+            g_shadow.cast_fallbacks++;
+            return;
+        }
+        one = &g_shadow.cast[g_shadow.newest];
     } else {
         if (g_shadow.older < 0 || g_shadow.newest < 0) {
             g_shadow.cast_fallbacks++;
@@ -2065,6 +2086,14 @@ static void port_GlShadowLay(void) {
     if (!port_GlShadowIsSoft() || !g_shadow.has_any) {
         return;
     }
+    if (port_GlIsAside()) {
+        /* A picture set aside (gl.h): nothing is laid over it, but its
+         * frame's faces are gathered as they would have been for it, for
+         * the pictures between frames to move. */
+        port_GlShadowTakeAside(FALSE);
+        port_GlShadowForget();
+        return;
+    }
     /* everything of the picture is painted before the shadows darken it,
      * and the batch of it that is still waiting is part of that */
     /* (the game's primitives' time, not the shadows') */
@@ -2086,6 +2115,29 @@ static void port_GlShadowLay(void) {
         port_GlShadowPaint();
     }
     port_GlShadowForget();
+}
+
+u32 port_GlShadowGathered(void) { return g_shadow_gathered; }
+
+void port_GlShadowNewestAlone(void) { g_shadow_newest_alone = TRUE; }
+
+void port_GlShadowTakeAside(s32 as_casters) {
+    if (!g_shadow.is_started || !g_shadow.is_cast || g_shadow.phase >= 0 ||
+        g_shadow.is_prepared) {
+        return;
+    }
+    /* where the mesh would have been drawn, the sun's maps and the lights'
+     * would have drawn the casters with it, the fighters' views of this
+     * frame taken first (port_GlShadowDrawSunCasters) */
+    if (as_casters) {
+        if (!port_GlSunIsOn() && !port_GlLightsIsOn()) {
+            return;
+        }
+        port_GlFighterTakeViews();
+    }
+    /* ... and the frame's faces, as port_GlShadowCast gathers them */
+    g_shadow.is_prepared = TRUE;
+    (void)port_GlShadowGatherNewest();
 }
 
 u32 port_GlShadowDrawSunCasters(const float *matrix) {

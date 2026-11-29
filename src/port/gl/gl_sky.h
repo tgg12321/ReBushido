@@ -53,6 +53,15 @@ extern void port_GlSkySetKind(s32 kind);
  * stage that is open to the sky, the sky is painted over the fill, in
  * the picture's own rectangle and its bands. */
 extern void port_GlSkyCleared(s32 x, s32 y, s32 w, s32 h, u32 color);
+/* The same clear of a picture set aside (gl.h, port_GlSetAside): whether
+ * the frame is a fight's with the stage in it is decided, as at any
+ * frame's own clear, and nothing is painted. */
+extern void port_GlSkyNoteClear(void);
+/* Whether the frame of the last clear decided is a fight's with the stage
+ * in it, and that decision put in place: a frame's own picture drawn again
+ * (gl_tween.c) is drawn with its frame's decision. */
+extern s32 port_GlSkyIsStageFrame(void);
+extern void port_GlSkySetStageFrame(s32 is_stage_frame);
 /* While the game loads (sdl_window.c): the clouds' noise made, which the
  * first sky painted would make otherwise, and each of the sky's programs
  * drawn once, so that the driver makes them ready then and not at the
