@@ -1575,7 +1575,9 @@ static void port_PageShow(s32 is_shot) {
 /* ---- the pages' work ---- */
 
 static void port_PageNote(const char *text, u32 color) {
-    snprintf(g_pages.note, sizeof(g_pages.note), "%s", text);
+    if (text != g_pages.note) { /* (a message may be the note itself) */
+        snprintf(g_pages.note, sizeof(g_pages.note), "%s", text);
+    }
     g_pages.note_color = color;
 }
 
