@@ -18,8 +18,9 @@ limit = 60000
 # DMA bus error; the port stopped there with its ordering table gone
 # round). The port moves them in pieces that stop short of the primitives
 # (snd_MoveVabSamples; docs/PORT.md, "Memory"); this test holds that it
-# plays on to the ending. The emulator cannot be held to it: the console
-# itself does not get past that frame whole.
+# plays on to the ending. The retail console does not get past that frame
+# whole on every other frame; gengoro_story_bugfixes is the same run on the
+# ReBushido disc with Bugfixes on (docs/REBUSHIDO.md, "The Gengoro freeze").
 
 input = [
     "page+30 START", "movie+300 START", "movie+600 CROSS", "movie+900 START", "menu+60 CROSS", "menu+300 CROSS",

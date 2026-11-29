@@ -274,15 +274,16 @@ it here:
   0x00E13C, zeroes, whose link is address 0, whose link is itself:
   "an ordering table of more than 1048576 primitives: its links go
   round". The port moves the samples in pieces of the room there is
-  below the primitives (64-byte blocks), under `RB_PORT`, whatever the
-  setting: the chip's memory is what the original's move leaves, and
-  the frame is drawn whole. The same move compiled into a trial
-  ReBushido disc took the emulator through the same run to the story's
-  ending, with no word of no command and no bus error: the freeze on
-  the stage card was this. The play test `gengoro_story` plays the
-  story through it to its ending on the port. (On the PlayStation it is
-  still the original's: a fix there, `RB_FIX_...` under Bugfixes, is
-  not made.)
+  below the primitives (64-byte blocks): the chip's memory is what the
+  original's move leaves, and the frame is drawn whole. It is the
+  PlayStation's fix of Bugfixes, `RB_FIX_SAMPLES_OVER_PRIMS`, one path
+  for both, which the port takes whatever the setting
+  ([`REBUSHIDO.md`](REBUSHIDO.md), "The fixes" and "The Gengoro
+  freeze": when a player meets it, about every other time with
+  Gengoro's katana, and why the port does not follow the setting). The
+  play test `gengoro_story` plays the story through it to its ending on
+  the port, and `gengoro_story_bugfixes` on the ReBushido disc in the
+  emulator with Bugfixes on, on a frame that freezes without it.
 - **A table on a stack that has gone.** `disp_DrawLoadingScreen`
   (`main.c`) draws the loading screen with an ordering table of two
   words on its own stack, makes it the frame's (`g_disp_ot`) and leaves

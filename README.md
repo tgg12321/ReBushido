@@ -4,7 +4,7 @@ A modded version of *Bushido Blade 2* (PlayStation, 1998, SLUS-00663): bug
 fixes and enhancements, built on a complete decompilation of the game.
 
 - **`main`** (this branch) is ReBushido. Early days: an options page at
-  boot and fifteen bug fixes you can switch on. With nothing switched on it
+  boot and sixteen bug fixes you can switch on. With nothing switched on it
   plays as the original.
 - **[`decomp`](../../tree/decomp)** is the decompilation by itself. It builds
   the original executable byte for byte (`SLUS_006.63`, SHA1

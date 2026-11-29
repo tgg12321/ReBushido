@@ -19,7 +19,7 @@ No dates.
    boots straight into a chosen fight, for people and for agents
    (`make quickboot-disc`, [`REBUSHIDO.md`](REBUSHIDO.md)).
 4. **The bug fixes.** Done for the bugs that are plainly mistakes and
-   whose fix changes nothing for a player who never met them: fifteen,
+   whose fix changes nothing for a player who never met them: sixteen,
    all behind the "Bugfixes" setting ([`REBUSHIDO.md`](REBUSHIDO.md),
    "The fixes"). The list they come from is in [`STATUS.md`](STATUS.md),
    "Suspected bugs and oddities of the original". Left to decide, one by

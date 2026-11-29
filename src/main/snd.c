@@ -34,7 +34,7 @@ static SoundVab *g_snd_vabs[SND_VAB_COUNT];
 #define STAGE_VABS 3
 #define STAGE_VABS_ONE_CLASS 2
 
-#if RB_PORT
+#if RB_FIX_SAMPLES_OVER_PRIMS
 /* The pieces samples are moved in where they would reach the frame's
  * primitives (snd_MoveVabSamples): whole blocks of the chip's transfers,
  * 64 bytes. */
@@ -392,59 +392,76 @@ void snd_StopReverb(void) {
     SsUtSetReverbDepth(0, 0);
 }
 
+#if RB_FIX_SAMPLES_OVER_PRIMS
+/* How many of a bank's `size` bytes of samples snd_MoveVabSamples moves at
+ * a time by way of `scratch`: all of them, unless they would run from it
+ * into the first buffer of primitives (SYS_PRIM_BUFFER_0); then as many as
+ * there is room for below it, in whole blocks. Only a move down the chip's
+ * memory is cut, as every move of snd_CompactSpuMemory is: a piece written
+ * lower down cannot then reach samples not yet read. */
+static u32 snd_MovePiece(u32 scratch, u32 size, s32 dest, s32 src) {
+    u32 room = ((u32)SYS_PRIM_BUFFER_0 - scratch) & ~SND_MOVE_ALIGN_MASK;
+
+    if (dest <= src && scratch < (u32)SYS_PRIM_BUFFER_0 &&
+        scratch + size > (u32)SYS_PRIM_BUFFER_0 && room != 0) {
+        return room;
+    }
+    return size;
+}
+#endif
+
 /* Moves bank `id`'s samples down the sound chip's memory, from `src` to
- * `dest`, by way of `scratch` in main RAM. Returns the address after them. */
+ * `dest`, by way of `scratch` in main RAM. Returns the address after them.
+ * The original sends them all at once, and where the scratch is near the
+ * top of the staging area they run past it into the frame's primitives
+ * (the original's behaviour): in Gengoro's story with the katana, the
+ * opponent after the last henchman under the lost bridge has his weapons
+ * loaded while the stage's bank of 108,000 bytes is above theirs in the
+ * chip's memory, and moving it down by way of the end of the weapons'
+ * file (0x801BE75C) runs 0x53C bytes into SYS_PRIM_BUFFER_0. On a frame
+ * that draws from that buffer, whose primitives were written before the
+ * load, the GPU is given samples for primitives and the console freezes,
+ * there or a fight later; a player meets it about every other time. With
+ * Bugfixes on (RB_FIX_SAMPLES_OVER_PRIMS)
+ * they go down in pieces that end short of the primitives: the chip's
+ * memory ends up as the original's move leaves it, and nothing reads what
+ * the pieces leave in the scratch (docs/REBUSHIDO.md, "The fixes";
+ * docs/PORT.md, "Memory"). */
 static s32 snd_MoveVabSamples(s32 scratch, s32 id, s32 dest, s32 src) {
     SsUtAllKeyOff(0);
     SsVabClose(id);
-#if RB_PORT
-    /* Where the samples would run from `scratch` into the frame's
-     * primitives, they go down in pieces that end short of them. The
-     * original sends them all at once: in Gengoro's story, the opponent
-     * after the last henchman under the lost bridge (story_SetOpponent)
-     * has a weapon bank loaded by way of the end of the weapons' file
-     * in the staging area, and bank 7's 108,000 bytes of samples, moved
-     * down through it, run 0x53C bytes into the first buffer of
-     * primitives (SYS_PRIM_BUFFER_0), on a frame whose own are there
-     * and drawn after it. The console's GPU then takes samples for
-     * primitives, and the list runs on where their words link to: on
-     * the emulator into a DMA bus error and a freeze on the next stage
-     * card, on the port into the zeroes at address 0, whose link is to
-     * itself (docs/PORT.md, "Memory").
-     * The chip's memory ends up as the original's move leaves it, and
-     * nothing reads what the pieces leave in the scratch. */
+#if RB_FIX_SAMPLES_OVER_PRIMS
     {
         u32 size = (u32)g_snd_vabs[id]->vab_body_size;
-        u32 at = (u32)scratch;
-        u32 room = ((u32)SYS_PRIM_BUFFER_0 - at) & ~SND_MOVE_ALIGN_MASK;
+        u32 piece = size;
+        u32 moved = 0;
 
-        if (dest < src && at < (u32)SYS_PRIM_BUFFER_0 &&
-            at + size > (u32)SYS_PRIM_BUFFER_0 && room != 0) {
-            u32 moved;
-
-            for (moved = 0; moved < size; moved += room) {
-                u32 piece = size - moved < room ? size - moved : room;
-
-                SpuSetTransferStartAddr(src + moved);
-                SpuRead(scratch, piece);
-                SpuIsTransferCompleted(SPU_TRANSFER_WAIT);
-                SpuSetTransferStartAddr(dest + moved);
-                SpuWrite(scratch, piece);
-                SpuIsTransferCompleted(SPU_TRANSFER_WAIT);
-            }
-            SsVabFakeHead((u8 *)ADDR(g_snd_vabs[id]->vab_header), id, dest);
-            SsVabFakeBody(id);
-            g_snd_vab_spu_addrs[id] = dest;
-            return dest + size;
+        /* (the native port moves them in pieces whatever the setting: its
+         * DrawOTag stops at an overwritten link, and the pieces change
+         * nothing the game computes) */
+        if (g_rb_settings.bugfixes || RB_PORT) {
+            piece = snd_MovePiece((u32)scratch, size, dest, src);
         }
+        do {
+            u32 part = size - moved < piece ? size - moved : piece;
+
+            SpuSetTransferStartAddr(src + moved);
+            SpuRead(scratch, part);
+            SpuIsTransferCompleted(SPU_TRANSFER_WAIT);
+            SpuSetTransferStartAddr(dest + moved);
+            SpuWrite(scratch, part);
+            SpuIsTransferCompleted(SPU_TRANSFER_WAIT);
+            moved += part;
+        } while (moved < size);
     }
-#endif
+#else
     SpuSetTransferStartAddr(src);
     SpuRead(scratch, g_snd_vabs[id]->vab_body_size);
     SpuIsTransferCompleted(SPU_TRANSFER_WAIT);
     SpuSetTransferStartAddr(dest);
     SpuWrite(scratch, g_snd_vabs[id]->vab_body_size);
     SpuIsTransferCompleted(SPU_TRANSFER_WAIT);
+#endif
     SsVabFakeHead((u8 *)ADDR(g_snd_vabs[id]->vab_header), id, dest);
     SsVabFakeBody(id);
     g_snd_vab_spu_addrs[id] = dest;
