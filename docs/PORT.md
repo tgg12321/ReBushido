@@ -3495,6 +3495,21 @@ bridge, the building's rooftop, whose town is the sky's own below);
 none on the halls, the dojos, the garage, the cavern, the castle rooftop
 (its own backdrop) and stage 37; the sea on the six above.
 
+**What it costs.** Three to six thousand quads, 18,000 to 38,000
+vertices, built once as the stage loads. On the RTX 3090 at 2,560 by
+1,440 (`port_bench.py --case ra1 --against main`, the Tatara shrine, which
+has land), the card's median went from 2.09 to 2.40 ms a picture and its
+95th centile from 3.38 to 3.47 -- both runs on a machine other agents'
+emulators loaded, so a bound and not a measurement.
+
+**What it is held to.** `tests/port/edge.c` builds a made-up floor with
+a wall dropping from one side and a block on it: the skirt all round it
+with no gap out to 60,000 units, never over the floor, at the floor's
+height and not the block's, its texture the floor's own carried on, and
+none of a ground with nothing that looks up. `port_stage_prove.py
+--against main` on the card and on llvmpipe: the pictures and the traces
+as main's (the provers draw no skirt).
+
 **What it is not held to.** It is the picture's alone: nothing of the
 game's state, the console's picture (F2) or a Classic stage changes. It
 needs Graphics Remastered, the ground as one mesh, and a Remastered
