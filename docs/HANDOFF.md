@@ -208,6 +208,23 @@ lessons still holds unless this section says otherwise.
 
 ## Lessons of the session
 
+- **`port-net-windows` under load** (2026-11-29, NETPLAY.md, section
+  14, "Under load"): the gate's lost runs were bugs of the program and
+  of the test. A room's feed sent a hashed frame's inputs before the
+  frame's hash was final, and the hash went nowhere (spectators held 3
+  of 21 under load; `rooms-win` asks 5); the feed now waits for it. A session begun from the command line opened
+  its window inside the lobby's three seconds of punching and took the
+  relay (`win-portmap`, 7 in 8 under load); the window now opens before
+  the first hello. A step of many blanks (the boot's, a load) sent
+  nothing, and a partner gave up on a slow but living PC 15 s into its
+  wait (`win-window`, `win-menu`); a long step now says every 250 ms
+  that it goes on (`DETAIL_BUSY`; protocol 23 and lobby 4 unchanged).
+  The test started guests half a second after a host that could take
+  38 s to open its window (`win-refused`), let SDL try Direct3D for a
+  dummy window (18 s with the card busy), and held `win-quiet` to one
+  of the host's two wordings. `rooms-four-stock-win`'s one failure (match
+  2 never began) was not seen again in many runs; its failure now prints
+  what each member said last.
 - **`four-silent` was a race** (fixed 2026-11-26): the host's wait gave
   up on the whole session 15 s from the wait's start, the silent guest's
   handover 15 s from his last word; a word come after the wait began

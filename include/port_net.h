@@ -152,6 +152,9 @@ extern void port_SetNetplayGoesOnAlone(s32 on);
  * one begun in the running program (port_SetNetplayInProcess, online.c)
  * until it ends, with why. */
 extern s32 port_RunNetplay(void);
+/* A vertical blank of the game's own, in a step (clock.c): a step of many
+ * blanks says now and then that this program is still in it. */
+extern void port_NetplayBlank(void);
 
 enum {
     PORT_NETPLAY_END_PEER_LEFT = 1, /* the other program has gone */

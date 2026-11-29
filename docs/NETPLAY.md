@@ -1605,6 +1605,67 @@ into the PC was read by the hidden windows and its drift pressed into
 their fights); the harnesses refuse to start one otherwise, and fail a
 run whose log names a sound driver other than the dummy.
 
+**Under load** (2026-11-29). Through 2026-11-29 nearly every gate lost
+a run of `port-net-windows` to one case or another, each passing alone.
+Run eight times over with the gate's first batch at once, beside
+`playtest -j 4` and the provers of another checkout on the card,
+`win-portmap` failed 7 times in 8, `win-refused` 2, `win-menu` and
+`win-window` once each. Three were the program's, and fixed there:
+
+- *A window opened inside the meeting at the lobby.* A session begun
+  from the command line (`--host`, `--join`) opened its window at the
+  meeting's first wait, after its first hello: on a busy PC that took 3
+  to 4 s, inside the server's three seconds of punching, and both sides
+  sent no punch through it, so every such session took the relay (a
+  player's PC whose window is slow to open always did). The meeting now
+  gives the window's wait its turn before the first hello
+  (`port_RelayMeet`; the window's first wait is never held back by the
+  pace of its drawing, `sdl_net.c`), so the window is open before the
+  lobby can pair the program with anyone. `win-portmap` passed 9 of 9
+  with this alone.
+- *A step of many blanks said nothing.* Netplay sends at a frame's
+  boundary and in its waits; a step that runs many blanks (the boot's,
+  a load) sent nothing, and a partner waiting on it gave up 15 s into
+  its wait however recently it had heard from it. A program whose PC
+  ran the boot's long step at a ninth of its speed (23 s of real time)
+  was dropped by a partner that had reached the top menu, the two
+  sessions ending at frames 11 and 22 (`win-window`, `win-menu`). Now a
+  step's blanks send the inputs again every 250 ms, marked as coming
+  from inside a step (`DETAIL_BUSY`, `port_NetplayBlank`), and a room's
+  member says it is still there meanwhile (the lobby drops one unheard
+  for 20 s); a wait counts its silence from the last such word, and
+  gives up 60 s after it began whatever is said. A normal frame's step
+  sends nothing more: its boundary's inputs come first. Nothing of the
+  game's state changes (netplay.c is outside it), and the datagram is
+  the one of before with a detail an older program ignores: session
+  protocol 23 and the lobby's version 4 hold. `tests/port/netplay.c`
+  (`test_Busy`) holds the two halves to it.
+- *A room's feed sent a hashed frame's inputs before its hash.* A
+  frame's inputs are known (every pad's) a few frames before its host
+  has run it, so before its hash is final; the feed sent them as soon as
+  known, the server took them, and the hash, come later, went in no
+  datagram (the next began past it). Under load the spectators held 3
+  or 4 of a match's 21 hashes to the players' (`rooms-win` asks for 5);
+  alone, 21. The feed now holds a hashed frame's inputs back until its
+  hash has come (at most 64 frames, and none at the feed's end;
+  `port_FeedSendable`, `tests/port/watch.c`). The server is unchanged:
+  it keeps every hash a feed's datagram carries, as before.
+- The rest were the test's: a host given half a second before its
+  guest joined, where a window's program on a loaded machine took up to
+  38 s to open (the guest gives up at 30: `win-refused`; now each guest
+  is started when its host says it is hosting, `port_net.wait_hosting`,
+  in `win-refused`, `win-quiet`, `win-menu` and `port_net.py`'s
+  sessions); and SDL left to choose the renderer of a dummy window,
+  which makes and drops a Direct3D device for each of its renderers
+  before the software one it ends on (1.4 s quiet, up to 18 s with the
+  card busy): the harnesses now ask for the software renderer
+  (`SDL_RENDER_DRIVER=software`, `port_net.window_env`). `win-refused`'s
+  runs each take a port of their own within the case's (they ran past
+  its ten into the next case's), and `win-quiet` takes either of the
+  host's words for a guest gone quiet ("The other player stopped
+  answering", or "A player stopped answering" where the guest was past
+  its cards).
+
 **Through the owner's server, across the internet**, two Windows
 programs of this PC (`tools/port_net_lobby.py internet --lobby
 135.181.108.74:7845`):

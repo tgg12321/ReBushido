@@ -951,6 +951,15 @@ s32 port_RelayMeet(s32 role, s32 again) {
         port_RelayRoomKey(g_relay.salt, g_relay.password, g_relay.key);
         g_relay.has_key = 1;
     }
+    /* the wait hook once before the lobby hears of this program: a
+     * window that opens in it (seconds, on a busy PC) is open before
+     * the server can pair this program with another, not in the punch
+     * window the server then holds to three seconds, which a program
+     * that sends no punches through it loses to the relay */
+    if (g_port_net_wait_hook != NULL) {
+        g_port_net_wait_hook(status);
+    }
+    passed_at = port_NetClock();
     for (;;) {
         u32 now = port_NetClock();
         PortNetAddress from;

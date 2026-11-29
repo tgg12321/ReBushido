@@ -98,6 +98,8 @@ static u32 g_seen_blanks;
 static u32 g_seen_last_blank;
 static s32 g_seen_out_of_order;
 
+void port_NetplayBlank(void) {}
+
 void port_OnBlank(u32 blank) {
     g_seen_blanks++;
     g_seen_out_of_order += blank != g_seen_last_blank + 1;
