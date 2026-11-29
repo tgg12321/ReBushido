@@ -418,15 +418,15 @@ static u32 snd_MovePiece(u32 scratch, u32 size, s32 dest, s32 src) {
  * opponent after the last henchman under the lost bridge has his weapons
  * loaded while the stage's bank of 108,000 bytes is above theirs in the
  * chip's memory, and moving it down by way of the end of the weapons'
- * file (0x801BE75C) runs 0x53C bytes into SYS_PRIM_BUFFER_0. On a frame
- * that draws from that buffer, whose primitives were written before the
- * load, the GPU is given samples for primitives and the console freezes,
- * there or a fight later; a player meets it about every other time. With
- * Bugfixes on (RB_FIX_SAMPLES_OVER_PRIMS)
- * they go down in pieces that end short of the primitives: the chip's
- * memory ends up as the original's move leaves it, and nothing reads what
- * the pieces leave in the scratch (docs/REBUSHIDO.md, "The fixes";
- * docs/PORT.md, "Memory"). */
+ * file in the staging area runs 0x53C bytes into SYS_PRIM_BUFFER_0. On a
+ * frame that draws from that buffer, whose primitives were written before
+ * the load, the GPU is given samples for primitives and the console
+ * freezes, there or a fight later; a player meets it about every other
+ * time. With Bugfixes on (RB_FIX_SAMPLES_OVER_PRIMS) they go down in
+ * pieces that end short of the primitives: the chip's memory ends up as
+ * the original's move leaves it, and nothing reads what the pieces leave
+ * in the scratch (docs/REBUSHIDO.md, "The fixes" and "The Gengoro
+ * freeze"; docs/PORT.md, "Memory"). */
 static s32 snd_MoveVabSamples(s32 scratch, s32 id, s32 dest, s32 src) {
     SsUtAllKeyOff(0);
     SsVabClose(id);
