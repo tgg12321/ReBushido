@@ -467,9 +467,9 @@ the settings menu and the online pages beside the running game, the
 game's music and menu sounds held by the WAV, and a paused fight's
 replay with them; docs/PORT.md, "The window's pages in the game's
 look"), the window's budget
-(`tools/port_budget.py`: a fight's processor time with `run_ahead 2`
-against `run_ahead 0`, with the HD fighters; docs/PORT.md, "The
-budget"), the bench on the graphics card (`tools/port_bench.py --budget
+(`tools/port_budget.py`: a fight's processor time, both threads', with
+`run_ahead` 0, 1 and 2, with the owner's mods and the fighters' models;
+docs/PORT.md, "The budget"), the bench on the graphics card (`tools/port_bench.py --budget
 --report-only`: the Windows build at 2560 by 1440 on the PC's own card,
 the processor's and the card's time of a fight held to 144 pictures a
 second; docs/PORT.md, "Measuring on the card"; it reports what is over

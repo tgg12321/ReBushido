@@ -5485,13 +5485,21 @@ so no prover was needed for the look. Measured here (the owner's PC,
 WSL, Mesa's llvmpipe at 320 by 240, a fight frame's median ms, both
 threads):
 
-TABLE
+| | game | software GPU | side channel | sound | window | ahead | cloth | all | of it the step's thread | Mesa's drawing (not held) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `run_ahead 0`, before (the window's thread, frames' blanks alone) | 1.83 | 2.65 | 1.72 | 0.41 | 0.57 | 0 | 10.43 | 17.66 | not read | |
+| `run_ahead 2`, before | 0.07 | 0 | 0 | 0 | 0.54 | 0 | 10.13 | 10.81 | not read | |
+| `run_ahead 0`, now | 1.75 | 2.46 | 1.61 | 1.25 | 1.07 | 0 | 0.05 | 8.26 | 0 | 43.5 |
+| `run_ahead 1`, now | 1.89 | 2.64 | 1.31 | 1.20 | 1.07 | 0 | 0.05 | 8.21 | 6.97 | 44.7 |
+| `run_ahead 2`, now | 1.72 | 3.08 | 1.63 | 1.62 | 1.04 | 2.10 | 0.05 | 11.30 | 10.06 | 50.1 |
 
-The limits from them: the first is 12 ms (about twice what is measured,
-for a loaded machine); `run_ahead 1` over 0 at most 2 (HELD_NOW here);
+(the gate's run, alone on the machine; the cast shadows 0.05 in each)
+
+The limits from them: the first is 12 ms (5.5 here: about twice, for a
+loaded machine); `run_ahead 1` over 0 at most 2 (-0.05 here);
 `run_ahead 2` over 1 beyond a bare step and the state at most 4
-(OVER_NOW here); `run_ahead 2` at most twice `run_ahead 0` (RATIO_NOW);
-the cloth at most a fifth of `run_ahead 2` (SHARE_NOW). What the card's
+(-0.25 here); `run_ahead 2` at most twice `run_ahead 0` (1.37);
+the cloth at most a fifth of `run_ahead 2` (0.005). What the card's
 cloth costs with the fighters' models, 0.40 ms against 0.22 with the hd
 mod's ("The fighters cheap on the card"), is left: its walks wait on
 memory, and a body as a distance field made once a pose would make each
