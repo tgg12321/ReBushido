@@ -4,8 +4,11 @@ menus"): the lettering of the game's 2D screens drawn again in a font,
 sharp at any size -- the pause menu, the menu after a fight, the top menu's
 captions, the select screens, the group battle's page, the training mode's
 page, the memory card's messages, the story's narration, the stage cards,
-the results, the options' pages, the slash mode's, the staff roll, and the
-built-in font of ReBushido's options page.
+the results, the options' pages, the slash mode's, the staff roll, the
+endings' pictures, and the built-in font of ReBushido's options page; and
+the weapons' names on the select screens, which share their pieces with
+pictures of the game's, as letters laid over the art mod's picture of
+them (OVER_ART, the mod's over-art/).
 
     python tools/port_ui.py                  write src/port/mods/ui/
     python tools/port_ui.py --check          exit 1 if what is there is not
@@ -118,9 +121,12 @@ GROUP_TITLE = dict(look='edge', top=(255, 255, 255), bottom=(197, 197, 197), dar
 # game's own are
 CARD_NAME_TOP = (255, 255, 255)
 CARD_NAME_BOTTOM = (214, 214, 214)
+# the story's stage cards' names: Outside the Meikyokan's colours
+CARD_NAME = dict(look='edge', top=(244, 244, 244), bottom=(238, 238, 238), dark=(90, 90, 90))
 
 
-def text(words, boxes, font, look, top, bottom, dark, panel=None, aspect=ASPECT, screen=None, slant=0.0):
+def text(words, boxes, font, look, top, bottom, dark, panel=None, aspect=ASPECT, screen=None, slant=0.0,
+         vertical=False):
     """A text of a block: its words, the rectangles its letters fill
     (left, top, right, bottom: texels, the right and bottom past it; more
     than one where it is wrapped), its font and its look; for a panel, the
@@ -129,9 +135,12 @@ def text(words, boxes, font, look, top, bottom, dark, panel=None, aspect=ASPECT,
     it is of, where its kind (kind()) is to be that screen's alone; and,
     for the game's italic (the staff roll's), how far its letters lean:
     the face has no italic of its own, so its upright letters are leant,
-    `slant` texels across for each one up."""
+    `slant` texels across for each one up; and, for a line written down
+    (the weapons' names), `vertical`: its characters one under another,
+    each in the middle across, a long sound mark (ー) turned as Japanese
+    written down turns it."""
     return dict(words=words, boxes=boxes, font=font, look=look, top=top, bottom=bottom, dark=dark, panel=panel,
-                aspect=aspect, screen=screen, slant=slant)
+                aspect=aspect, screen=screen, slant=slant, vertical=vertical)
 
 
 def rule(box, colour):
@@ -1611,7 +1620,485 @@ BLOCKS = [
         ('64x32-4-fe33515fcb989958', 0, 32), ('64x32-4-e91bbfe342a6a71d', 64, 32), ('6x32-4-870ddf064330219a', 128, 32),
     ]),
     # -- end of the Japanese titles (group-end) --
+    # -- the endings' pictures (ending-0 to ending-7) --
+    # Each ending's picture as the screen shows it, 512 by 128 texels: two
+    # strips of eight tiles of 64 (hud_data.c, g_hud_ending_cells), cut from
+    # the page an ending's file is loaded into (896, 0); a tile the same in two
+    # pictures is in the first, and one with nothing in it is left out. A
+    # line of small letters with no descender has the rectangle it would
+    # have with one, which its letters are fitted to (port_lettering.py,
+    # reference()), so that it is as tall as the game's
+    # Victorious! (a story won, the Narukagami's: ending 0)
+    block((512, 128), [
+        text('Victorious!', [(169, 1, 342, 32)], 'heavy', 'edge', (240, 229, 0), (247, 241, 0), (74, 16, 0),
+             screen='endings'),
+        text('Excellent Accomplishment', [(96, 29, 415, 48)], 'sans', 'edge', (225, 202, 0), (249, 244, 0), (74, 16, 0),
+             screen='endings'),
+        text('Bushido Dance', [(179, 54, 333, 72)], 'sans', 'edge', (230, 210, 0), (227, 206, 0), (74, 16, 0),
+             screen='endings'),
+        text('守人', [(192, 74, 315, 103)], 'heavy', 'edge', (235, 219, 0), (228, 208, 0), (57, 8, 0),
+             screen='endings'),
+        text('Mamoribito', [(197, 106, 313, 124)], 'sans', 'edge', (231, 211, 0), (223, 198, 0), (74, 16, 0),
+             screen='endings'),
+    ], [
+        ('64x64-4-f7c34ad7d3cf3fd3', 64, 0), ('64x64-4-f1aefcbd485b2b86', 128, 0), ('64x64-4-40b737778c0626cb', 192, 0),
+        ('64x64-4-8b032aa8758e6c39', 256, 0), ('64x64-4-c85f6a9dfb5a0ea7', 320, 0), ('64x64-4-ab2e3814d7e75574', 384, 0),
+        ('64x64-4-04e48e29224f5096', 128, 64), ('64x64-4-f11f395b1c60c153', 192, 64), ('64x64-4-87370e8a40907f1f', 256, 64),
+        ('64x64-4-e75c723f7ecd682f', 320, 64),
+    ]),
+    # Victorious! (a story won, the Shainto's: ending 1)
+    block((512, 128), [
+        text('Victorious!', [(169, 1, 342, 32)], 'heavy', 'edge', (240, 229, 0), (247, 241, 0), (74, 16, 0),
+             screen='endings'),
+        text('Excellent Accomplishment', [(96, 29, 415, 48)], 'sans', 'edge', (225, 202, 0), (249, 244, 0), (74, 16, 0),
+             screen='endings'),
+        text('Bushido Dance', [(179, 54, 333, 72)], 'sans', 'edge', (230, 210, 0), (227, 206, 0), (74, 16, 0),
+             screen='endings'),
+        text('水軍', [(193, 72, 316, 104)], 'heavy', 'edge', (235, 218, 0), (226, 203, 0), (74, 16, 0),
+             screen='endings'),
+        text('Suigun', [(220, 106, 292, 122)], 'sans', 'edge', (218, 189, 0), (228, 205, 0), (74, 16, 0),
+             screen='endings'),
+    ], [
+        ('64x64-4-36828e7e545130bd', 192, 64), ('64x64-4-23d0c3416eff5c77', 256, 64),
+    ]),
+    # 20 Kills Completed! (a run against the CPU won: ending 2)
+    block((512, 128), [
+        text('20 Kills Completed!', [(95, 1, 416, 28)], 'heavy', 'edge', (236, 222, 0), (247, 240, 0), (74, 16, 0),
+             screen='endings'),
+        text('Excellent Accomplishment', [(97, 29, 415, 48)], 'sans', 'edge', (225, 202, 0), (249, 244, 0), (74, 16, 0),
+             screen='endings'),
+        text('Bushido Dance', [(179, 54, 333, 72)], 'sans', 'edge', (230, 210, 0), (227, 206, 0), (74, 16, 0),
+             screen='endings'),
+        text('手毬', [(194, 74, 316, 103)], 'heavy', 'edge', (232, 214, 0), (235, 219, 0), (74, 16, 0),
+             screen='endings'),
+        text('Temari', [(220, 107, 292, 124)], 'sans', 'edge', (245, 236, 0), (230, 210, 0), (74, 16, 0),
+             screen='endings'),
+    ], [
+        ('64x64-4-83047dd79b4b9552', 64, 0), ('64x64-4-19fb1e22bc94d628', 128, 0), ('64x64-4-b9fc340d5ce9b2f2', 192, 0),
+        ('64x64-4-08512383ed05e14f', 256, 0), ('64x64-4-06c806e8e5f25337', 320, 0), ('64x64-4-6cb8c2ef94ee5c53', 384, 0),
+        ('64x64-4-df7874a23860b992', 128, 64), ('64x64-4-d7467deaa6ebb47d', 192, 64), ('64x64-4-8b38eddd7fb6254e', 256, 64),
+        ('64x64-4-269a22f42a04ee92', 320, 64),
+    ]),
+    # 20 Kills Completed! (ending 3)
+    block((512, 128), [
+        text('20 Kills Completed!', [(95, 1, 416, 28)], 'heavy', 'edge', (236, 222, 0), (247, 240, 0), (74, 16, 0),
+             screen='endings'),
+        text('Excellent Accomplishment', [(97, 29, 415, 48)], 'sans', 'edge', (225, 202, 0), (249, 244, 0), (74, 16, 0),
+             screen='endings'),
+        text('Bushido Dance', [(179, 54, 333, 72)], 'sans', 'edge', (230, 210, 0), (227, 206, 0), (74, 16, 0),
+             screen='endings'),
+        text('冬雷火', [(165, 73, 351, 103)], 'heavy', 'edge', (235, 219, 0), (235, 220, 0), (74, 16, 0),
+             screen='endings'),
+        text('Toraika', [(216, 107, 296, 124)], 'sans', 'edge', (232, 212, 0), (223, 196, 0), (74, 16, 0),
+             screen='endings'),
+    ], [
+        ('64x64-4-63383aa07a78b3c4', 128, 64), ('64x64-4-87cf74b5630e35bc', 192, 64), ('64x64-4-635d40dc9adc81b1', 256, 64),
+        ('64x64-4-70a454fa39453856', 320, 64),
+    ]),
+    # Narukagami Victorious! (a group battle won: ending 4)
+    block((512, 128), [
+        text('Narukagami Victorious!', [(65, 1, 447, 28)], 'heavy', 'edge', (234, 218, 0), (243, 234, 0), (74, 16, 0),
+             screen='endings'),
+        text('In Honor of Both Schools', [(101, 29, 411, 49)], 'sans', 'edge', (226, 203, 0), (230, 209, 0), (74, 16, 0),
+             screen='endings'),
+        text('Bushido Dance', [(179, 54, 333, 72)], 'sans', 'edge', (230, 210, 0), (227, 206, 0), (74, 16, 0),
+             screen='endings'),
+        text('御鏡之舞', [(131, 71, 380, 102)], 'heavy', 'edge', (233, 215, 0), (227, 206, 0), (74, 16, 0),
+             screen='endings'),
+        text('Mikagaminomai', [(177, 106, 338, 123)], 'sans', 'edge', (222, 194, 0), (211, 176, 0), (74, 16, 0),
+             screen='endings'),
+    ], [
+        ('64x64-4-949ac7a67ff6654e', 64, 0), ('64x64-4-5b04a92494134da4', 128, 0), ('64x64-4-c6294b1e351ddb5f', 192, 0),
+        ('64x64-4-058d841c8c1976bc', 256, 0), ('64x64-4-02dada81510166b4', 320, 0), ('64x64-4-0675cb66f312b6dd', 384, 0),
+        ('64x64-4-99c723c93de7c570', 128, 64), ('64x64-4-3437825db9117389', 192, 64), ('64x64-4-3b4c4f8f392034c5', 256, 64),
+        ('64x64-4-7f7ca73ee3982922', 320, 64),
+    ]),
+    # Shainto Victorious! (ending 5)
+    block((512, 128), [
+        text('Shainto Victorious!', [(101, 0, 411, 32)], 'heavy', 'edge', (240, 228, 0), (248, 242, 0), (74, 16, 0),
+             screen='endings'),
+        text('In Honor of Both Schools', [(101, 29, 411, 49)], 'sans', 'edge', (226, 203, 0), (230, 209, 0), (74, 16, 0),
+             screen='endings'),
+        text('Bushido Dance', [(179, 54, 333, 72)], 'sans', 'edge', (230, 210, 0), (227, 206, 0), (74, 16, 0),
+             screen='endings'),
+        text('燐察之燈', [(133, 73, 384, 104)], 'heavy', 'edge', (225, 202, 0), (234, 217, 0), (74, 16, 0),
+             screen='endings'),
+        text('Rinsatsunotomoshibi', [(150, 107, 363, 124)], 'sans', 'edge', (227, 205, 0), (226, 203, 0), (74, 16, 0),
+             screen='endings'),
+    ], [
+        ('64x64-4-62365a9102041f3d', 64, 0), ('64x64-4-fb5085f21a5208b5', 128, 0), ('64x64-4-dfd031822d9262ff', 192, 0),
+        ('64x64-4-39068be8bbca41a7', 256, 0), ('64x64-4-f026dd9e14744a76', 320, 0), ('64x64-4-185717d28d5d420a', 384, 0),
+        ('64x64-4-babdb8763cbdf5f9', 128, 64), ('64x64-4-966c061c161d5ae9', 192, 64), ('64x64-4-7888fe239be951ed', 256, 64),
+        ('64x64-4-c1746c77d48f775d', 320, 64),
+    ]),
+    # Hokkyoku Tsubame (the slash mode won fast: ending 6)
+    block((512, 128), [
+        text('Completed within 15:00:00', [(89, 2, 423, 21)], 'sans', 'edge', (226, 203, 0), (249, 244, 0), (74, 16, 0),
+             screen='endings'),
+        text('Hokkyoku Tsubame', [(97, 39, 415, 68)], 'heavy', 'edge', (243, 233, 0), (233, 216, 0), (74, 16, 0),
+             screen='endings'),
+        text('Now Available in Vs Mode,', [(95, 82, 423, 106)], 'sans', 'edge', (242, 232, 0), (222, 197, 0), (74, 16, 0),
+             screen='endings'),
+        text('Group Battle Mode and Link Mode', [(45, 106, 467, 125)], 'sans', 'edge', (229, 209, 0), (249, 244, 0), (74, 16, 0),
+             screen='endings'),
+    ], [
+        ('64x64-4-51e1d47d815eab2f', 64, 0), ('64x64-4-f67a983e97acdbfa', 128, 0), ('64x64-4-89854ff9eb595bb7', 192, 0),
+        ('64x64-4-aad8c3a406c43148', 256, 0), ('64x64-4-0315e05ff6ae40bc', 320, 0), ('64x64-4-068e988e67742c8d', 384, 0),
+        ('64x64-4-8c36094c5ab4e281', 0, 64), ('64x64-4-5f7bcaa6cb54191b', 64, 64), ('64x64-4-e81a808aa226271d', 128, 64),
+        ('64x64-4-d1a7671ae25662c1', 192, 64), ('64x64-4-cc4771fafac42ad0', 256, 64), ('64x64-4-c1163822df557f0e', 320, 64),
+        ('64x64-4-13811e7b4c2a82c3', 384, 64), ('64x64-4-013681868ab0f5f5', 448, 64),
+    ]),
+    # Schuvaltz Katze (ending 7)
+    block((512, 128), [
+        text('Completed within 15:00:00', [(89, 2, 423, 21)], 'sans', 'edge', (226, 203, 0), (249, 244, 0), (74, 16, 0),
+             screen='endings'),
+        text('Schuvaltz Katze', [(126, 39, 385, 70)], 'heavy', 'edge', (241, 231, 0), (248, 242, 0), (74, 16, 0),
+             screen='endings'),
+        text('Now Available in Vs Mode,', [(95, 82, 423, 106)], 'sans', 'edge', (242, 232, 0), (222, 197, 0), (74, 16, 0),
+             screen='endings'),
+        text('Group Battle Mode and Link Mode', [(45, 106, 467, 125)], 'sans', 'edge', (229, 209, 0), (249, 244, 0), (74, 16, 0),
+             screen='endings'),
+    ], [
+        ('64x64-4-65412e7a3e0ee89d', 64, 0), ('64x64-4-ad1ea77df83b4fb9', 128, 0), ('64x64-4-9f19f8505a28ebaa', 192, 0),
+        ('64x64-4-bdfb43be09e5120f', 256, 0), ('64x64-4-115e40c5a176426a', 320, 0), ('64x64-4-11fbe36fc8e33796', 384, 0),
+        ('64x64-4-682539d4b9910f7e', 128, 64),
+    ]),
+    # 天晴! (the slash mode won with no continue: endings 8 and 9)
+    block((512, 128), [
+        text('100 Kills Completed with No Continues', [(15, 1, 497, 20)], 'sans', 'edge', (216, 184, 0), (233, 214, 0), (57, 8, 0),
+             screen='endings'),
+        text('天晴!', [(182, 31, 330, 63)], 'heavy', 'edge', (226, 202, 0), (224, 197, 0), (106, 41, 0),
+             screen='endings'),
+        text('Congratulations!', [(164, 72, 349, 91)], 'sans', 'edge', (212, 179, 0), (212, 179, 0), (57, 8, 0),
+             screen='endings'),
+        text('Now Available in Vs Mode', [(95, 106, 415, 125)], 'sans', 'edge', (229, 207, 0), (222, 196, 0), (57, 8, 0),
+             screen='endings'),
+    ], [
+        ('64x64-4-e12653316896e55a', 0, 0), ('64x64-4-9936ea4ee16962b1', 64, 0), ('64x64-4-c120d0381ad29843', 128, 0),
+        ('64x64-4-54b53a7f54e4b43f', 192, 0), ('64x64-4-6b9642795c0126ce', 256, 0), ('64x64-4-c214bea161466d4b', 320, 0),
+        ('64x64-4-83ea724b94df92d8', 384, 0), ('64x64-4-829882c61e0b7a55', 448, 0), ('64x64-4-9e036bfa6bf02dc8', 64, 64),
+        ('64x64-4-45ff126b915894a4', 128, 64), ('64x64-4-429eee0221829ca9', 192, 64), ('64x64-4-f5f070731e40fdb8', 256, 64),
+        ('64x64-4-522b42975f6b2252', 320, 64), ('64x64-4-dcbf14e6f0d74a87', 384, 64),
+    ]),
+    # -- end of the endings' pictures (ending-0 to ending-7) --
+    # -- the story's stage cards (story-end, story-end-*) --
+    # The stage's name on the card before a chapter (U_PIC/STGnn.BIN: a strip
+    # 256 by 22 cut in four, its name set to the right over a red rule):
+    # each word a text of its own where the game set it, so that the words
+    # stand where the game's stand; all in Outside the Meikyokan's colours and
+    # of one height (Outside the Meikyokan's own is above). A piece with
+    # nothing in it (the left of a short name) is left out: it is one
+    # texture for every name that has it
+    # Main Tatara Shrine
+    block((256, 22), [
+        text('Main', [(12, 6, 77, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Tatara', [(84, 6, 165, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Shrine', [(171, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((13, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-0cf8d6c2e3a974a5', 0, 0), ('64x22-4-380657e923616e2e', 64, 0),
+        ('64x22-4-edd02e72db433d01', 128, 0), ('64x22-4-ecf58c50df116199', 192, 0),
+    ]),
+    # Meikyokan Dojo
+    block((256, 22), [
+        text('Meikyokan', [(41, 6, 183, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Dojo', [(192, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((41, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-dd43443b82a5f54e', 0, 0), ('64x22-4-359620466f3c1ca2', 64, 0),
+        ('64x22-4-e6903fbdd6b23c01', 128, 0), ('64x22-4-c6140788a354b11a', 192, 0),
+    ]),
+    # Shainto HQ
+    block((256, 22), [
+        text('Shainto HQ', [(102, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((102, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-7d34dc4db79088bd', 64, 0), ('64x22-4-4c4858f3f639ee6e', 128, 0),
+        ('64x22-4-67383d2ca8c108e6', 192, 0),
+    ]),
+    # Tatara Shrine
+    block((256, 22), [
+        text('Tatara', [(85, 6, 166, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Shrine', [(171, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((85, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-e90a39f09570718e', 64, 0), ('64x22-4-d7ef68418af5de34', 128, 0),
+        ('64x22-4-f26ff7301915fc34', 192, 0),
+    ]),
+    # Lost Bridge
+    block((256, 22), [
+        text('Lost', [(111, 5, 167, 17)], 'serif', screen='cards', **CARD_NAME),
+        text('Bridge', [(173, 5, 256, 17)], 'serif', screen='cards', **CARD_NAME),
+        rule((111, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-24d9665c19fa6492', 64, 0), ('64x22-4-2de666920cc5384b', 128, 0),
+        ('64x22-4-f1b25115d44fff28', 192, 0),
+    ]),
+    # Tatara Shrine Path
+    block((256, 22), [
+        text('Tatara', [(21, 6, 102, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Shrine', [(107, 6, 192, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Path', [(200, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((21, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-56eb3a5bef732106', 0, 0), ('64x22-4-e59a2dc2767bd3bd', 64, 0),
+        ('64x22-4-d0e2d1c377a53afa', 128, 0), ('64x22-4-be38a57e5f95807a', 192, 0),
+    ]),
+    # Bamboo Thicket
+    block((256, 22), [
+        text('Bamboo', [(41, 6, 154, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Thicket', [(162, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((41, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-b67f5d6214da926a', 0, 0), ('64x22-4-fcd4787acbb321e0', 64, 0),
+        ('64x22-4-9f61dbf0cac7d128', 128, 0), ('64x22-4-644de9c7248a5304', 192, 0),
+    ]),
+    # Future Dump Site
+    block((256, 22), [
+        text('Future', [(27, 6, 111, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Dump', [(119, 6, 202, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Site', [(209, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((27, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-163ed505f16186d7', 0, 0), ('64x22-4-0ebdf2178ab46a9a', 64, 0),
+        ('64x22-4-64e745a83fc63605', 128, 0), ('64x22-4-611bb5832ce8bdf4', 192, 0),
+    ]),
+    # Snake Cliff
+    block((256, 22), [
+        text('Snake', [(118, 5, 198, 17)], 'serif', screen='cards', **CARD_NAME),
+        text('Cliff', [(206, 5, 256, 17)], 'serif', screen='cards', **CARD_NAME),
+        rule((118, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-57ec7c46063096d6', 64, 0), ('64x22-4-0ce889ba70474bcf', 128, 0),
+        ('64x22-4-eb095419c221a07a', 192, 0),
+    ]),
+    # Kimigaura Coast
+    block((256, 22), [
+        text('Kimigaura', [(46, 6, 176, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Coast', [(183, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((46, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-81dd317207d78094', 0, 0), ('64x22-4-f81cdfd4a4df1186', 64, 0),
+        ('64x22-4-ab1452e29c22e821', 128, 0), ('64x22-4-f329facda4aae73e', 192, 0),
+    ]),
+    # Orange Tree Fields
+    block((256, 22), [
+        text('Orange', [(14, 6, 108, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Tree', [(115, 6, 173, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Fields', [(181, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((14, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-2e0f6d7176ab9ace', 0, 0), ('64x22-4-57f07524c7e1e6d0', 64, 0),
+        ('64x22-4-65f5d17fae0239a0', 128, 0), ('64x22-4-50ea8d209186b752', 192, 0),
+    ]),
+    # Castle Rooftop
+    block((256, 22), [
+        text('Castle', [(69, 6, 144, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Rooftop', [(152, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((69, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-5f2edce9df98cbbc', 64, 0), ('64x22-4-4f7f348aa9aa650e', 128, 0),
+        ('64x22-4-4159ff54021a5a07', 192, 0),
+    ]),
+    # Under the Lost Bridge
+    block((256, 22), [
+        text('Under', [(0, 6, 76, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('the', [(81, 6, 118, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Lost', [(125, 6, 176, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Bridge', [(180, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((0, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-4542e7f8ffb5bb96', 0, 0), ('64x22-4-aed350bb29f34455', 64, 0),
+        ('64x22-4-66d2508a6763c151', 128, 0), ('64x22-4-56bbb078dabdd219', 192, 0),
+    ]),
+    # Terraced Fields
+    block((256, 22), [
+        text('Terraced', [(60, 6, 172, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Fields', [(180, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((60, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-c85492288c15df64', 0, 0), ('64x22-4-e444bc0f06842991', 64, 0),
+        ('64x22-4-78c497023036342b', 128, 0), ('64x22-4-4f7cd4ceacac4cc1', 192, 0),
+    ]),
+    # Under Railway
+    block((256, 22), [
+        text('Under', [(53, 7, 141, 19)], 'serif', screen='cards', **CARD_NAME),
+        text('Railway', [(148, 7, 256, 19)], 'serif', screen='cards', **CARD_NAME),
+        rule((53, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-ddbb4f08f36421cb', 0, 0), ('64x22-4-5de7101e56edb4fe', 64, 0),
+        ('64x22-4-701edad5bdfc9ead', 128, 0), ('64x22-4-fac299f3e64699dc', 192, 0),
+    ]),
+    # Water Tower Dam
+    block((256, 22), [
+        text('Water', [(20, 5, 96, 17)], 'serif', screen='cards', **CARD_NAME),
+        text('Tower', [(102, 5, 186, 17)], 'serif', screen='cards', **CARD_NAME),
+        text('Dam', [(193, 5, 256, 17)], 'serif', screen='cards', **CARD_NAME),
+        rule((20, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-4b57f06c62900f23', 0, 0), ('64x22-4-ce3fa42e2b647dd7', 64, 0),
+        ('64x22-4-2a8b89e0a0f28b9f', 128, 0), ('64x22-4-c70624be3cb98287', 192, 0),
+    ]),
+    # Lumberyard
+    block((256, 22), [
+        text('Lumberyard', [(96, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((96, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-8079039917b48406', 64, 0), ('64x22-4-efbd99e82d116689', 128, 0),
+        ('64x22-4-271347d7ad98c250', 192, 0),
+    ]),
+    # Lighthouse
+    block((256, 22), [
+        text('Lighthouse', [(112, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((112, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-86a40ecffa67b122', 64, 0), ('64x22-4-68c3e8e152a9a46e', 128, 0),
+        ('64x22-4-bb633a6f80e3a026', 192, 0),
+    ]),
+    # Kabuki Stage
+    block((256, 22), [
+        text('Kabuki', [(90, 6, 179, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Stage', [(186, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((90, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-d66d34037cc6ff02', 64, 0), ('64x22-4-868a12f391a9ac1c', 128, 0),
+        ('64x22-4-624962541b58ca4b', 192, 0),
+    ]),
+    # Abandoned Ship
+    block((256, 22), [
+        text('Abandoned', [(22, 6, 179, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Ship', [(187, 6, 246, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((23, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-8ab9896e5ef835ac', 0, 0), ('64x22-4-30cb8b5535b91701', 64, 0),
+        ('64x22-4-a782c56a72958f09', 128, 0), ('64x22-4-61e1cfa96d872375', 192, 0),
+    ]),
+    # Ferry Dock
+    block((256, 22), [
+        text('Ferry', [(114, 5, 181, 17)], 'serif', screen='cards', **CARD_NAME),
+        text('Dock', [(188, 5, 256, 17)], 'serif', screen='cards', **CARD_NAME),
+        rule((114, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-d863b2202b46e04e', 64, 0), ('64x22-4-4be8485c68a2957e', 128, 0),
+        ('64x22-4-9c917354287d804b', 192, 0),
+    ]),
+    # Shainto Gate
+    block((256, 22), [
+        text('Shainto', [(89, 6, 188, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Gate', [(197, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((89, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-4c845ef08578e072', 64, 0), ('64x22-4-bca6b7038733db94', 128, 0),
+        ('64x22-4-5e4a24b26cbacaa2', 192, 0),
+    ]),
+    # Purple Cavern
+    block((256, 22), [
+        text('Purple', [(73, 5, 157, 17)], 'serif', screen='cards', **CARD_NAME),
+        text('Cavern', [(165, 5, 256, 17)], 'serif', screen='cards', **CARD_NAME),
+        rule((73, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-c8447dc8ce48f973', 64, 0), ('64x22-4-d862439fd037028a', 128, 0),
+        ('64x22-4-9903adcf817eebab', 192, 0),
+    ]),
+    # Abandoned Station
+    block((256, 22), [
+        text('Abandoned', [(3, 6, 161, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Station', [(168, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((3, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-641efc2515969e33', 0, 0), ('64x22-4-5b0aeb4aed230f15', 64, 0),
+        ('64x22-4-50b3fa6687145434', 128, 0), ('64x22-4-4dff9fbbe8c6368d', 192, 0),
+    ]),
+    # Railway
+    block((256, 22), [
+        text('Railway', [(148, 6, 255, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((148, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-634c13d93397be72', 128, 0), ('64x22-4-7a205372c15a0947', 192, 0),
+    ]),
+    # Abandoned Tunnel
+    block((256, 22), [
+        text('Abandoned', [(0, 6, 156, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Tunnel', [(163, 6, 255, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((0, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-3e0931cfc394286c', 0, 0), ('64x22-4-f741695687c2ba23', 64, 0),
+        ('64x22-4-cafcd6dfaea40e50', 128, 0), ('64x22-4-a176abc2389d1eb2', 192, 0),
+    ]),
+    # Abandoned Shipyard
+    block((256, 22), [
+        text('Abandoned', [(0, 6, 143, 18)], 'serif', screen='cards', **CARD_NAME),
+        text('Shipyard', [(149, 6, 256, 18)], 'serif', screen='cards', **CARD_NAME),
+        rule((0, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-66e22c4c413f3172', 0, 0), ('64x22-4-e46a72c1e4741565', 64, 0),
+        ('64x22-4-e9359cbed845cd6b', 128, 0), ('64x22-4-6af469ad2089254a', 192, 0),
+    ]),
+    # Building Rooftop
+    block((256, 22), [
+        text('Building', [(36, 5, 145, 17)], 'serif', screen='cards', **CARD_NAME),
+        text('Rooftop', [(152, 5, 256, 17)], 'serif', screen='cards', **CARD_NAME),
+        rule((36, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-b50a80dfbc0acc87', 0, 0), ('64x22-4-096d61c43b038913', 64, 0),
+        ('64x22-4-df8d51ec6d674643', 128, 0), ('64x22-4-3e4364bfd435a3d5', 192, 0),
+    ]),
+    # Building Parking Lot
+    block((256, 22), [
+        text('Building', [(0, 5, 106, 17)], 'serif', screen='cards', **CARD_NAME),
+        text('Parking', [(113, 5, 207, 17)], 'serif', screen='cards', **CARD_NAME),
+        text('Lot', [(214, 5, 256, 17)], 'serif', screen='cards', **CARD_NAME),
+        rule((0, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-86b7ac694f70d84f', 0, 0), ('64x22-4-04806a39ccd84bdf', 64, 0),
+        ('64x22-4-fee6e46999c580e6', 128, 0), ('64x22-4-bb87ef621b1a2574', 192, 0),
+    ]),
+    # Shainto Cemetery
+    block((256, 22), [
+        text('Shainto', [(26, 5, 125, 17)], 'serif', screen='cards', **CARD_NAME),
+        text('Cemetery', [(134, 5, 256, 17)], 'serif', screen='cards', **CARD_NAME),
+        rule((26, 21, 256, 22), (255, 0, 0)),
+    ], [
+        ('64x22-4-51376c9278920f46', 0, 0), ('64x22-4-74ab4abe896f4883', 64, 0),
+        ('64x22-4-7c09118e08b5e4d0', 128, 0), ('64x22-4-1325f08d5738ecb7', 192, 0),
+    ]),
+    # -- end of the story's stage cards (story-end, story-end-*) --
 ]
+
+# Lettering in a piece that holds a picture of the game's as well, which
+# this mod cannot give (no pixel of the game's is in it): each text's
+# letters alone, laid over the art mod's own picture of the piece when the
+# art is made from the player's disc (tools/port_art.py, `build`), the
+# game's letters under them taken out first, where the text's rectangles
+# are. Written into the mod's over-art/ (a folder the program does not
+# read), one picture a piece and over-art.txt, each piece's rectangles.
+WEAPON_NAME = dict(look='edge', top=(180, 172, 156), bottom=(148, 139, 131), dark=(0, 0, 0))
+OVER_ART = [
+    # -- the weapons' names (story, vs, story-end) --
+    # The select screens' six weapons, each a picture of the blade with its
+    # name in Japanese written down beside it (the weapon page, 640, 256:
+    # three by two places of 48 by 76, each cut in a piece of 64 rows and
+    # one of 12): ブロード・ソード (broadsword), 野太刀 (nodachi), ロング・ソード
+    # (long sword); 打刀 (katana), 槍 (yari) across, under its shaft's head,
+    # and 薙刀 (naginata)
+    block((144, 152), [
+        text('ブロード・ソード', [(27, 2, 47, 75)], 'sans', screen='weapons', vertical=True, **WEAPON_NAME),
+        text('野太刀', [(68, 37, 95, 74)], 'sans', screen='weapons', vertical=True, **WEAPON_NAME),
+        text('ロング・ソード', [(121, 12, 141, 74)], 'sans', screen='weapons', vertical=True, **WEAPON_NAME),
+        text('打刀', [(20, 122, 47, 150)], 'sans', screen='weapons', vertical=True, **WEAPON_NAME),
+        text('槍', [(67, 137, 96, 150)], 'sans', screen='weapons', **WEAPON_NAME),
+        text('薙刀', [(118, 122, 141, 150)], 'sans', screen='weapons', vertical=True, **WEAPON_NAME),
+    ], [
+        ('48x64-4-1e2d1004dfe8da7f', 0, 0), ('48x64-4-2a9b6e1c7cc3793b', 48, 0), ('48x64-4-c5354c668484598c', 96, 0),
+        ('48x12-4-14b5b04c6baff7e9', 0, 64), ('48x12-4-515430df5d469d3a', 48, 64), ('48x12-4-a8c84d28af6db0e5', 96, 64),
+        ('48x64-4-5dac7cc64f9c3577', 0, 76), ('48x64-4-1de97c87c887ce33', 48, 76), ('48x64-4-34512245242e17d4', 96, 76),
+        ('48x12-4-f9572cb4fa3a206f', 0, 140), ('48x12-4-8c7093ef439b28c7', 48, 140),
+        ('48x12-4-4518cdcd211912fa', 96, 140),
+    ]),
+    # -- end of the weapons' names (story, vs, story-end) --
+]
+OVER_ART_FOLDER = 'over-art'
+OVER_ART_LIST = 'over-art.txt'
 
 # The built-in font's characters: each key, eight by eight and seven by
 # seven, and the character.
@@ -1709,7 +2196,7 @@ def kind_sizes():
     sizes = {}
     for entry in LINES + BLOCKS:
         for item in entry['texts']:
-            if 'rule' in item:
+            if 'rule' in item or item['vertical']:
                 continue
             _, _, box_w, box_h, _ = strip_size(item)
             sizes.setdefault(kind(item), []).append(
@@ -1736,8 +2223,11 @@ def text_strip(item):
     fill = len(item['boxes']) > 1 or any(item is t for entry in LINES for t in entry['texts'])
     # a leaning text is fitted to the width its lean leaves, then leant
     lean = int(round(item['slant'] * box_h))
-    letters = line_mask(item['words'], FONTS[item['font']], box_w - lean, box_h, narrowed, item['aspect'],
-                        KIND_SIZES.get(kind(item)), fill)
+    if item['vertical']:
+        letters = vertical_mask(item['words'], FONTS[item['font']], box_w, box_h, item['aspect'])
+    else:
+        letters = line_mask(item['words'], FONTS[item['font']], box_w - lean, box_h, narrowed, item['aspect'],
+                            KIND_SIZES.get(kind(item)), fill)
     if lean:
         upright = Image.new('L', (box_w, box_h), 0)
         upright.paste(letters, (0, 0))
@@ -1758,6 +2248,32 @@ def text_strip(item):
     letters = gradient((W, H), item['top'], item['bottom'], 0, H)
     out.paste(letters.convert('RGBA'), (0, 0), mask)
     return out
+
+
+def vertical_mask(words, face, box_w, box_h, aspect):
+    """A line written down: its characters one under another, each in a
+    cell of an equal share of the height and in the middle of it, as wide
+    as the face has it (`aspect` times, as line_mask's); the face's size
+    the cell's height, or the width's where that is less. The long sound
+    mark is turned a quarter, as Japanese written down has it."""
+    cell = box_h / float(len(words))
+    size = max(4, int(min(cell, box_w / aspect)))
+    f = font(face, size)
+    mask = Image.new('L', (box_w, box_h), 0)
+    for i, char in enumerate(words):
+        glyph = Image.new('L', (size * 3, size * 3), 0)
+        ImageDraw.Draw(glyph).text((size, size), char, font=f, fill=255)
+        if char == '\u30fc':
+            glyph = glyph.rotate(-90)
+        box = glyph.getbbox()
+        if box is None:
+            continue
+        glyph = glyph.crop(box)
+        glyph = glyph.resize((max(1, int(round(glyph.width * aspect))), glyph.height), Image.LANCZOS)
+        x = int(round((box_w - glyph.width) / 2.0))
+        y = int(round(cell * (i + 0.5) - glyph.height / 2.0))
+        mask.paste(glyph, (x, y), glyph)
+    return mask
 
 
 def block_picture(entry):
@@ -1831,10 +2347,37 @@ def pictures():
     return out
 
 
+def over_art():
+    """{key: (PNG bytes of its letters alone, eight pixels a texel, [the
+    rectangles of the game's letters under them, texels of the piece])},
+    for each piece of OVER_ART."""
+    out = {}
+    for entry in OVER_ART:
+        whole = block_picture(entry)
+        for key, x, y in entry['pieces']:
+            w, h = (int(n) for n in key.split('-')[0].split('x'))
+            boxes = []
+            for item in entry['texts']:
+                for x0, y0, x1, y1 in item['boxes']:
+                    cut = (max(x0, x) - x, max(y0, y) - y, min(x1, x + w) - x, min(y1, y + h) - y)
+                    if cut[0] < cut[2] and cut[1] < cut[3]:
+                        boxes.append(cut)
+            out[key] = (png_bytes(whole.crop((x * SCALE, y * SCALE, (x + w) * SCALE, (y + h) * SCALE))), boxes)
+    return out
+
+
 def wanted_files():
     files = {'mod.txt': MANIFEST.encode('ascii')}
     for key, data in pictures().items():
         files['textures/%s.png' % key] = data
+    over = over_art()
+    lines = ["# the game's letters taken out of the art's picture of each piece before",
+             '# its picture here is laid over it (tools/port_ui.py, OVER_ART): its key,',
+             '# then each rectangle, texels of the piece: left,top,right,bottom']
+    for key, (data, boxes) in sorted(over.items()):
+        files['%s/%s.png' % (OVER_ART_FOLDER, key)] = data
+        lines.append('%s %s' % (key, ' '.join('%d,%d,%d,%d' % b for b in boxes)))
+    files['%s/%s' % (OVER_ART_FOLDER, OVER_ART_LIST)] = ('\n'.join(lines) + '\n').encode('ascii')
     return files
 
 
@@ -1851,13 +2394,14 @@ def write(check):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, 'wb') as f:
                 f.write(data)
-    there = os.path.join(OUT, 'textures')
-    for name in sorted(os.listdir(there)) if os.path.isdir(there) else []:
-        if 'textures/' + name not in files:
-            differ.append('textures/' + name + ' (not this script\'s)')
-            if not check:
-                # a picture of a piece no longer in the tables
-                os.remove(os.path.join(there, name))
+    for sub in ('textures', OVER_ART_FOLDER):
+        there = os.path.join(OUT, sub)
+        for name in sorted(os.listdir(there)) if os.path.isdir(there) else []:
+            if sub + '/' + name not in files:
+                differ.append(sub + '/' + name + ' (not this script\'s)')
+                if not check:
+                    # a picture of a piece no longer in the tables
+                    os.remove(os.path.join(there, name))
     if check:
         for name in differ:
             print('port_ui: %s is not what this script writes' % name)

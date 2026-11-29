@@ -16,8 +16,8 @@ drawn again at a higher resolution, for the remastered picture
 Linux, or WSL), from the boot through each mode of the top menu, its select
 screens, a fight with its pause menu, the fight's end and the menus after it,
 versus mode's stage pages walked across, all three, the options' pages, the
-slash mode won, a group battle, a run against the CPU and a story each played
-to its end, the memory card's pages with a card in, and the ten endings
+slash mode won, a group battle, a run against the CPU and the stories (every
+fighter's but Gengoro's) each played to its end, the memory card's pages with a card in, and the ten endings
 (MODES; --modes for some), writing every texture
 the game draws (`--dump-textures`) into one folder, and where each was in
 video memory into its where.txt. A player who would rather play through the
@@ -101,11 +101,29 @@ MADE_BY = '''# its pictures and paintings made larger by %s
 # select screens and a fight; `stages`, versus mode's stage pages walked
 # across; `setup`, the options and their pages; `slash`, the slash mode
 # (shut until it is won: opened by the save's unlocks written) to its end;
-# the runs played to their end, `*-end` (END_RUNS); the memory card with a
+# the runs played to their end, `*-end` (END_RUNS: a story for each fighter
+# of STORIES besides the first's); the memory card with a
 # card in, `card` and `card-boot`; and the endings, `ending-N`, each begun
 # from a fight (below, ENDINGS).
 MODES = ['story', 'vscpu', 'training', 'vs', 'group', 'link', 'setup', 'stages', 'slash',
          'group-end', 'vscpu-end', 'story-end', 'card', 'card-boot', 'ending-0', 'ending-1', 'ending-2', 'ending-3', 'ending-4', 'ending-5', 'ending-6', 'ending-7']
+# The other fighters' stories, each played to its end as `story-end` plays
+# the first one's (END_RUNS, below): the fighter (the select screen's
+# number of it, enum Character) and its fights, counted from its script
+# (story.c: a band of henchmen a fight each, an opponent one, an interlude
+# its band and its foe, the victim one). Sixteen of the seventeen scripts
+# besides Kannuki's, whose stage cards between them are every stage a story
+# has. Gengoro's is left out: the port stops in it as his last henchman
+# under the lost bridge falls (its ordering table run round in a loop:
+# docs/MODS.md, "What is covered"), and every stage of his is on another's
+# route.
+STORIES = {
+    'tatsumi': (1, 40), 'mikado': (2, 40), 'utsusemi': (3, 40), 'red-shadow': (4, 40), 'sazanka': (6, 40),
+    'suminagashi': (7, 41), 'nightstalker': (8, 40), 'matsumushi': (9, 40), 'kaun': (13, 34),
+    'jo': (14, 34), 'hongou': (15, 34), 'highwayman': (17, 34), 'chihiro': (18, 34), 'utamaru': (19, 34),
+    'tony-umeda': (20, 34), 'isohachi': (21, 34),
+}
+MODES += ['story-end-%s' % name for name in STORIES]
 # The top menu's rows, from the top: each mode is chosen by going down to
 # it. With the slash mode shut (an empty save) the options' row is the
 # seventh, 6; with it open (`slash`) the slash mode is 6.
@@ -341,6 +359,15 @@ END_RUNS = {
                   [('opponents', 3)]),
     'story-end': ('story', 40, 'SCREEN_ENDING_UPDATE', '', []),
 }
+# each other fighter's story: the fighter picked is written into the
+# settings' first pick (GameSettings.match_picks[0][0].fighter, which
+# menu_StartFight reads as the select screens end), held from the top menu
+# through the select screens, whatever the cursor took
+STORY_PICK_STATE = 'pick = "g_game_settings+0:u8"\n'
+STORY_PICK_FROM = 200
+STORY_PICK_BLANKS = 2600
+for _name, (_fighter, _fights) in STORIES.items():
+    END_RUNS['story-end-' + _name] = ('story', _fights, 'SCREEN_ENDING_UPDATE', STORY_PICK_STATE, [])
 # a run's blanks at most
 END_LIMIT = 60000
 # blanks from the top menu that Cross is pressed through the select screens,
@@ -486,6 +513,8 @@ def tour_pokes(mode):
     if mode in END_RUNS:
         _, fights, _, _, first = END_RUNS[mode]
         pokes = [('fight-1', 10, 1, name, value) for name, value in first]
+        if mode.startswith('story-end-'):
+            pokes.append(('menu', STORY_PICK_FROM, STORY_PICK_BLANKS, 'pick', STORIES[mode[len('story-end-'):]][0]))
         for n in range(1, fights + 1):
             # the fall, and who won: the game's own blow says both
             # (fighter.c), and the replay and the view of the winner read
@@ -1163,6 +1192,51 @@ def shipped_keys(folders=None):
     return keys
 
 
+# The sharp menus' lettering laid over the art's own picture of a piece
+# that holds a picture of the game's as well (the weapons' names beside
+# their blades: tools/port_ui.py, OVER_ART), from the ui mod's over-art/:
+# the game's letters taken out where its list says, a texel round them
+# with them, and the mod's laid over
+OVER_ART = os.path.join('ui', 'over-art')
+OVER_ART_LIST = 'over-art.txt'
+OVER_ART_MARGIN = 1
+
+
+def over_art(folders=None):
+    """{key: (the picture's path, [rectangles, texels])} of the ui mod's
+    over-art/ in `folders` (as shipped_keys), or the repository's."""
+    out = {}
+    for folder in folders or [os.path.join(ROOT, 'src', 'port', 'mods')]:
+        listing = os.path.join(folder, OVER_ART, OVER_ART_LIST)
+        if not os.path.exists(listing):
+            continue
+        with open(listing, encoding='utf-8') as f:
+            for line in f:
+                words = line.split()
+                if not words or words[0].startswith('#'):
+                    continue
+                boxes = [tuple(int(n) for n in w.split(',')) for w in words[1:]]
+                out.setdefault(words[0], (os.path.join(folder, OVER_ART, words[0] + '.png'), boxes))
+    return out
+
+
+def lay_over(image, path, boxes, scale):
+    """The art's picture of a piece with the game's letters taken out of
+    `boxes` and the ui mod's laid over."""
+    import numpy as np
+    from PIL import Image
+
+    rgba = np.array(image)
+    h, w = rgba.shape[:2]
+    m = OVER_ART_MARGIN * scale
+    for x0, y0, x1, y1 in boxes:
+        rgba[max(0, y0 * scale - m):y1 * scale + m, max(0, x0 * scale - m):x1 * scale + m, 3] = 0
+    out = Image.fromarray(rgba, 'RGBA')
+    letters = Image.open(path).convert('RGBA').resize((w, h), Image.LANCZOS)
+    out.alpha_composite(letters)
+    return out
+
+
 def build(args):
     import numpy as np
     from PIL import Image
@@ -1186,6 +1260,7 @@ def build(args):
     # the colours one battle's picks show), and the mod is the same bytes
     # whatever the runs drew of them
     shipped = shipped_keys(getattr(args, 'shipped', None))
+    laid_over = over_art(getattr(args, 'shipped', None))
     textures = {k: v for k, v in textures.items() if k not in shipped}
     out = os.path.join(args.out, 'textures')
     os.makedirs(out, exist_ok=True)
@@ -1254,6 +1329,9 @@ def build(args):
             light = np.clip(big[:, :, :3].max(2, keepdims=True) / DARK_LEVEL, 0, 1)
             big = np.dstack([by_model[name] * light + big[:, :, :3] * (1 - light), big[:, :, 3:4]])
         image = Image.fromarray(np.clip(big + 0.5, 0, 255).astype(np.uint8), 'RGBA')
+        if name in laid_over:
+            image = lay_over(image, laid_over[name][0], laid_over[name][1], args.scale)
+            counts['lettered over'] = counts.get('lettered over', 0) + 1
         made[name] = image
         image.save(os.path.join(out, name + '.png'), optimize=False, compress_level=6)
         kind += ' by the model' if name in by_model else ''

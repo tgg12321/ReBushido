@@ -608,7 +608,9 @@ says otherwise; its order is -100, as the English menu's.
 | The select screens | Select Character, Select Weapon, Select School, and Select Battle Stage, its "Battle Stage" in the titles' look; every fighter's name, the fourteen every unlock brings among them; every weapon's name (Katana, Nodachi, Long Sword, Broadsword, Naginata, Yari); the stages' names on all three pages and ( Map 1 ), ( Map 2 ) (the game's own reads ( Map ? )), ( Map 3 ) |
 | The group battle | its page (Group Battle Mode, Number of Entries, Match, Time Limit, Start, Return to Top Menu, and the values: 1 point, 3 point, 3 4 5, 60 120 sec); the teams' names; 1ST 2ND 3RD in each colour; the fighters and the weapons in the list's black and the sides' blue and red, and its small Select Weapon; the card before the battle and after each (the sides, 1ST 2ND 3RD, and every fighter's name, the twenty of the game's sheet of them) -- each name in each colour that one group battle's picks showed (a name in a colour no run has shown yet is still the game's); WINS, KILLS; the names of a team picked whole, in their own blue and red; IPPON and WARNING on the strip, IPPON under 一本; the schools' names 鳴鏡 and 捨陰 on the result's table |
 | The training mode | Training Mode, Practice, Practice Round, Return to Top Menu and the six lines under them; the Select button's page (Attack, Dash) |
-| The story | the narration that opens it (Off the sea of Setonaikai ...); the stage card (Next Battle Stage, Battle Stage, Outside the Meikyokan) |
+| The story | the narration that opens it (Off the sea of Setonaikai ...); the stage card (Next Battle Stage, Battle Stage, and every stage's name the stories' cards have, thirty-one: Outside the Meikyokan, Terraced Fields, Under the Lost Bridge ...) |
+| The endings | all nine pictures of the ten endings, their English and their Japanese: Victorious!, 20 Kills Completed!, Narukagami Victorious! and Shainto Victorious!, Excellent Accomplishment, In Honor of Both Schools, Bushido Dance, the dances' names in kanji (守人, 水軍, 手毬, 冬雷火, 御鏡之舞, 燐察之燈) and their readings (Mamoribito ... Rinsatsunotomoshibi); Completed within 15:00:00, Hokkyoku Tsubame, Schuvaltz Katze, Now Available in Vs Mode, Group Battle Mode and Link Mode; 100 Kills Completed with No Continues, 天晴!, Congratulations! |
+| The select screens' weapons | their names in Japanese written down beside each blade (ブロード・ソード, 野太刀, ロング・ソード, 打刀, 槍, 薙刀), laid over the art's picture of the blade ("Over the art's picture", below) |
 | The memory card | Checking Memory Card, Please wait, Do not remove Memory Card; Memory Card has been removed; Save current data on Memory Card? YES / NO; and with a card in: Loading and Saving with their Please wait and Do not remove Memory Card, Load completed, Save completed, Overwrite data? Previous data will be erased, and Load data from Memory Card? as the game starts with a save on it |
 | The options (setup) | Option Menu and its rows (Monitor, Difficulty, Music, Memory Card, Key Configuration, Return to Top Menu) in white and in the cursor's gold, and their choices (Color, B&W, Hard, Easy, On, Off); the memory card's page (Memory Card, Load Data, Save Data, Return); the key configuration (Key Configuration, 1P and 2P with their rules, Frontal Attack, Reverse Attack, Change Stance, Default, Custom, and EXIT, N/A and OK on their panels) |
 | The slash mode | Slash Mode, the top menu's caption and its page's title; 100 Kills Time Trial Records; its banner, 100 Kills Time Trial; the best times' digits, all ten, on its page and on the table after a run |
@@ -664,14 +666,50 @@ are as they were. A row the cursor is on in the options is drawn through
 a colour table of its own, gold, not a tint of the white one's (which the
 program would draw from the white picture: "Fades"), so its gold is a block
 of its own, cut where the white is. What stays the art's: lettering that is
-part of a picture (the endings' pictures, whose Japanese characters the
-port's cut of the face has not, and the staff roll's logos); the
-Japanese titles (再戦, the HUD's 時間); and the best times' digits, of
-which the tours draw only those of the times they show, so that a time
-lettered from both would mix two faces. `tests/rebushido/ui_screens.py`
+part of a picture (the staff roll's logos); the brushed titles (一本, 再戦,
+弐, 壱, the HUD's 時間: pictures more than letters); and the kill count's
+large digits, of which the tours draw only the one they show, so that a
+count lettered from both would mix two faces. `tests/rebushido/ui_screens.py`
 holds those sections: every piece inside its block, with a picture, of one
 block alone, holding letters, a rule or a panel; the staff roll's pieces a
 name each, whole; the gold cut where the white is.
+
+**The endings' pictures** (2026-11-29) are a section of their own: an
+ending's picture is two strips of eight tiles of 64 texels across the
+screen (`hud_data.c`, `g_hud_ending_cells`), cut from the page its file
+is loaded into, so its block is the picture as the screen lays it, 512 by
+128, each tile a piece where the screen puts it; a tile two endings share
+is in the first, and one with nothing in it is left out. Their titles are
+the face's ExtraBold, their lines its Bold, yellow with the game's brown
+edge; the kanji are the face's own (the port's cut keeps them:
+`tools/port_fonts.py`, `KANJI`), not the game's brush. A line of small
+letters with no descender is given the rectangle it would have with one,
+which the face is fitted to, so that it is as tall as the game's. **The
+stage cards' names** are the strip of 256 by 22 of each card's file
+(`U_PIC/STGnn.BIN`), the name set to the right over its red rule, each word
+a text where the game set it, in Outside the Meikyokan's colours; the
+keys of each card's four pieces were found by matching the dumped
+textures to the names read from the disc (the log says only where a
+texture was first seen, which runs two cards together).
+
+**Over the art's picture.** A piece that holds a picture of the game's
+beside its lettering cannot be the ui mod's, which has no pixel of the
+game's: the select screens' weapons, each a picture of the blade with its
+name written down beside it, in pieces of 48 by 64 and 48 by 12. Their
+lettering is drawn all the same (`OVER_ART` in `tools/port_ui.py`: the
+characters one under another, the long sound mark turned), each piece's
+letters alone into the mod's `over-art/` with `over-art.txt`, the
+rectangles the game's letters fill; a folder the program does not read.
+When the art is made from the player's disc (`tools/port_art.py`, `build`,
+and so the PC package's first start), each such piece is the art's own
+picture with the game's letters taken out of those rectangles and a texel
+round them, and the ui mod's laid over. The blade is the art's, the name
+sharp. With `ui = off` these pieces keep the lettered art, as the art was
+made with them. `tests/rebushido/ui_screens.py` holds the list to the
+table (every piece with its picture and its rectangles, none of them in
+`textures/`), and `tests/rebushido/port_art.py` the laying over (the
+game's letters gone where the mod's have none, the art kept away from
+them).
 
 The built-in font's characters are a texture each, the key of each worked
 out from the font's picture in `font.c` (four characters share a place in
@@ -815,7 +853,11 @@ dumped, of which the built-in mods replace 567; 141 too small, 380
 lettering, 294 of a few colours, 145 paintings and 64 pictures by the
 model; 4 steps of fades. (Before the options, the slash mode and the
 endings were toured, and with the built-in mods' textures in it: 1,368
-dumped, 17 seconds, 39 MB.)
+dumped, 17 seconds, 39 MB.) With every fighter's story toured
+(2026-11-29, the 38 tours, played in 335 seconds eight at once on the
+owner's PC): 4,278 textures dumped, the art 2,849 of them, 77 MB, its
+`build` 56 seconds, the model's part 15: 511 textures on 269 canvases; 12
+lettered over ("Over the art's picture").
 
 **The endings.** Ten endings (`enum Ending`, nine pictures) follow a
 story, a full run against the CPU, a group battle or the slash mode won:
@@ -860,7 +902,8 @@ writes `build/coverage/report.txt`: for each tour how many are `ui`,
 make larger (`small`, a side under four texels: a rule, a cursor's dot, as
 the game drew them), or `NONE`; and, as a list of its own, the lettering
 the art alone replaces (the art's kind `lettering` that no built-in mod
-has: where the sharp menus are still to reach, though that kind has the
+has, nor letters over the art's picture of it: where the sharp menus are
+still to reach, though that kind has the
 frames and icons as well). `--check` ends 1 if a texture is `NONE`;
 `--sheet` draws each tour's of no replacement and of the art's lettering
 with their keys. A tour that ended short of its screens says so.
@@ -873,7 +916,18 @@ the replay, the cutscenes, the stage cards, the menus -- to the screen the
 run ends on: `group-end` a group battle of three matches of one point to
 its result (`SCREEN_TEAM_RESULT`) and its ending, `vscpu-end` a run
 against the CPU of three opponents to its count (Kills Completed!), and
-`story-end` the first fighter's story, its forty fights, to its ending.
+`story-end` the first fighter's story, its forty fights, to its ending,
+and `story-end-NAME` (2026-11-29) each other fighter's story to its ending
+as well, sixteen of the seventeen (`port_art.STORIES`, each fighter's
+fights counted from its script), the fighter written into the settings'
+first pick through the select screens (`g_game_settings`, held by a
+`poke`), whatever the cursor took: between them every stage card a story
+has, and the stages and cutscenes of all. Gengoro's story is left out:
+the port stops in it as his last henchman under the lost bridge falls by
+himself, 33 blanks into the fight, whether that fall is written for him
+or not ("rebushido: an ordering table of more than 1048576 primitives:
+its links go round", `DrawOTag`), and every stage of his is on another's
+route. That stop is not yet looked into.
 The **memory card's** pages with a card in are `card`, the options'
 memory card page with a new card in each slot (save, save again over it,
 load), and `card-boot`, the game started with the card `card` saved on
@@ -887,22 +941,27 @@ draw all ten digits.
 
 With the art built from the same dump every texture the tours draw has a
 replacement (2026-11-28: 1,981 textures, of the 22 tours; 665 the built-in
-mods', 1,136 the art's, 180 small; `report --check` ends 0). An art mod made before a tour
+mods', 1,136 the art's, 180 small; `report --check` ends 0; and
+2026-11-29, with every fighter's story: 4,278 textures of the 38 tours; 853
+the built-in mods', 2,841 the art's, 584 small, none with nothing). The
+tours that play a fight to the program's limit (`story`, `vs`, `vscpu`,
+`training`, `stages`) say they ended short of it, their `end` coming
+after the limit: what they show is drawn before. `link` and `group` reach
+no fight in these runs (the port has no link cable; why the group
+battle's presses no longer reach one is not looked into: `group-end`
+plays a group battle through). An art mod made before a tour
 was added has `NONE` of what it draws: one made before the runs to their
 end and the card had 275 (2026-11-28), most of them the story's stages
 and fighters, which the art of a new dump has. What is still the art's
-and is lettering: **the endings' pictures** (their titles, an English
-line, a kanji line and its reading, cut into 64 by 64 sprites of one
-page for the two endings of a side), **the brushed titles** (一本, 再戦,
-弐, 壱: pictures more than letters), the select screens' weapons'
-names in katakana, and the kill count's large digits but the one a tour
-draws. What no tour reaches:
+and is lettering: **the brushed titles** (一本, 再戦, 弐, 壱: pictures
+more than letters) and the kill count's large digits but the one a tour
+draws. The endings' pictures, the weapons' names and the other fighters'
+stories' cards are lettered since 2026-11-29 (above). What no tour reaches:
 
 - **the link cable's picture** and a link battle: the port has no link
   cable;
-- **the other fighters' stories** and their stages, cutscenes and
-  endings past what the endings' tours show: `story-end` plays the first
-  one's;
+- **Gengoro's story** past his last henchman under the lost bridge
+  (above); its stages are all on others' routes;
 - **a run against the CPU lost**, and a group battle drawn;
 - **an unformatted card** and its question;
 - **the debug menu**, which no player reaches.

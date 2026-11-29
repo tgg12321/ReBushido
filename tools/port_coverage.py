@@ -27,9 +27,10 @@ summary: for each tour, the textures it drew, and each one's replacement:
                 card's filter
 
 and, as a list of its own, the lettering the art alone replaces (a
-texture of the art's kind `lettering` that no built-in mod has): where the
-sharp menus are still to reach, though that kind has the frames and the
-icons as well. With --check it ends 1 if any texture is NONE. With
+texture of the art's kind `lettering` that no built-in mod has, nor letters
+over the art's picture of it: the ui mod's over-art/): where the sharp
+menus are still to reach, though that kind has the frames and the icons as
+well. With --check it ends 1 if any texture is NONE. With
 --sheet it writes OUT/sheet-TOUR.png, every NONE texture and every
 lettering of the art alone, by where it lay in video memory, with its key.
 
@@ -122,6 +123,9 @@ def report(args):
         return 1
     seen = tours(logs)
     have = replacements(args.art)
+    # a piece the ui mod letters over the art's own picture of it (the
+    # weapons' names beside their blades) is the art's, not its lettering
+    over = port_art.over_art()
     textures = {}
     for keys, _, _ in seen.values():
         for key in keys:
@@ -144,7 +148,7 @@ def report(args):
             status[key] = 'fade'
         else:
             status[key] = 'NONE'
-        if status[key] == 'art' and min(w, h) >= port_art.SIDE_MIN:
+        if status[key] == 'art' and min(w, h) >= port_art.SIDE_MIN and key not in over:
             kinds[key] = port_art.kind_of(key, rgba)
     lines = ['# What the mods replace of what the tours drew (tools/port_coverage.py)',
              '# art: %s' % os.path.relpath(args.art, ROOT).replace(os.sep, '/'), '']

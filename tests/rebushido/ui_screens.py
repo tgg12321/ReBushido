@@ -1,4 +1,4 @@
-"""The sharp menus' blocks of the screens the art's tours reached last (tools/port_ui.py): the options' pages, the slash mode, the staff roll, a fight begun again, the memory card with a card in, the runs played to their end, the best times' digits and the schools' names
+"""The sharp menus' blocks of the screens the art's tours reached last (tools/port_ui.py): the options' pages, the slash mode, the staff roll, a fight begun again, the memory card with a card in, the runs played to their end, the best times' digits, the schools' names, the endings' pictures, the story's stage cards and the weapons' names
 
 tools/port_ui.py's table has a section for each of those screens (between
 `# -- NAME --` and `# -- end of NAME --`), measured from the textures the
@@ -10,7 +10,13 @@ letters, a rule or a panel; the staff roll's pieces are each a name or a heading
 as STAFF.BIN cuts them, each holding one text whole (or the end of one the
 sheet wraps to its next row); the gold of the
 options' rows under the cursor is cut where the white is; and the italic
-of the roll's Lightweight staff leans, the rest stand up."""
+of the roll's Lightweight staff leans, the rest stand up. The endings'
+pictures are tiles of 64 laid as the screen lays them, the stage cards'
+names pieces of 64 across a strip with its rule; the weapons' names are
+lettering laid over the art's picture (OVER_ART): a picture of each piece
+in the mod's over-art/, listed with its rectangles, and none in its
+textures/; and every Japanese character the tables draw is one the
+port's cut of its typeface keeps (tools/port_fonts.py, KANJI)."""
 import ast
 import os
 import re
@@ -29,7 +35,14 @@ SECTIONS = {
     'the runs played to their end (group-end, vscpu-end, story-end)': 5,
     "the best times' digits (slash)": 2,
     'the Japanese titles (group-end)': 1,
+    "the endings' pictures (ending-0 to ending-7)": 9,
+    "the story's stage cards (story-end, story-end-*)": 30,
 }
+ENDINGS = "the endings' pictures (ending-0 to ending-7)"
+CARDS = "the story's stage cards (story-end, story-end-*)"
+WEAPONS = "the weapons' names (story, vs, story-end)"
+OVER_ART = os.path.join(ROOT, 'src', 'port', 'mods', 'ui', 'over-art')
+PORT_FONTS = os.path.join(ROOT, 'tools', 'port_fonts.py')
 TIMES = "the best times' digits (slash)"
 STAFF = 'the staff roll (ending-0)'
 SETUP = "the options' pages (setup)"
@@ -136,3 +149,52 @@ def run(checks):
         checks.true("the best times' digits: each in its own piece (%d high)" % h,
                     [x for _, x, _ in pieces] == [24 * d for d in range(10)] and
                     all(24 * d <= t[1][0][0] and t[1][0][2] <= 24 * d + 24 for d, t in enumerate(texts)))
+    # the endings' pictures: tiles of 64 on the screen's grid of two strips
+    for (w, h), texts, pieces, _ in found[ENDINGS]:
+        checks.true("the endings: a picture of 512 by 128, its tiles of 64 on its grid (%s)" % texts[0][0],
+                    (w, h) == (512, 128) and all(size_of(k) == (64, 64) and x % 64 == 0 and y % 64 == 0
+                                                 for k, x, y in pieces))
+    # the stage cards: pieces of 64 along a strip of 256 by 22, a rule under
+    for (w, h), texts, pieces, drawn in found[CARDS]:
+        checks.true("the stage cards: %s on a strip of 256 by 22 in pieces of 64, with its rule" % texts[0][0],
+                    (w, h) == (256, 22) and len(drawn) > len(texts) and
+                    all(size_of(k) == (64, 22) and x % 64 == 0 and y == 0 for k, x, y in pieces))
+    # the weapons' names: over the art's picture, not in textures/
+    begin = source.index('    # -- %s --\n' % WEAPONS)
+    end = source.index('    # -- end of %s --\n' % WEAPONS)
+    weapons = evaluate('[\n' + source[begin:end] + ']')
+    checks.equal("the weapons' names: one page", len(weapons), 1)
+    listed = {}
+    if os.path.exists(os.path.join(OVER_ART, 'over-art.txt')):
+        with open(os.path.join(OVER_ART, 'over-art.txt'), encoding='ascii') as f:
+            for line in f:
+                words = line.split()
+                if words and not words[0].startswith('#'):
+                    listed[words[0]] = [tuple(int(n) for n in w.split(',')) for w in words[1:]]
+    for (w, h), texts, pieces, drawn in weapons:
+        for key, x, y in pieces:
+            pw, ph = size_of(key)
+            checks.true("the weapons' names: %s inside its page and holding letters" % key,
+                        x + pw <= w and y + ph <= h and any(meets((x, y, x + pw, y + ph), b) for b in drawn))
+            checks.equal("the weapons' names: %s's picture in over-art/, eight pixels a texel" % key,
+                         png_size(os.path.join(OVER_ART, key + '.png')), (pw * SCALE, ph * SCALE))
+            checks.true("the weapons' names: %s listed with its rectangles, inside it" % key,
+                        bool(listed.get(key)) and all(0 <= a < c <= pw and 0 <= b < d <= ph
+                                                      for a, b, c, d in listed[key]))
+            checks.true("the weapons' names: %s not in the mod's textures/ (the art's picture is under it)" % key,
+                        not os.path.exists(os.path.join(TEXTURES, key + '.png')))
+    checks.equal("the weapons' names: over-art.txt lists the pieces and no other",
+                 sorted(listed), sorted(k for block in weapons for k, _, _ in block[2]))
+    # the Japanese the tables draw, in the font's cut
+    with open(PORT_FONTS, encoding='utf-8') as f:
+        fonts = ast.parse(f.read())
+    kept = next(ast.literal_eval(n.value) for n in fonts.body
+                if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'KANJI')
+    drawn_chars = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call) and getattr(node.func, 'id', '') == 'text' and node.args:
+            words = node.args[0]
+            if isinstance(words, ast.Constant) and isinstance(words.value, str):
+                drawn_chars |= set(c for c in words.value if ord(c) > 0xFF)
+    checks.true("the Japanese the tables draw is all in the font's cut (%d characters)" % len(drawn_chars),
+                bool(drawn_chars) and drawn_chars <= set(kept))

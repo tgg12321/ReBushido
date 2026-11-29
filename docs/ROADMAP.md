@@ -284,11 +284,16 @@ the stage").
     save so that all ten digits are drawn; and their lettering is in the
     font: the card's messages, the result's names and the schools'
     鳴鏡 and 捨陰 (their four kanji added to the face's cut), IPPON and
-    WARNING, Kills Completed!, the best times' ten digits. Left: the
-    endings' pictures (their English and kanji lines on 64 by 64 sprites
-    of one page for a side's two endings), the brushed titles (一本,
-    再戦: kept the art's, as pictures), the weapons' katakana; the other
-    fighters' stories (MODS.md, "What is covered").
+    WARNING, Kills Completed!, the best times' ten digits. And
+    (2026-11-29) the endings' pictures, all nine, their English and
+    their kanji lines (the kanji the face's own, kept in the port's cut
+    of it); the weapons' names in Japanese on the select screens, laid
+    over the art's picture of each blade where the art is made; and the
+    other fighters' stories toured to their ends, sixteen of seventeen,
+    so that the art has their stages and every stage card's name is in
+    the font. Left: the brushed titles (一本, 再戦: kept the art's, as
+    pictures); Gengoro's story, where the port stops at his last
+    henchman under the lost bridge (MODS.md, "What is covered").
 12. **Optimisation**, for a smooth and seamless game.
     Begun on the port's window ([`PORT.md`](PORT.md), "Where the time
     goes"): `--profile` says where each blank's time goes; the video

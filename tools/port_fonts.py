@@ -15,8 +15,9 @@ kana and kanji: wedge serifs and the stroke contrast of a brush, figures
 that line up. Its files are eight megabytes each for the Japanese; the port
 draws Latin, so this keeps the printable ASCII, Latin-1 and the common
 punctuation (dashes, quotes, the ellipsis, the arrows), and of the
-Japanese only the four kanji of the game's titles the sharp menus draw
-again (KANJI), and drops the hinting, which neither stb_truetype nor the
+Japanese only the characters of the game's lettering the sharp menus draw
+again (KANJI: the schools' names, the endings' titles, the weapons' names
+in katakana), and drops the hinting, which neither stb_truetype nor the
 tools' Pillow at these sizes uses: about 36 kilobytes a weight. The licence allows a modified
 font to be shipped under it; the family's name is kept, which it allows
 since it reserves none. src/port/fonts/OFL-ShipporiMincho.txt is its
@@ -33,12 +34,17 @@ WEIGHTS = [
     ('ShipporiMincho-Bold.ttf', 'the menus\' lines and names, headings'),
     ('ShipporiMincho-ExtraBold.ttf', 'titles, the top menu\'s rows, digits'),
 ]
-KANJI = '鳴鏡捨陰'
+KANJI = ('鳴鏡捨陰'
+         # the endings' titles (守人 水軍 手毬 冬雷火 御鏡之舞 燐察之燈 天晴!)
+         '守人水軍手毬冬雷火御之舞燐察燈天晴'
+         # the weapons' names on the select screens (打刀 野太刀 ロング・ソード
+         # ブロード・ソード 薙刀 槍), ー turned for their vertical lines
+         '打刀野太槍薙ロングソードブ・ー')
 UNICODES = ([*range(0x20, 0x7F)] + [*range(0xA0, 0x100)] +
             [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x2190, 0x2191, 0x2192, 0x2193,
              0x2605, 0x2606, 0x25B2, 0x25B6, 0x25BC, 0x25C0] +
-            # the kanji of the game's titles the sharp menus draw again
-            # (tools/port_ui.py): the schools' names, 鳴鏡 and 捨陰
+            # the Japanese of the game's lettering the sharp menus draw
+            # again (tools/port_ui.py)
             [ord(c) for c in KANJI])
 
 
