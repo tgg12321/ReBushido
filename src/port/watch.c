@@ -45,6 +45,10 @@
 /* four hashes' frames: every hash among them fits in a datagram */
 #define INPUTS_A_DATAGRAM 120
 #define HASHES_A_DATAGRAM 4
+/* A feed's inputs of a hashed frame wait for its final hash (the
+ * players' own frame a few behind the inputs known), but no longer than
+ * this many frames past it */
+#define HASH_WAIT_FRAMES 64
 #define HASH_BYTES 12
 #define HASHES_KEPT 256
 #define HASHES_MASK (HASHES_KEPT - 1)
@@ -147,6 +151,7 @@ static struct {
     u32 server_next;
     WatchHash hashes[HASHES_KEPT];
     u32 hash_count;
+    u32 hashed_next; /* the next hashed frame whose hash has not come */
     s32 ended;
     u32 end_frame;
     s32 winner;
@@ -203,6 +208,7 @@ void port_FeedBegin(const PortRoomMatch *match) {
     g_feed.next_chunk = 0;
     g_feed.fed = 0;
     g_feed.hash_count = 0;
+    g_feed.hashed_next = HASH_EVERY;
     g_feed.ended = FALSE;
     g_feed.end_had = FALSE;
     g_feed.sent_at = 0;
@@ -230,6 +236,8 @@ void port_FeedFrame(u32 frame, const u16 *pads) {
     g_feed.fed = frame + 1;
 }
 
+/* A frame's final hash (port_room.h), and the next hashed frame whose
+ * inputs wait for theirs (port_FeedSendable). */
 void port_FeedHash(u32 frame, u64 hash) {
     WatchHash *at;
 
@@ -240,6 +248,25 @@ void port_FeedHash(u32 frame, u64 hash) {
     at->frame = frame;
     at->low = (u32)hash;
     at->high = (u32)(hash >> WORD_BITS);
+    if (frame >= g_feed.hashed_next) {
+        g_feed.hashed_next = (frame / HASH_EVERY + 1) * HASH_EVERY;
+    }
+}
+
+/* The frames the feed may send the inputs of now: those known, but not a
+ * hashed frame's before its hash has come. A frame's inputs are known as
+ * soon as every pad's are, a few frames before this program has run it
+ * and so before its hash is final; sent then, and taken by the server,
+ * they went without the hash, which no later datagram carried: on a
+ * loaded PC the spectators held 3 of a match's 21 hashes to the players'
+ * (2026-11-29). At the end, and far past a hash that has not come,
+ * every frame known. */
+static u32 port_FeedSendable(void) {
+    if (!g_feed.ended && g_feed.fed > g_feed.hashed_next &&
+        g_feed.fed - g_feed.hashed_next <= HASH_WAIT_FRAMES) {
+        return g_feed.hashed_next;
+    }
+    return g_feed.fed;
 }
 
 void port_FeedEnd(u32 frame, s32 winner) {
@@ -305,12 +332,13 @@ static void port_FeedChunks(void) {
 static void port_FeedInputs(void) {
     u8 out[PORT_NET_DATAGRAM_MAX];
     u32 first = g_feed.server_next;
+    u32 sendable = port_FeedSendable();
     s32 datagram;
 
-    for (datagram = 0; datagram < INPUT_DATAGRAMS_A_TURN && first < g_feed.fed;
+    for (datagram = 0; datagram < INPUT_DATAGRAMS_A_TURN && first < sendable;
          datagram++) {
-        u32 count = g_feed.fed - first < INPUTS_A_DATAGRAM ? g_feed.fed - first
-                                                           : INPUTS_A_DATAGRAM;
+        u32 count = sendable - first < INPUTS_A_DATAGRAM ? sendable - first
+                                                         : INPUTS_A_DATAGRAM;
         u32 hashes = 0;
         u32 at;
         u32 i;

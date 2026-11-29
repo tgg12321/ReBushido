@@ -275,7 +275,16 @@ void port_DriverInput(PortInput *input) {
     input->buttons[1] = 0;
 }
 
-u32 port_HostTicks(void) { return 0; }
+/* the PC's clock (port_NetClock), which stands still unless a test moves
+ * it (test_Busy) */
+static u32 g_test_ticks;
+
+u32 port_HostTicks(void) { return g_test_ticks; }
+
+static void test_Wait(u32 ms) {
+    g_test_ticks += ms * PORT_HOST_TICKS_PER_MICROSECOND * 1000;
+    (void)port_NetClock();
+}
 
 void *port_HostAllocate(u32 size) { return test_Alloc(size); }
 
@@ -447,13 +456,17 @@ static u64 test_TrueHash(u32 frame) {
 /* A datagram of link `link`'s: pad `pad`'s inputs from `first` to before
  * `end` (`input` of each frame), its last final hash, `hash` of `hashed`
  * (0 for none), and that it has `others` of every other pad's. */
+/* the detail of the datagrams test_LinkTells makes (DETAIL_BUSY: from
+ * inside a step of many blanks) */
+static s32 g_test_detail;
+
 static void test_LinkTells(s32 link, s32 pad, u32 first, u32 end, u32 hashed,
                            u64 hash, u16 (*input)(u32 frame), u32 others) {
     u8 in[PORT_NET_DATAGRAM_MAX];
     u32 at = INPUT_FIRST_BLOCK;
     u32 i;
 
-    port_NetHeader(in, KIND_INPUT, 0, 0);
+    port_NetHeader(in, KIND_INPUT, g_test_detail, 0);
     for (i = 0; i < NETPLAY_PADS; i++) {
         port_NetPutWord(
             in + INPUT_HAS + i * WORD_BYTES, (s32)i == pad ? end : others);
@@ -626,7 +639,7 @@ static void test_HostOfFour(void) {
     CHECK_EQ(g_np_last_final.frame, 0);
     /* link 0 is sent the host's pad, the third's and the fourth's, from
      * what it has (none: its acknowledgement said so), and never its own */
-    port_NetplaySendTo(0);
+    port_NetplaySendTo(0, 0);
     CHECK(!test_SentBlock(
         g_test_sent[0], g_test_sent_bytes[0], 1, &count, &first, &inputs));
     CHECK(test_SentBlock(
@@ -716,7 +729,7 @@ static void test_HostOfFour(void) {
     CHECK_EQ(g_np_input.present[3], PORT_PAD_CPU);
     CHECK_EQ(g_np_input.buttons[3], 0);
     CHECK_EQ(g_np_count[3], g_np_local_count);
-    port_NetplaySendTo(0);
+    port_NetplaySendTo(0, 0);
     CHECK(test_SentBlock(
         g_test_sent[0], g_test_sent_bytes[0], 3, &count, &first, &inputs));
     CHECK_EQ(first + count, g_np_local_count);
@@ -995,6 +1008,61 @@ static void test_GuestResynced(void) {
     g_port_net_links[0].socket = -1;
 }
 
+/* ---- a step of many blanks (a load, the boot, on a slow PC) ---- */
+
+/* This program in a long step says now and then that it goes on, its
+ * inputs again with DETAIL_BUSY, and never more often than
+ * NETPLAY_BUSY_EVERY_MS; a step of a frame sends nothing of it. A wait on
+ * another that says so counts its silence from the last such word, and
+ * gives up all the same NETPLAY_BUSY_GIVE_UP_MS after it began. */
+static void test_Busy(void) {
+    s32 detail;
+    u32 number;
+    u32 from;
+
+    test_Begin();
+    g_port_net_links[0].socket = TEST_SOCKET;
+    g_port_net_links[0].has_peer = 1;
+    g_port_net_links[0].is_fixed = 1;
+    port_NetplaySendInputs();
+    g_test_sent_bytes[0] = 0;
+    /* out of a step: nothing */
+    test_Wait(NETPLAY_BUSY_EVERY_MS);
+    port_NetplayBlank();
+    CHECK_EQ(g_test_sent_bytes[0], 0);
+    /* in one, early: nothing; then the inputs, said to be from a step */
+    g_np_in_step = TRUE;
+    port_NetplaySendInputs();
+    test_Wait(NETPLAY_BUSY_EVERY_MS - 1);
+    g_test_sent_bytes[0] = 0;
+    port_NetplayBlank();
+    CHECK_EQ(g_test_sent_bytes[0], 0);
+    test_Wait(1);
+    port_NetplayBlank();
+    CHECK(g_test_sent_bytes[0] >= INPUT_FIRST_BLOCK);
+    CHECK_EQ(port_NetReadHeader(
+                 g_test_sent[0], (s32)g_test_sent_bytes[0], &detail, &number),
+             KIND_INPUT);
+    CHECK_EQ(detail, DETAIL_BUSY);
+    /* ... and not again at the next blank */
+    g_test_sent_bytes[0] = 0;
+    port_NetplayBlank();
+    CHECK_EQ(g_test_sent_bytes[0], 0);
+    g_np_in_step = FALSE;
+
+    /* the other's word from its long step moves the silence on */
+    from = port_NetClock();
+    CHECK_EQ(port_NetplayQuietFrom(from), from);
+    test_Wait(NETPLAY_GIVE_UP_MS - 1000);
+    test_TheyMayTell(0, 1, 0);
+    CHECK_EQ(port_NetplayQuietFrom(from), from);
+    g_test_detail = DETAIL_BUSY;
+    test_TheyMayTell(0, 1, 0);
+    g_test_detail = 0;
+    CHECK_EQ(port_NetplayQuietFrom(from), port_NetClock());
+    CHECK(port_NetClock() - port_NetplayQuietFrom(from) < NETPLAY_GIVE_UP_MS);
+}
+
 void test_Main(void) {
     /* the other's final hash in the datagram that brings the inputs it
      * was made on */
@@ -1029,4 +1097,6 @@ void test_Main(void) {
     test_GuestResynced();
     /* ... asked for by Select held */
     test_SelectHeld();
+    /* a step of many blanks heard as one that goes on */
+    test_Busy();
 }

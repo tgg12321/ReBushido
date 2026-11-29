@@ -1685,6 +1685,13 @@ def rooms_four(case, stock):
         if playing != sorted(players) or 'sora' not in who:
             case.fail('match %d was not %s\'s, watched by Sora: %r' % (
                 number, ', '.join(players), {label: part['role'] for label, part in who.items()}))
+            # the last each said of the room and its sessions, for whoever
+            # reads the failure (one of 2026-11-29 left nothing to say why
+            # match 2 never began)
+            for label in labels:
+                said = [line for line in case.err(label).split('\n')
+                        if re.match(r'(room|online|session|relay|netplay): ', line) and ' hash ' not in line]
+                case.fail('  %s said last: %s' % (label, ' | '.join(said[-8:])))
             continue
         roles = {label: who[label]['role'] for label in players}
         if [roles[label] for label in players] != ['player 1', 'player 2', 'player 3', 'player 4']:
@@ -2408,7 +2415,14 @@ def case_win_menu(case):
     keys = [lambda: 'up up up up accept down down accept',
             lambda: 'up up up up accept down accept type:127.0.0.1:%d down accept' % port]
     settings = ['net_role = host\nnet_port = %d\nnet_delay = 2\n' % port, 'net_role = join\n']
-    menu_pair(case, settings, keys)
+
+    def host_hosting():
+        # the guest joins once the host's page says it hosts, as a player
+        # does: a window slow to open on a loaded machine is not given
+        # the guest's 30 s (docs/NETPLAY.md, section 14, "Under load")
+        if case.wait_for('side0', r'netplay: Hosting a game at', CODE_SECONDS) is None:
+            case.fail('the host never said it was hosting')
+    menu_pair(case, settings, keys, host_hosting)
 
 
 def case_win_rooms(case):
@@ -2458,15 +2472,20 @@ def case_win_portmap(case):
                                                     if 'PortMapping' in l))
 
 
-def window_pair_refused(case, label, guest_more, words, host_words=r'A player was turned away'):
-    port = case.port(1) + len(case.said) * 2 + len(case.problems) * 2
+def window_pair_refused(case, label, guest_more, words, host_words=r'A player was turned away', n=0):
+    # (each run its own port of the case's: an earlier run's host, killed,
+    # may hold its own a moment longer)
+    port = case.port(1 + n)
     cfg = os.path.join(case.folder, label + '.cfg')
     with open(cfg, 'w', encoding='utf-8', newline='\n') as f:
         f.write('fullscreen = off\nnet_portmap = off\n')
     common = [os.path.join(REPO, WINDOW), '--image', playtest.RETAIL_CUE, '--config', cfg, '--windowed', '--no-cards']
     host = case.start(label + '-host', common + ['--log', os.path.join(case.folder, label + '-host.log'), '--host',
                                                  '127.0.0.1:%d' % port], DUMMY) if host_words else None
-    time.sleep(0.5)
+    if host is not None and not port_net.wait_hosting(host, [os.path.join(case.folder, label + '-host.log')]):
+        case.fail('%s: the host never said it was hosting' % label)
+        host.kill()
+        return
     case.start(label + '-guest', common + ['--log', os.path.join(case.folder, label + '-guest.log'), '--join',
                                            '127.0.0.1:%d' % port, '--net-bind', '127.0.0.1:0'] + guest_more, DUMMY)
     shown = case.wait_for(label + '-guest', r'netplay: could not play online: (.*)', 60)
@@ -2488,9 +2507,9 @@ def case_win_refused(case):
             ('disc', ['--session-differ', 'disc'], r'disc image is not the same as yours'),
             ('mods', ['--session-differ', 'mods'], r'gameplay mods'),
             ('protocol', ['--session-differ', 'protocol'], r'another version')]
-    for label, more, words in runs:
-        window_pair_refused(case, label, more, words)
-    window_pair_refused(case, 'nobody', [], r'Nobody answered at 127\.0\.0\.1', host_words=None)
+    for n, (label, more, words) in enumerate(runs):
+        window_pair_refused(case, label, more, words, n=n)
+    window_pair_refused(case, 'nobody', [], r'Nobody answered at 127\.0\.0\.1', host_words=None, n=len(runs))
 
 
 def case_win_quiet(case):
@@ -2504,7 +2523,9 @@ def case_win_quiet(case):
     host = case.start('host', common + ['--log', os.path.join(case.folder, 'host.log'), '--host', '127.0.0.1:%d' % port,
                                         '--net-latency', '1500', '--card1', os.path.join(case.folder, 'c1.mcd'),
                                         '--card2', os.path.join(case.folder, 'c2.mcd')], DUMMY)
-    time.sleep(0.5)
+    if not port_net.wait_hosting(host, [os.path.join(case.folder, 'host.log')]):
+        case.fail('the host never said it was hosting')
+        return
     case.start('guest', common + ['--log', os.path.join(case.folder, 'guest.log'), '--join', '127.0.0.1:%d' % port,
                                   '--net-bind', '127.0.0.1:0', '--no-cards'], DUMMY)
     if case.wait_for('guest', r'the host has let this program in', 40) is None:
@@ -2518,7 +2539,9 @@ def case_win_quiet(case):
                                                                                        'nothing'))
     else:
         case.said.append('the guest\'s screen: %s' % shown.group(1))
-    if case.wait_for('host', r'(The other player stopped answering|turned yours away)', 30) is None:
+    # (the host's words are "A player stopped answering" where the guest
+    # was past its cards when the host stopped, session.c)
+    if case.wait_for('host', r'((The other|A) player stopped answering|turned yours away)', 30) is None:
         case.fail('the host\'s window did not say the guest went')
     else:
         case.said.append('the host, woken: the other player stopped answering; it waits for another')

@@ -409,7 +409,10 @@ static void port_NetWait(const char *status) {
     PortNetplayStats stats;
     u32 now = SDL_GetTicks();
 
-    if (now - g_net.drawn_at < WAIT_DRAW_MS) {
+    /* (the first at once: SDL's ticks start with the window, which a
+     * session begun from the command line opens here, before its meeting
+     * at the lobby, relay.c) */
+    if (g_net.drawn_at != 0 && now - g_net.drawn_at < WAIT_DRAW_MS) {
         return;
     }
     g_net.drawn_at = now;

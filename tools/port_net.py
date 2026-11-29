@@ -128,6 +128,13 @@ def window_env(env):
     if env.get('SDL_VIDEODRIVER') not in ('dummy', 'offscreen') or env.get('SDL_AUDIODRIVER') != 'dummy':
         raise SystemExit('port_net: refused to start a window program without SDL_VIDEODRIVER=dummy (or offscreen) '
                          'and SDL_AUDIODRIVER=dummy')
+    if env.get('SDL_VIDEODRIVER') == 'dummy' and 'SDL_RENDER_DRIVER' not in env:
+        # the dummy driver's window is drawn by SDL's software renderer
+        # whatever is asked; left to choose, SDL first makes and drops a
+        # Direct3D device for each of its other renderers, 1.4 s on a
+        # quiet PC and up to 18 s with the card busy (2026-11-29), which
+        # set one program's start that far behind its partner's
+        env = dict(env, SDL_RENDER_DRIVER='software')
     return env
 
 
@@ -700,6 +707,33 @@ def read(path):
         return f.read()
 
 
+# How long a host is waited for to be hosting before its guest is started:
+# a window's program on a loaded machine has been seen to take 18 s to its
+# window; the guest's own wait for an answer is 30 s (session.c)
+HOSTING_SECONDS = 120
+
+
+def wait_hosting(proc, paths, seconds=HOSTING_SECONDS):
+    """Waits until the host `proc` says it is hosting (its socket bound) in
+    one of `paths` (its stderr, its log), or has ended, or `seconds` pass;
+    as a player joins once the other says it hosts. A guest started at the
+    host's side at once may give up on it before a loaded machine has
+    started it. True if it said so."""
+    until = time.time() + seconds
+    while time.time() < until:
+        for path in paths:
+            try:
+                with open(path, encoding='utf-8', errors='replace') as f:
+                    if 'Hosting a game at' in f.read():
+                        return True
+            except OSError:
+                pass
+        if proc.poll() is not None:
+            return False
+        time.sleep(0.1)
+    return False
+
+
 def first_difference(first, second):
     a, b = first.split('\n'), second.split('\n')
     for i, (x, y) in enumerate(zip(a, b)):
@@ -884,6 +918,9 @@ def check_session(label, program, args, ports, window, match='stock', extra=None
             env['SDL_VIDEODRIVER'] = 'dummy'
             env['SDL_AUDIODRIVER'] = 'dummy'
             env.update(NO_CONTROLLERS)
+            # (an earlier run's log would be read as this one's hosting)
+            if os.path.exists(os.path.join(folder, 'side%d.log' % side)):
+                os.remove(os.path.join(folder, 'side%d.log' % side))
         os.makedirs(os.path.join(folder, 'side%d' % side), exist_ok=True)
         out = open(os.path.join(folder, 'side%d.out' % side), 'wb')
         err = open(os.path.join(folder, 'side%d.err' % side), 'wb')
@@ -891,7 +928,7 @@ def check_session(label, program, args, ports, window, match='stock', extra=None
                                        stderr=err, stdin=subprocess.DEVNULL,
                                        env=window_env(env) if window else env), out, err))
         if side == 0:
-            time.sleep(0.5)
+            wait_hosting(procs[0][0], [os.path.join(folder, 'side0.err'), os.path.join(folder, 'side0.log')])
     pauser = Pauser([proc for proc, _, _ in procs])
     results = []
     for proc, out, err in procs:

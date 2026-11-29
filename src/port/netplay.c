@@ -75,6 +75,12 @@
 /* A wait sends the inputs again this often. */
 #define NETPLAY_RESEND_MS 16
 #define NETPLAY_GIVE_UP_MS 15000
+/* A step of many blanks (a load, the boot's) says this often that this
+ * program is still in it, its inputs again with DETAIL_BUSY, so that the
+ * others wait on a PC that runs it slowly instead of giving it up as
+ * silent; a wait gives up all the same this long after it began. */
+#define NETPLAY_BUSY_EVERY_MS 250
+#define NETPLAY_BUSY_GIVE_UP_MS 60000
 #define MS_PER_SECOND 1000
 #define NETPLAY_BYES 5
 #define NETPLAY_LINGER_MS 3000
@@ -221,6 +227,9 @@ enum { BLOCK_PAD = 0, BLOCK_COUNT = 2, BLOCK_FIRST = 4, BLOCK_INPUTS = 8 };
  * the session ended on a desync another found. */
 #define BYE_PAD_MASK 0x0F
 #define BYE_DESYNC 0x80
+/* KIND_INPUT's detail: sent from inside a step of many blanks
+ * (port_NetplayBlank) */
+#define DETAIL_BUSY 0x01
 
 /* Where a pad's inputs come from: this program, a link, or nowhere (a
  * pad the session does not have). */
@@ -257,6 +266,8 @@ typedef struct {
     s32 their_ahead[NETPLAY_ADVANTAGES];
     s32 their_ahead_now;
     u32 sent_at;
+    u32 busy_at;  /* when it last said it was in a step of many blanks */
+    s32 has_busy; /* ... once at least */
     s32 left;     /* said goodbye */
     s32 left_pad; /* the pad whose player it said had gone, or -1 */
     s32 desync;   /* ... on a desync */
@@ -347,6 +358,8 @@ static u32 g_np_alone_at;
  * program's. Why it ended, PORT_NETPLAY_END_..., or 0 while it goes on. */
 static s32 g_np_in_process;
 static s32 g_np_ended;
+/* In a step of the game, between two of its boundaries (port_NetplayBlank). */
+static s32 g_np_in_step;
 /* The player leaves: asked once (when, for the window's line), then
  * again to leave; --leave-at's frame. --net-plan-pads. */
 static u32 g_np_leave_asked_at;
@@ -556,6 +569,7 @@ void port_ResetNetplay(void) {
     s32 pad;
 
     g_np_on = 0;
+    g_np_in_step = FALSE;
     port_SetNetplayPads(2, NULL);
     g_np_source[0] = SOURCE_LOCAL;
     g_np_source[1] = 0;
@@ -671,7 +685,7 @@ static u32 port_NetplayKnown(void) {
  * program does not play (this program's, and on a host the other guests'
  * it passes on), how many of each pad's this program has, its last final
  * hash, and its time. */
-static void port_NetplaySendTo(s32 link) {
+static void port_NetplaySendTo(s32 link, s32 detail) {
     PortNetplayLink *to = &g_np_link[link];
     u8 out[PORT_NET_DATAGRAM_MAX];
     u32 now = port_NetClock();
@@ -679,7 +693,7 @@ static void port_NetplaySendTo(s32 link) {
     u32 blocks = 0;
     s32 pad;
 
-    port_NetHeader(out, KIND_INPUT, 0, 0);
+    port_NetHeader(out, KIND_INPUT, detail, 0);
     for (pad = 0; pad < NETPLAY_PADS; pad++) {
         port_NetPutWord(out + INPUT_HAS + pad * WORD_BYTES, g_np_count[pad]);
     }
@@ -742,9 +756,53 @@ static void port_NetplaySendInputs(void) {
 
     for (link = 0; link < g_np_links; link++) {
         if (!g_np_link[link].left) {
-            port_NetplaySendTo(link);
+            port_NetplaySendTo(link, 0);
         }
     }
+}
+
+/* A vertical blank of the game's own (clock.c; none in a step run again
+ * or ahead): in a step that has run NETPLAY_BUSY_EVERY_MS since this
+ * program last sent its inputs (a load, the boot, on a PC that runs them
+ * slowly), the inputs again, said to be from inside a step, so that a
+ * program waiting on this one hears that it goes on; and a room's member
+ * says it is still in the room, as it does in a wait. A step of a frame
+ * or two sends nothing here: its boundary's inputs come first. */
+void port_NetplayBlank(void) {
+    u32 now;
+    s32 link;
+    s32 busy = FALSE;
+
+    if (!g_np_on || !g_np_in_step || g_np_ended) {
+        return;
+    }
+    now = port_NetClock();
+    for (link = 0; link < g_np_links; link++) {
+        if (!g_np_link[link].left &&
+            now - g_np_link[link].sent_at >= NETPLAY_BUSY_EVERY_MS) {
+            port_NetplaySendTo(link, DETAIL_BUSY);
+            busy = TRUE;
+        }
+    }
+    if (busy) {
+        port_RoomTick();
+    }
+}
+
+/* Where a wait begun at `from` has been silent since: the later of its
+ * start and the last word of a link still in a step (port_NetplayBlank). */
+static u32 port_NetplayQuietFrom(u32 from) {
+    u32 quiet = from;
+    s32 link;
+
+    for (link = 0; link < g_np_links; link++) {
+        const PortNetplayLink *of = &g_np_link[link];
+
+        if (!of->left && of->has_busy && (s32)(of->busy_at - quiet) > 0) {
+            quiet = of->busy_at;
+        }
+    }
+    return quiet;
 }
 
 static u32 port_NetplayAgreed(void);
@@ -1100,6 +1158,10 @@ static void port_NetplayTake(s32 link, const u8 *in, s32 bytes) {
     if (kind != KIND_INPUT || bytes < INPUT_FIRST_BLOCK) {
         return;
     }
+    if (detail & DETAIL_BUSY) {
+        from->busy_at = port_NetClock();
+        from->has_busy = 1;
+    }
     for (pad = 0; pad < NETPLAY_PADS; pad++) {
         u32 has = port_NetGetWord(in + INPUT_HAS + pad * WORD_BYTES);
 
@@ -1392,7 +1454,9 @@ static void port_NetplayRunFrame(void) {
     port_NetplayFrameInput(frame);
     port_SessionInput(frame, &g_np_input, &used);
     g_np_used[frame & NETPLAY_INPUT_MASK] = used;
+    g_np_in_step = TRUE;
     port_StepGame();
+    g_np_in_step = FALSE;
     g_np_frame++;
     if (g_port_rerun) {
         return;
@@ -1765,7 +1829,10 @@ static void port_NetplayWait(s32 state, s32 (*enough)(void)) {
          * wait began would otherwise lose the race to this one, and end
          * the session for all; one that answers and never sends what is
          * waited on is given up on at twice the time) */
-        if (now - from > NETPLAY_GIVE_UP_MS &&
+        /* (and not while another says it is still in a long step,
+         * up to NETPLAY_BUSY_GIVE_UP_MS) */
+        if ((now - port_NetplayQuietFrom(from) > NETPLAY_GIVE_UP_MS ||
+             now - from > NETPLAY_BUSY_GIVE_UP_MS) &&
             (!port_NetplayAnyMayTakeOver() ||
              now - from > 2 * NETPLAY_GIVE_UP_MS) &&
             (g_np_pads <= 2 || g_np_links > 1 || !g_np_link[0].has_stamp ||
@@ -1785,7 +1852,7 @@ static void port_NetplayWait(s32 state, s32 (*enough)(void)) {
         for (link = 0; link < g_np_links; link++) {
             if (!g_np_link[link].left &&
                 now - g_np_link[link].sent_at > NETPLAY_RESEND_MS) {
-                port_NetplaySendTo(link);
+                port_NetplaySendTo(link, 0);
             }
         }
         /* a room's member stays in it, and its match's feed goes on */
@@ -2533,7 +2600,9 @@ s32 port_RunNetplay(void) {
     g_port_take_hook = port_NetplayTakeHook;
     g_port_movies_skipped = TRUE;
     /* the game to its first boundary: the input of frame 0 is next */
+    g_np_in_step = TRUE;
     port_StepGame();
+    g_np_in_step = FALSE;
     for (;;) {
         port_NetplayKeepLocal();
         port_NetplaySendInputs();
@@ -2715,7 +2784,7 @@ static void port_NetplayLinger(void) {
             if (port_NetReceive(
                     in, sizeof(in), link == 0 ? NETPLAY_POLL_MS : 0) > 0) {
                 heard = port_NetClock();
-                port_NetplaySendTo(link);
+                port_NetplaySendTo(link, 0);
             }
         }
     }

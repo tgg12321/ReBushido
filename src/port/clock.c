@@ -25,6 +25,7 @@
  * turn and a blank's worth of sound, in that order (port_AdvanceClock). */
 #include "common.h"
 #include "port_card.h"
+#include "port_net.h"
 #include "port_spu.h"
 #include "bb2.h"
 
@@ -79,6 +80,10 @@ static void port_AdvanceClock(u32 line) {
         port_RunCardBlank(next_blank / PORT_LINES_PER_BLANK);
         /* the sound library's tick, and a blank's worth of sound */
         port_RunSoundBlank(next_blank / PORT_LINES_PER_BLANK);
+        /* a session's step of many blanks says it goes on (netplay.c) */
+        if (!g_port_rerun && !g_port_ahead) {
+            port_NetplayBlank();
+        }
         if (g_port_holding && !g_port_rerun && !g_port_ahead) {
             /* the step that is the first frame ahead: its window's turn
              * comes after it (step.c) */
