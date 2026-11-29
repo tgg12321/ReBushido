@@ -131,11 +131,16 @@ enum {
 #define BOARD_LEVEL_MASK 0x7F
 
 /* How often the host sends its board, asks for its match beside the
- * room's, and how long a board of a tournament over is kept up; how often
- * a member asks for the board. */
+ * room's, and how long a board of a tournament over is kept up (while
+ * other members are in the room, longer: one who watched the last match
+ * may run it well after its players, and has no other way to the champion;
+ * not past the server's two minutes for a match beside nobody joins); how
+ * often a member asks for the board. */
 #define FEED_EVERY_MS 500
 #define OPEN_EVERY_MS 2000
 #define DONE_KEPT_MS 20000
+#define DONE_KEPT_MOST_MS 110000
+#define MS_PER_SECOND 1000
 #define ASK_EVERY_MS 700
 /* the dice of each match's draws, from the tournament's */
 #define DICE_STEP 0x9E3779B9U
@@ -173,6 +178,7 @@ static struct {
     u32 opened_at;
     s32 closing; /* its board let go, this side's number */
     u32 done_at;
+    s32 let_go; /* a tournament over: its board let go (port_RtHostTurn) */
     s32 rule_set;
     s32 rule_kept;
     s32 ready; /* every member has read the board: pairs may be named */
@@ -701,9 +707,10 @@ static s32 port_RtSlotOf(s32 id, s32 first) {
  * winner is told by entrant (its first player's team, or the other), and
  * where one of its members has left the room his team lost it, whatever
  * the server said (its teams of four need not be the tournament's).
- * `stayed`: a member counted as still in (the host, gone after the last
- * match). */
-static s32 port_RtLastResult(const PortRoomView *view, s32 stayed) {
+ * `host_gone`: a member's, the host gone after the last match: every one
+ * counted as still in (those who have left since are no leavers of it),
+ * the server's word as it stands. */
+static s32 port_RtLastResult(const PortRoomView *view, s32 host_gone) {
     s32 parts = g_rt.setup.teams ? FOUR : 2;
     s32 lost[2] = {FALSE, FALSE};
     s32 carrier_left = FALSE;
@@ -720,7 +727,9 @@ static s32 port_RtLastResult(const PortRoomView *view, s32 stayed) {
     for (k = 0; k < parts; k++) {
         s32 entrant = g_rt.bracket.match[next].who[k % 2];
 
-        if (g_rt.four[k] == stayed || port_RtInRoom(view, g_rt.four[k])) {
+        if (host_gone || port_RtInRoom(view, g_rt.four[k])) {
+            /* (the host gone: the server's word as it stands, those who
+             * have left since the match no leavers of it) */
             continue;
         }
         if (parts == 2) {
@@ -774,7 +783,7 @@ static void port_RtHostTurn(const PortRoomView *view) {
             port_RtChanged();
         }
     }
-    result = port_RtLastResult(view, PORT_ROOM_NOBODY);
+    result = port_RtLastResult(view, FALSE);
     if (result >= 0) {
         g_rt.after = (u32)view->last_number;
         if (result > 1) {
@@ -858,6 +867,19 @@ static void port_RtHostTurn(const PortRoomView *view) {
         port_RoomSetRule(g_rt.rule_kept);
     }
     {
+        /* (signed: `now | 1` is a millisecond past `now` half the time,
+         * which as a count without sign let the board go at once) */
+        s32 kept = (s32)(now - g_rt.done_at);
+
+        if (g_rt.done && !g_rt.let_go && kept >= DONE_KEPT_MS &&
+            (view->count <= 1 || kept >= DONE_KEPT_MOST_MS)) {
+            g_rt.let_go = TRUE;
+            port_Log("room tournament: its last board let go after %d s, %d "
+                     "in the room\n",
+                     kept / MS_PER_SECOND, view->count);
+        }
+    }
+    {
         s32 others_play = TRUE;
 
         for (i = 0; i < FOUR; i++) {
@@ -871,7 +893,7 @@ static void port_RtHostTurn(const PortRoomView *view) {
          * their match; and a tournament over has its board up a while,
          * then none */
         wanted = !(in_four && !g_rt.done && others_play) &&
-                 !(g_rt.done && now - g_rt.done_at >= DONE_KEPT_MS);
+                 !(g_rt.done && g_rt.let_go);
     }
     if (!wanted) {
         if (g_rt.has_board) {
@@ -985,7 +1007,7 @@ static void port_RtMemberTurn(const PortRoomView *view) {
          * this program read its last board (a loaded machine): the room's
          * last result, where it is the match the board named, is taken
          * here as the host took it */
-        s32 result = port_RtLastResult(view, g_rt.host);
+        s32 result = port_RtLastResult(view, TRUE);
 
         if (result == 0 || result == 1) {
             g_rt.after = (u32)view->last_number;
@@ -1348,6 +1370,7 @@ s32 port_RoomTournamentBegin(
     g_rt.has_board = FALSE;
     g_rt.closing = 0;
     g_rt.done_at = 0;
+    g_rt.let_go = FALSE;
     g_rt.opened_at = 0;
     g_rt.rule_kept = view.rule;
     g_rt.rule_set = FALSE;
@@ -1416,9 +1439,7 @@ void port_RoomTournamentGet(PortRoomTournamentView *out) {
         out->four[i] = g_rt.four[i];
     }
     out->finished =
-        g_rt.done &&
-        (!g_rt.is_host ||
-         (g_rt.done_at != 0 && port_NetClock() - g_rt.done_at >= DONE_KEPT_MS));
+        g_rt.done && (!g_rt.is_host || (g_rt.done_at != 0 && g_rt.let_go));
 }
 
 /* ---- a match of it, as a session (online.c) ---- */

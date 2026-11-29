@@ -2928,6 +2928,18 @@ deployed): nothing new is asked of it.
   does in another match of four, section 19). A team named for a match
   that leaves the room before the match begins has it as a walkover
   (one on one alike: before, the board waited on him).
+- *The last board* (one on one alike): a tournament over keeps its board
+  up 20 s, and longer while anyone else is in the room (110 s at most,
+  inside the server's two minutes for a match beside nobody joins): a
+  member who watched the last match runs it after its players. And the
+  20 s were often none: the moment it was over (`now | 1`) was a
+  millisecond past the clock half the time, which, counted without a
+  sign, let the board go at once; where the last match was a walkover
+  (`rooms-tournament-teams-leave`) the members, who had no room's result
+  to read it from, ended with the tournament unfinished. A member whose
+  host leaves takes the room's last result as it stands (those who left
+  after it no leavers of it: before, a carrier gone since made it
+  nothing).
 - *Carriers*: a CPU's part is carried by the host or, in turn, the
   room's members not in the match; a match with more CPU parts than
   free members is decided by the dice. A match of four needs four
