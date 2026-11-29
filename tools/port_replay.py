@@ -13,7 +13,10 @@ the kill, the game's own replay, the menu) and the plans of
 tools/port_stage_select.py, whose fights are won on the stage select's
 kinds of stage, an arena, versus the CPU through two fights, and training;
 and fight_chosen's, a run begun with a fight chosen (`--fight ...
---fight-cpu`), whose lead-in keeps the fight. Every fight is a file. Then every file is played back headlessly by both
+--fight-cpu`), whose lead-in keeps the fight; and weapon_chosen's, runs
+begun with a mod's weapon or arena chosen (`--weapon 1=kanabo`,
+`--arena`, `--fight` on an arena), whose files name the choice and are
+played by programs begun without it. Every fight is a file. Then every file is played back headlessly by both
 programs with `--replay-check`: the program that recorded it must play it
 from its start to its end with every state hash the one recorded, and
 again from power on (`--replay-from-boot`, its lead-in) with every hash;
@@ -119,7 +122,10 @@ def check_replay(program, path, extra, env=None, from_boot=None):
 SETUP_SWITCHES = {'--stage-select': 0, '--unlock-all': 0, '--fight-music': 1, '--match': 1, '--teams': 1,
                   '--time-of-day': 1, '--menu': 1,
                   # the fight a run was begun with (LEAD_FIGHT)
-                  '--fight': 3, '--fight-cpu': 0, '--fight-2p': 0, '--partners': 2}
+                  '--fight': 3, '--fight-cpu': 0, '--fight-2p': 0, '--partners': 2,
+                  # the mods' weapon and arena it was begun with (META's
+                  # weapon0, weapon1, arena_asked)
+                  '--weapon': 1, '--arena': 1}
 
 
 def without_setup(extra):
@@ -356,6 +362,175 @@ def check_fight_chosen(report, out, port_game_replays):
     return count
 
 
+# Runs begun with a mod's weapon or arena chosen on the command line, each
+# with the kanabo (src/port/mods/kanabo, turned on) and the sample arena:
+# the file names the choice (META's weapon0, arena_asked) beside the mods
+# alone, and a playback holds it, whatever its program was begun with.
+# `plain` is `weapon`'s fight without the kanabo; `arena_fight` has both,
+# the kanabo the second side's.
+CHOSEN_RUNS = [
+    ('weapon', ['--fight', 'tatara-shrine', 'tatsumi:katana', 'mikado:nodachi', '--fight-cpu',
+                '--weapon', '1=kanabo'], {'weapon0': 'kanabo'}),
+    ('plain', ['--fight', 'tatara-shrine', 'tatsumi:katana', 'mikado:nodachi', '--fight-cpu'], {}),
+    ('arena', ['--arena', 'courtyard', '--fight', 'abandoned-station', 'kannuki', 'mikado:nodachi', '--fight-cpu'],
+     {'arena_asked': 'courtyard'}),
+    ('arena_fight', ['--fight', 'courtyard', 'kannuki', 'tatsumi:katana', '--fight-cpu', '--weapon', '2=kanabo'],
+     {'arena_asked': 'courtyard', 'weapon1': 'kanabo'}),
+]
+FNV_OFFSET = 0xCBF29CE484222325
+FNV_PRIME = 0x100000001B3
+MASK64 = (1 << 64) - 1
+
+
+def make_chosen_mods(out):
+    """The kanabo, turned on, and the sample arena: a folder of mods."""
+    mods = port_stage_select.make_mods(os.path.join(out, 'weapon_chosen'))
+    kanabo = os.path.join(mods, 'kanabo')
+    if os.path.isdir(kanabo):
+        shutil.rmtree(kanabo)
+    shutil.copytree(os.path.join(REPO, 'src', 'port', 'mods', 'kanabo'), kanabo)
+    path = os.path.join(kanabo, 'mod.txt')
+    with open(path, encoding='utf-8') as f:
+        text = f.read().replace('\nenabled = no\n', '\nenabled = yes\n')
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+    return mods
+
+
+def rewrite_meta(path, out, change):
+    """A copy of a replay with its META's lines changed by `change` (a
+    function of the dict of them, in their order)."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    parts, at = [data[:12]], 12
+    while at + 8 <= len(data):
+        tag, size = data[at:at + 4], struct.unpack('<I', data[at + 4:at + 8])[0]
+        if tag == b'META':
+            meta = {}
+            for line in data[at + 8:at + 8 + size].decode('utf-8').splitlines():
+                key, _, value = line.partition(' ')
+                meta[key] = value
+            change(meta)
+            body = ''.join('%s %s\n' % item for item in meta.items()).encode('utf-8')
+            parts.append(tag + struct.pack('<I', len(body)) + body)
+        else:
+            parts.append(data[at:at + 8 + size])
+        at += 8 + size
+    with open(out, 'wb') as f:
+        f.write(b''.join(parts))
+    return out
+
+
+def as_before(meta):
+    """META as a replay of before 2026-11-29 had it: no `chosen`, and the
+    run's --weapons summed into "mods" (port_WeaponsSessionHash), its
+    lead-in left out as a run begun with --weapon then had none."""
+    mods = int(meta['mods'], 16)
+    for side in (0, 1):
+        key = meta.pop('weapon%d' % side, None)
+        if key:
+            one = ((FNV_OFFSET ^ (side + 1)) * FNV_PRIME) & MASK64
+            for byte in key.encode('ascii'):
+                one = ((one ^ byte) * FNV_PRIME) & MASK64
+            mods = (mods + one) & MASK64
+            meta['lead'] = '0'
+            meta['lead_why'] = '--weapon'
+    meta.pop('chosen', None)
+    meta['mods'] = '%016X' % mods
+
+
+def check_weapon_chosen(report, out):
+    """Each run of CHOSEN_RUNS recorded on both sizes, its file keeping
+    its lead-in and naming its choice, played as check_folder plays any;
+    and by both programs begun with the mods alone (from its start by the
+    one that recorded it, from power on by the other), every hash the
+    same. The kanabo's fight is not the plain one, so the playbacks
+    without --weapon held it. The plain fight played by programs begun
+    with --weapon, which hold none. And the files rewritten as replays of
+    before: the plain one plays with and without --weapon, the kanabo's
+    with it alone, as it always did."""
+    folder = os.path.join(out, 'weapon_chosen')
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)
+    mods = make_chosen_mods(out)
+    only_mods = ['--mods', mods]
+    count = 0
+    recorded = {}
+    own_bits = {}
+    for name, extra, said in CHOSEN_RUNS:
+        replays = os.path.join(folder, name)
+        os.makedirs(replays)
+        for bits, program in sorted(PROGRAMS.items()):
+            cmd = [os.path.join(REPO, program), '--image', playtest.RETAIL_CUE, '--no-cards'] + only_mods + \
+                extra + ['--frames', FIGHT_CHOSEN_FRAMES, '--replays', replays]
+            with open(os.path.join(folder, '%s%d.err' % (name, bits)), 'wb') as e:
+                code = subprocess.run(cmd, cwd=REPO, stdout=subprocess.DEVNULL, stderr=e, stdin=subprocess.DEVNULL,
+                                      timeout=SECONDS).returncode
+            report.check(code == 0, 'weapon_chosen: %s: the %d-bit port ran its fights (exit %d)' % (name, bits, code))
+        files = sorted(os.path.join(replays, f) for f in os.listdir(replays) if f.endswith('.rbr'))
+        for path in files:
+            meta = read_replay(path)[1]
+            names = {key: meta.get(key) for key in ('weapon0', 'weapon1', 'arena_asked') if key in meta}
+            report.check(has_lead(path) and meta.get('chosen') == '1' and names == said,
+                         'weapon_chosen: %s: %s keeps its lead-in and names its run\'s choice (%s)'
+                         % (name, os.path.basename(path), names or 'none'))
+        count += check_folder(report, 'weapon_chosen: ' + name, replays, only_mods + extra)
+        for path in files:
+            ways = []
+            for bits, program in sorted(PROGRAMS.items()):
+                from_boot = []
+                code, said_last = check_replay(os.path.join(REPO, program), path, only_mods, from_boot=from_boot)
+                print('    %d-bit begun with the mods alone%s: exit %d: %s'
+                      % (bits, ' from power on' if from_boot[0] else '', code, said_last))
+                report.check(code == 0 and 'DESYNC' not in said_last,
+                             'weapon_chosen: %s: %s played by the %d-bit port begun with the mods alone, every hash '
+                             'the one recorded' % (name, os.path.basename(path), bits))
+                ways.append(from_boot[0])
+                if not from_boot[0]:
+                    own_bits[path] = bits
+            report.check(sorted(ways) == [False, True],
+                         'weapon_chosen: %s: %s: from its start by its own size, from power on by the other'
+                         % (name, os.path.basename(path)))
+        recorded[name] = files
+    weapon, plain = recorded.get('weapon', []), recorded.get('plain', [])
+    if not report.check(len(weapon) == 2 and len(plain) == 2,
+                        'weapon_chosen: a fight of each size with the kanabo and without'):
+        return count
+    for with_it, without in zip(weapon, plain):
+        (a, meta_a), (b, meta_b) = read_replay(with_it), read_replay(without)
+        report.check(meta_a['start_hash'] == meta_b['start_hash'] and a['HASH'] != b['HASH'],
+                     'weapon_chosen: %s and %s: the same start, and the kanabo\'s fight goes otherwise'
+                     % (os.path.basename(with_it), os.path.basename(without)))
+    weapon_args = ['--weapon', '1=kanabo']
+    for path in plain:
+        for bits, program in sorted(PROGRAMS.items()):
+            for more in ([], ['--replay-from-boot']):
+                code, said_last = check_replay(os.path.join(REPO, program), path, only_mods + weapon_args + more)
+                print('    plain, %d-bit begun with --weapon%s: exit %d: %s'
+                      % (bits, ' ' + more[0] if more else '', code, said_last))
+                report.check(code == 0 and 'DESYNC' not in said_last,
+                             'weapon_chosen: %s played by the %d-bit port begun with --weapon%s, every hash the one '
+                             'recorded (none held)' % (os.path.basename(path), bits, ' from power on' if more else ''))
+    # as replays of before: by the program that recorded each
+    before = os.path.join(folder, 'before')
+    os.makedirs(before)
+    for path, ways in ((plain[0], ((only_mods, 0), (only_mods + weapon_args, 0))),
+                       (weapon[0], ((only_mods + weapon_args, 0), (only_mods, 1)))):
+        old = rewrite_meta(path, os.path.join(before, os.path.basename(path)), as_before)
+        bits = own_bits.get(path, 64)
+        for extra, expected in ways:
+            code, said_last = check_replay(os.path.join(REPO, PROGRAMS[bits]), old, extra)
+            print('    %s as before, %d-bit %s: exit %d: %s'
+                  % (os.path.basename(path), bits, ' '.join(extra[2:]) or 'without --weapon', code, said_last))
+            report.check(code == expected and 'DESYNC' not in said_last and
+                         (expected == 0 or 'other gameplay mods' in said_last),
+                         'weapon_chosen: %s as a replay of before, %s: %s'
+                         % (os.path.basename(path), ' '.join(extra[2:]) or 'without --weapon',
+                            'played, every hash the one recorded' if expected == 0
+                            else 'refused, recorded with other gameplay mods'))
+    return count
+
+
 def check_differ(report, out, replays):
     """port_game's first fight from power on with an input of the run
     changed (--replay-differ: as another game, which went otherwise
@@ -421,6 +596,8 @@ def main(argv):
         check_differ(report, out, replays)
     if wanted('fight_chosen'):
         count += check_fight_chosen(report, out, replays)
+    if wanted('weapon_chosen'):
+        count += check_weapon_chosen(report, out)
     mods = port_stage_select.make_mods(out)
     values = {'host': port_stage_select.ARENA_HOST, 'all': port_stage_select.ALL_UNLOCKS,
               'default': port_stage_select.DEFAULT_UNLOCKS, 'rooftop': port_stage_select.ROOFTOP}

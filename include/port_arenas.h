@@ -120,6 +120,19 @@ extern const char *port_ArenaLightsKey(void);
  * select offers, by its key and its file's bytes, and the one asked for;
  * 0 with none. */
 extern u64 port_ArenaSessionHash(void);
+/* The same as though none were asked for: the arenas alone, which a
+ * replay is held to (it keeps its run's `--arena` and holds it as it
+ * plays). */
+extern u64 port_ArenaModsHash(void);
+/* The key of the arena `--arena` (or `--fight` on an arena) asked for, or
+ * NULL for none. */
+extern const char *port_ArenaAskedKey(void);
+/* A replay's playback (replay.c): the arena asked for held to the one its
+ * recording had, by its key (NULL or empty for none), this run's own kept
+ * to be put back by port_ArenaReleaseAsked. FALSE, and nothing held, for
+ * a key no arena of this program's has. */
+extern s32 port_ArenaHoldAsked(const char *key);
+extern void port_ArenaReleaseAsked(void);
 /* The disc reader's question (port_discfiles.h): with an arena in play,
  * the data of a sector of its host's ground, from the arena's ground,
  * into `data`; FALSE for any other sector. */

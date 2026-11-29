@@ -713,6 +713,47 @@ const PortArena *port_ArenaInPlay(void) {
 
 s32 port_ArenaAsked(void) { return g_port_arenas.asked_index; }
 
+const char *port_ArenaAskedKey(void) {
+    const PortArena *arena = port_ArenaAt(g_port_arenas.asked_index);
+
+    return arena != NULL ? arena->key : NULL;
+}
+
+/* this run's own arena asked for while a replay's is held */
+static s32 g_port_arenas_own_asked;
+static s32 g_port_arenas_asked_held;
+
+/* A replay's playback: the arena its run was begun with held in place of
+ * this run's own, which is put back after (port_arenas.h). */
+s32 port_ArenaHoldAsked(const char *key) {
+    s32 index = PORT_STAGE_NO_ARENA;
+    s32 i;
+
+    if (key != NULL && key[0] != TEXT_END) {
+        for (i = 0; i < g_port_arenas.count; i++) {
+            if (port_TextsEqual(g_port_arenas.arenas[i].key, key)) {
+                index = i;
+            }
+        }
+        if (index == PORT_STAGE_NO_ARENA) {
+            return FALSE;
+        }
+    }
+    if (!g_port_arenas_asked_held) {
+        g_port_arenas_own_asked = g_port_arenas.asked_index;
+        g_port_arenas_asked_held = TRUE;
+    }
+    g_port_arenas.asked_index = index;
+    return TRUE;
+}
+
+void port_ArenaReleaseAsked(void) {
+    if (g_port_arenas_asked_held) {
+        g_port_arenas.asked_index = g_port_arenas_own_asked;
+        g_port_arenas_asked_held = FALSE;
+    }
+}
+
 void port_SetStageKindDefault(s32 kind) {
     if (!g_port_arenas.kind_held) {
         g_port_arenas.kind_default =
@@ -793,8 +834,8 @@ const char *port_ArenaLightsKey(void) {
 /* What netplay's set-up holds both players to (port_arenas.h): every
  * arena the stage select offers, each by its key and its file's bytes,
  * in their order, since the page chooses one by its place; and the one
- * --arena asked for. 0 with none. */
-u64 port_ArenaSessionHash(void) {
+ * --arena asked for (`asked`, an index of `arenas`). 0 with none. */
+static u64 port_ArenaHash(s32 asked) {
     const char *key;
     u64 hash;
     s32 i;
@@ -811,8 +852,14 @@ u64 port_ArenaSessionHash(void) {
             hash = (hash ^ (u8)*key) * FNV_PRIME;
         }
     }
-    return (hash ^ (u64)(g_port_arenas.asked_index + 1)) * FNV_PRIME;
+    return (hash ^ (u64)(asked + 1)) * FNV_PRIME;
 }
+
+u64 port_ArenaSessionHash(void) {
+    return port_ArenaHash(g_port_arenas.asked_index);
+}
+
+u64 port_ArenaModsHash(void) { return port_ArenaHash(PORT_STAGE_NO_ARENA); }
 
 /* ---- what the game asks ---- */
 

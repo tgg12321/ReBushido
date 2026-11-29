@@ -602,7 +602,10 @@ the stage").
     session's own power on, with what the game reads of the session (its
     rules, pads and seed); a run begun with a fight chosen (`--fight`,
     2026-11-28), its fight kept with the lead-in and started again from
-    power on (`port_replay.py`'s `fight_chosen`).
+    power on (`port_replay.py`'s `fight_chosen`); and one begun with a
+    mod's weapon or arena chosen (`--weapon`, `--arena`, `--fight` on an
+    arena, 2026-11-29), the choice named in the file and held as it
+    plays, in a program begun without it too (`weapon_chosen`).
 24. **2v2** (longer term): four fighters in one fight, two teams; a
     button retargets to the other enemy; online with four players
     (rollback of four, the bench's four-fighter case as the budget).

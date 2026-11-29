@@ -146,8 +146,12 @@ lessons still holds unless this section says otherwise.
   19.)
 - Replays across builds: done (a replay's lead-in from power on;
   PORT.md, "Across builds: the lead-in"), online fights' too since
-  2026-11-26 (from the session's power on, *An online fight's*). Left: a
-  run begun with a fight chosen.
+  2026-11-26 (from the session's power on, *An online fight's*); a run
+  begun with a fight chosen (`--fight`, 2026-11-28) and with a mod's
+  weapon or arena chosen (`--weapon`, `--arena`, 2026-11-29: the choice
+  in the file and held as it plays; *A run begun with a mod's weapon or
+  arena chosen*). Left: a run of a play test's poke, a link cable's or
+  one whose Bug fixes changed in the settings menu keeps no lead-in.
 - 17's leftovers done (2026-11-26, PORT.md, "The dressing", "The fourth
   pass": foliage in the lights' cubes, a mist the fight camera sees, the
   bamboo's culms as meshes); the owner's eye on `tmp/stages17d/`.

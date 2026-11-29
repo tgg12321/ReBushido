@@ -12036,7 +12036,17 @@ each frame whether a page of the window's covered the top menu, and the
 chunks CHSH (the console's hash beside each of HASH's), LEAD and CARD
 (below, "Across builds"); META says `code` (the core's sum), `console`
 (the start's console hash), `stage_music` and `lead` (1, or 0 and
-`lead_why`). A file of version 1 or 2 is read as before.
+`lead_why`). A file of version 1 or 2 is read as before. Since
+2026-11-29 the gameplay mods' sum (`mods`) is the mods' alone
+(`port_WeaponsModsHash` and `port_ArenaModsHash`), and the run's own
+choices of them are lines of their own: `chosen 1`, then `weapon0 KEY`
+and `weapon1 KEY` for each `--weapon` that found its weapon, and
+`arena_asked KEY` for `--arena` (or `--fight` on an arena). Before, `mods`
+summed the run's `--weapon` and `--arena` in (`port_WeaponsSessionHash`,
+`port_ArenaSessionHash`, as a session still compares them), and such a
+file played only in a program begun with the same; it still does, and
+one whose run had neither plays in any program with the mods
+(`port_ReplayModsHow`).
 
 **Held to the program.** A replay plays only where the build's sum
 (`port_ReplayBuild`: where the game's object's core lies and what its
@@ -12108,8 +12118,8 @@ console hashes in the 64-bit and the 32-bit programs, every one.
 
 *What a run keeps it for*: a run that began from power on as a plain one
 does, while nothing but its inputs and that setup changed the game. It is
-not kept for a run begun with `--arena` (or `--fight` on a mod's arena),
-`--weapon`, a session or a link cable; from a play test's poke, a change of
+not kept for a run begun with a session or a link cable; from a play
+test's poke, a change of
 the settings menu's Bug fixes, or a link cable's game on, the fights after
 play only on this build (`port_ReplayLeadBreak`, said in the log). A
 session begun in the program, a spectator's match and a replay's playback
@@ -12137,6 +12147,42 @@ played by its own program from its start and from power on, and by the
 other size from power on in a program begun without `--fight`, every
 hash held; and port_game's plain fight played from power on by both
 programs begun with `--fight`, every hash held.
+
+*A run begun with a mod's weapon or arena chosen* (2026-11-29):
+`--weapon`, `--arena` and `--fight` on a mod's arena keep the lead-in
+too. Until then such a run kept none, and its replay was refused by any
+program not begun with the same `--weapon` (its `mods` summed the run's
+choices in): another build could not play it at all, nor the Replays
+page of a window begun without it. What the game is told of them is
+outside its state (`weapons.c`, `arenas.c`, read once as the program
+starts), so the file names them (META's `weapon0`, `weapon1`,
+`arena_asked`, beside the mods' sum alone) and a playback holds them,
+from its start or from power on (`port_WeaponsHoldChosen`,
+`port_ArenaHoldAsked`, from `port_ReplayBegin`; put back in
+`port_ReplayEnd`), in place of whatever its own program was begun with;
+a file that names none holds none. A file of before is read as it was:
+where its `mods` is this program's with its own `--weapon` and `--arena`
+it plays holding nothing, where it is the mods' alone it had none
+(`port_ReplayModsHow`). Proved by `tools/port_replay.py`'s
+`weapon_chosen`, with the kanabo (turned on) and the sample arena, on
+both sizes: `--fight tatara-shrine tatsumi:katana mikado:nodachi
+--fight-cpu --weapon 1=kanabo` (210 frames, the kanabo's fighter's kill
+at 150; the same fight without it is 1,758 frames, its kill at 1,698,
+from the same start), `--arena courtyard` with a fight on its host, and
+`--fight courtyard` with the kanabo the second side's (591 frames). Each
+file keeps its lead-in and names its choice; each is played as
+`fight_chosen`'s are (by its own program from its start and from power
+on, by the other size from power on, with and without the run's
+switches), and by both programs begun with the mods alone, every hash
+the one recorded: the kanabo's fight is not the plain one, so the
+playbacks without `--weapon` held it. The plain fight plays in programs
+begun with `--weapon 1=kanabo`, from its start and from power on,
+holding none. The files rewritten as files of before (no `chosen`, the
+kanabo summed into `mods`, no lead-in): the plain one plays with and
+without `--weapon`, the kanabo's with it, and without it is refused,
+"recorded with other gameplay mods", as before. `tests/port/weapons.c`
+and `tests/port/arenas.c` hold the sums with and without the choices and
+the holds (a key no mod has holds nothing; the run's own put back once).
 
 *An online fight's* (2026-11-26). A session plays from power on too: the
 state of the game's start put back, the host's cards in both slots, its

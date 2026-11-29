@@ -936,31 +936,16 @@ const PortWeapon *port_WeaponAt(s32 index) {
                : NULL;
 }
 
-/* The mods' gameplay files and each --weapon that found its weapon,
- * its place and key, summed (port_weapons.h). */
-u64 port_WeaponsSessionHash(void) {
+/* The mods' gameplay files, a weapon's own model and bank among them
+ * (port_weapons.h). */
+u64 port_WeaponsModsHash(void) {
     u64 hash = port_ModsGameplayHash();
-    s32 side;
+    s32 i;
 
-    for (side = 0; side < PORT_WEAPON_SIDES; side++) {
-        const char *key = g_port_weapons.chosen[side] != NULL
-                              ? g_port_weapons.chosen[side]->key
-                              : "";
-        u64 one = FNV_OFFSET;
-
-        if (*key == TEXT_END) {
-            continue;
-        }
-        one = (one ^ (u64)(side + 1)) * FNV_PRIME;
-        for (; *key != TEXT_END; key++) {
-            one = (one ^ (u8)*key) * FNV_PRIME;
-        }
-        hash += one;
-    }
     /* a weapon's own model is the picture's, but it is part of the mod
      * both players must have the same of */
-    for (side = 0; side < g_port_weapons.count; side++) {
-        const PortWeapon *weapon = &g_port_weapons.weapons[side];
+    for (i = 0; i < g_port_weapons.count; i++) {
+        const PortWeapon *weapon = &g_port_weapons.weapons[i];
         const char *path =
             weapon->model_key[0] != TEXT_END
                 ? port_ModFind(PORT_MOD_MODELS, weapon->model_key)
@@ -979,6 +964,86 @@ u64 port_WeaponsSessionHash(void) {
         }
     }
     return hash;
+}
+
+/* ... and each --weapon that found its weapon, its place and key, summed
+ * (port_weapons.h). */
+u64 port_WeaponsSessionHash(void) {
+    u64 hash = port_WeaponsModsHash();
+    s32 side;
+
+    for (side = 0; side < PORT_WEAPON_SIDES; side++) {
+        const char *key = g_port_weapons.chosen[side] != NULL
+                              ? g_port_weapons.chosen[side]->key
+                              : "";
+        u64 one = FNV_OFFSET;
+
+        if (*key == TEXT_END) {
+            continue;
+        }
+        one = (one ^ (u64)(side + 1)) * FNV_PRIME;
+        for (; *key != TEXT_END; key++) {
+            one = (one ^ (u8)*key) * FNV_PRIME;
+        }
+        hash += one;
+    }
+    return hash;
+}
+
+const char *port_WeaponChosenKey(s32 side) {
+    return side >= 0 && side < PORT_WEAPON_SIDES &&
+                   g_port_weapons.chosen[side] != NULL
+               ? g_port_weapons.chosen[side]->key
+               : NULL;
+}
+
+/* this run's own --weapons while a replay's are held */
+static const PortWeapon *g_port_weapons_own[PORT_WEAPON_SIDES];
+static s32 g_port_weapons_held;
+
+/* A replay's playback: the --weapons its run was begun with held in place
+ * of this run's own, which are put back after (port_weapons.h). */
+s32 port_WeaponsHoldChosen(const char * const *keys) {
+    const PortWeapon *found[PORT_WEAPON_SIDES];
+    s32 side;
+    s32 i;
+
+    for (side = 0; side < PORT_WEAPON_SIDES; side++) {
+        found[side] = NULL;
+        if (keys[side] == NULL || keys[side][0] == TEXT_END) {
+            continue;
+        }
+        for (i = 0; i < g_port_weapons.count; i++) {
+            if (port_TextsEqual(g_port_weapons.weapons[i].key, keys[side])) {
+                found[side] = &g_port_weapons.weapons[i];
+            }
+        }
+        if (found[side] == NULL) {
+            return FALSE;
+        }
+    }
+    if (!g_port_weapons_held) {
+        for (side = 0; side < PORT_WEAPON_SIDES; side++) {
+            g_port_weapons_own[side] = g_port_weapons.chosen[side];
+        }
+        g_port_weapons_held = TRUE;
+    }
+    for (side = 0; side < PORT_WEAPON_SIDES; side++) {
+        g_port_weapons.chosen[side] = found[side];
+    }
+    return TRUE;
+}
+
+void port_WeaponsReleaseChosen(void) {
+    s32 side;
+
+    if (!g_port_weapons_held) {
+        return;
+    }
+    for (side = 0; side < PORT_WEAPON_SIDES; side++) {
+        g_port_weapons.chosen[side] = g_port_weapons_own[side];
+    }
+    g_port_weapons_held = FALSE;
 }
 
 /* ---- what the game asks ---- */

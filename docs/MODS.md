@@ -2448,6 +2448,16 @@ from his place and his `weapon_id` and the weapon select's pick, which
 are the game's (`g_port_weapon_pick`), so a rollback puts it back with
 the rest. A motion file is the game's state where the game loaded it, as
 the disc's is; a weapon's own motion file, read from the mod, likewise.
+
+**A replay** of a run begun with `--weapon` (or `--arena`) names the
+choice beside the mods' sum (META's `weapon0`, `weapon1`, `arena_asked`;
+the sum is the mods' alone, `port_WeaponsModsHash`) and holds it while
+it plays (`port_WeaponsHoldChosen`, `port_ArenaHoldAsked`; put back
+after), so it plays in any program with the same mods, begun with that
+`--weapon` or none, and keeps its lead-in like any run, for another build
+to play from power on (PORT.md, "Across builds: the lead-in", *A run
+begun with a mod's weapon or arena chosen*). A weapon picked on the
+select screen needs none of this: it is the game's state.
 A weapon's own model is hashed into the session's set-up too: both
 players must have the same mod, every file of it, or the guest is turned
 away with the reason on the online page.

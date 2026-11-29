@@ -261,6 +261,8 @@ static void test_Answers(void) {
     CHECK(port_ArenaNavSet(21, &game_nav) == (void *)&game_nav);
     CHECK(port_ArenaLightsKey() == NULL);
     CHECK(port_ArenaSessionHash() == 0);
+    CHECK(port_ArenaModsHash() == 0);
+    CHECK(port_ArenaAskedKey() == NULL);
 
     /* the mods: two good arenas and a broken one, the first asked for */
     for (i = 0; i < STAGE_COUNT * PORT_ARENA_START_HALVES; i++) {
@@ -336,6 +338,32 @@ static void test_Answers(void) {
      * one asked for */
     CHECK(port_ArenaSessionHash() != 0);
     CHECK(port_ArenaSessionHash() != port_ArenaAt(1)->hash);
+    /* the arenas alone, as though none were asked for, which a replay is
+     * held to: it names the one asked for and holds it as it plays */
+    CHECK(port_ArenaModsHash() != 0);
+    CHECK(port_ArenaModsHash() != port_ArenaSessionHash());
+    CHECK(test_StringsEqual(port_ArenaAskedKey(), "courtyard"));
+    {
+        u64 session = port_ArenaSessionHash();
+
+        /* left out, so no arena of this program's: nothing held */
+        CHECK(!port_ArenaHoldAsked("broken"));
+        CHECK_EQ(port_ArenaAsked(), 0);
+        CHECK(port_ArenaHoldAsked("plain"));
+        CHECK_EQ(port_ArenaAsked(), 1);
+        CHECK(test_StringsEqual(port_ArenaAskedKey(), "plain"));
+        CHECK(port_ArenaSessionHash() != session);
+        CHECK(port_ArenaHoldAsked(NULL));
+        CHECK_EQ(port_ArenaAsked(), PORT_STAGE_NO_ARENA);
+        CHECK(port_ArenaAskedKey() == NULL);
+        CHECK(port_ArenaSessionHash() == port_ArenaModsHash());
+        /* the run's own put back, once */
+        port_ArenaReleaseAsked();
+        CHECK_EQ(port_ArenaAsked(), 0);
+        CHECK(port_ArenaSessionHash() == session);
+        port_ArenaReleaseAsked();
+        CHECK_EQ(port_ArenaAsked(), 0);
+    }
 
     /* the stage select puts the other in play: its tables, its ground,
      * made again for it */

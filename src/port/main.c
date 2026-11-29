@@ -509,7 +509,6 @@ s32 port_Main(s32 argc, char **argv) {
     s32 rollback_frames = 0;
     s32 rollback_every = ROLLBACK_EVERY;
     s32 rollback_quiet = 0;
-    PortFight asked_fight;
     PortNetAddress net_bind;
     PortNetAddress net_peer;
     s32 net_addresses = 0;
@@ -622,10 +621,6 @@ s32 port_Main(s32 argc, char **argv) {
                 /* it has said what the names are */
                 port_Quit(PORT_EXIT_USAGE);
             }
-            if (port_FightAsked(&asked_fight) && asked_fight.stage < 0) {
-                /* a mod's arena (fight.c): no lead-in, as with --arena */
-                port_ReplayLeadBreak("a mod's arena (--fight)");
-            }
             i += 3;
         } else if (port_TextsEqual(word, "--partners")) {
             if (i + 2 >= argc) {
@@ -721,7 +716,6 @@ s32 port_Main(s32 argc, char **argv) {
         } else if (port_TextsEqual(word, "--dump-music")) {
             port_MusicSetDumpFolder(argv[++i]);
         } else if (port_TextsEqual(word, "--arena")) {
-            port_ReplayLeadBreak("--arena");
             if (i + 1 >= argc || !port_ArenaAsk(argv[++i])) {
                 port_UsageError("--arena takes the name of a mod's arena", "");
             }
@@ -827,7 +821,6 @@ s32 port_Main(s32 argc, char **argv) {
         } else if (port_TextsEqual(word, "--dump-stages")) {
             port_SetStageDumpFolder(argv[++i]);
         } else if (port_TextsEqual(word, "--weapon")) {
-            port_ReplayLeadBreak("--weapon");
             if (!port_WeaponsChoose(argv[++i])) {
                 port_UsageError(
                     "--weapon takes 1=NAME or 2=NAME, not ", argv[i]);
