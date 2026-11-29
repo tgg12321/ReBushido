@@ -317,6 +317,13 @@ extern void port_SetSessionRules(u32 rules);
  * the session begins; NULL for none. The host's, before the meeting. */
 struct PortTournamentForm;
 extern void port_SetSessionTournament(const struct PortTournamentForm *form);
+/* ... and of two on two, the host of a match of four PCs (protocol 23):
+ * the session's pad of each place of the room's match (its own, place
+ * 0, pad 0), its guests seated by their parts in the match; NULL for
+ * each place's own. A guest is told its pad in the welcome. */
+extern void port_SetSessionSeatPads(const u8 *pad_of_place);
+/* The session is a room's tournament's match. */
+extern s32 port_SessionIsTournament(void);
 /* The host's --players: pads 2 or 4, on pcs PCs (4 with 4: a PC each,
  * the host meeting three guests and passing each one's inputs to the
  * others; 4 with 2: two players on each of two PCs, each PC a team;

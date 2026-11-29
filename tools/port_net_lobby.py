@@ -85,6 +85,14 @@ or build/port-sdl/windows/rebushido-headless.exe on Windows):
              and the room (his match Chie's, his next a walkover), the
              CPU's fights judged after three minutes (both after the
              rest, -win in the Windows half)
+    rooms-tournament-teams  two on two in a room whose matches are of
+             four: four teams (two of members, a member and a CPU, two
+             CPUs) in a single elimination; each match the board's four,
+             each team at pads of one parity whatever the server's
+             places, a CPU's part carried by a member not in it
+    rooms-tournament-teams-leave  Ayame and a CPU against Bunta and
+             Chie, double: Chie leaves the first match in its fight and
+             the room, her team's loss, the grand final a walkover
 
 `windows` (Windows' own Python) adds the window's programs: a session
 headless and with a window (tools/port_net.py's, with a window: in real
@@ -1852,14 +1860,17 @@ TOURNAMENT_SEED = 7
 TOURNAMENT_LEAVE_FRAME = 1700
 
 
-def tournament_room(case, spec, entrants, more_of=None, seconds=SECONDS * 2, program=HEADLESS):
+def tournament_room(case, spec, entrants, more_of=None, seconds=SECONDS * 2, program=HEADLESS, four=False):
     """A room's tournament: Ayame opens the room and begins `spec`, each of
     `entrants` (labels) comes in, then Sora, a spectator; every program
-    leaves once the tournament is over. Its segments by label, or None."""
+    leaves once the tournament is over. `four`: a room whose matches are
+    of four (two on two), every pad's presses a match of four's. Its
+    segments by label, or None."""
     more_of = more_of or {}
     lobby = case.server(*ROOM_SERVER)
     with PLAN_LOCK:
-        plan = port_net.write_room_plan(program, case.folder, tournament=True)
+        plan = port_net.write_room_plan(program, case.folder, four=True, tournament=True) if four else \
+            port_net.write_room_plan(program, case.folder, tournament=True)
     base = [program, '--image', playtest.RETAIL_CUE, '--no-cards', '--lobby', lobby, '--net-plan-pads',
             '--net-seed', str(TOURNAMENT_SEED), '--plan', plan, '--trace', '--room-until-champion'] + TROUBLE
 
@@ -1867,7 +1878,8 @@ def tournament_room(case, spec, entrants, more_of=None, seconds=SECONDS * 2, pro
         return case.start(label, base + ['--out', os.path.join(case.folder, label), '--player', label.capitalize()] +
                           list(more) + list(more_of.get(label, ())))
 
-    procs = [member('ayame', '--room-open', 'Cup', '--room-rule', 'off', '--room-tournament', spec)]
+    procs = [member('ayame', '--room-open', 'Cup', '--room-rule', 'off', '--room-tournament', spec,
+                    *(('--room-size', '4') if four else ()))]
     code = case.wait_for('ayame', r"room's code is (\w+) \(a room of several", CODE_SECONDS)
     if code is None:
         case.fail('the room of several was given no code')
@@ -2001,10 +2013,167 @@ def case_rooms_tournament_leave(case):
                          % (len(judged), ', '.join(str(f) for f in judged)))
 
 
+# rooms-tournament-teams-leave: Chie leaves the first match in its fight (a
+# match of four's, whose fight begins at about its frame 1,500 and is
+# decided from about 2,700)
+TEAMS_LEAVE_FRAME = 2200
+
+
+def judge_tournament_teams(case, segments, leaver=None):
+    """Every room match of a tournament of two on two run by its four
+    players (each a team's member, or a CPU's carrier) and watched by the
+    rest, its hashes the same on all; each team's two at pads of one
+    parity (the first and third, or the second and fourth) whatever places
+    the server gave them; the champion the same on every program. The
+    host's log."""
+    labels = list(segments)
+    host = case.err('ayame')
+    numbers = sorted({n for seg in segments.values() for n in seg})
+    named = re.findall(r'room tournament: next, [^:]+: (.+) vs (.+), played by (\w+) and (\w+) against (\w+) and '
+                       r'(\w+)', host)
+    permuted = 0
+    for number in numbers:
+        who = {label: seg[number] for label, seg in segments.items() if number in seg}
+        players = sorted(label for label, part in who.items() if part['role'] != 'watch')
+        watchers = [label for label, part in who.items() if part['role'] == 'watch']
+        if len(players) != 4:
+            case.fail('match %d: %d programs played it (%s)' % (number, len(players), ', '.join(players)))
+            continue
+        if sorted(who[p]['role'] for p in players) != ['player 1', 'player 2', 'player 3', 'player 4']:
+            case.fail('match %d: the pads were not one each: %r' % (number, {p: who[p]['role'] for p in players}))
+        missing = [label for label in labels if label not in who and label != leaver]
+        if missing:
+            case.fail('match %d: %s did not run it' % (number, ', '.join(missing)))
+        reference = who[players[0]]['hashes']
+        for label in players[1:] + watchers:
+            mine = who[label]['hashes']
+            common = sorted(set(mine) & set(reference))
+            differ = [f for f in common if mine[f] != reference[f]]
+            if differ:
+                case.fail('match %d: %s\'s hash of frame %d is not %s\'s' % (number, label, differ[0], players[0]))
+            if len(common) < (5 if label in watchers else 30):
+                case.fail('match %d: %s has %d hashes in common with %s' % (number, label, len(common), players[0]))
+        seats = {}
+        for label in players:
+            m = re.search(r'room tournament: room match %d: (%s) at place (\d) plays pad (\d)(, a CPU\'s)?'
+                          % (number, label.capitalize()), case.err(label))
+            if m:
+                seats[m.group(1).lower()] = (int(m.group(2)), int(m.group(3)), bool(m.group(4)))
+        kind = re.search(r"room tournament: room match %d is its ([^,]+), (.*) vs (.*)" % number,
+                         ''.join(case.err(p) for p in players))
+        if kind is None or len(seats) != 4:
+            case.fail('match %d was not said to be the tournament\'s, its four seated (%r)' % (number, seats))
+            continue
+        # the board's four of this match: each side's first and second
+        four = [n for n in named if n[0] == kind.group(2) or n[0] == kind.group(3)]
+        if four:
+            sides = [[four[-1][2].lower(), four[-1][3].lower()], [four[-1][4].lower(), four[-1][5].lower()]]
+            for side in sides:
+                if len({seats[p][1] % 2 for p in side if p in seats}) != 1:
+                    case.fail('match %d: the team of %s was not at pads of one parity: %r'
+                              % (number, ' and '.join(side), seats))
+            if any(seats[p][0] % 2 != seats[p][1] % 2 for p in seats):
+                permuted += 1
+        carried = [p.capitalize() for p, s in seats.items() if s[2]]
+        held = [re.search(r'(\d+) hashes the same as its players\'', '\n'.join(who[w]['text'])) for w in watchers]
+        case.said.append('room match %d, %s: %s vs %s, the four at pads %s%s (%d hashes), watched by %s, '
+                         'the same on all' % (
+                             number, kind.group(1), kind.group(2), kind.group(3),
+                             ', '.join('%s %d (place %d)' % (p.capitalize(), s[1], s[0]) for p, s in
+                                       sorted(seats.items(), key=lambda x: x[1][1])),
+                             '; %s carrying a CPU' % ' and '.join(carried) if carried else '', len(reference),
+                             ', '.join('%s (%s held)' % (w.capitalize(), h.group(1) if h else 'none')
+                                       for w, h in zip(watchers, held))))
+        if "the host's teams are two on two" not in '\n'.join(who[players[0]]['text']) and \
+                "the host's teams are two on two" not in case.err(players[0]):
+            case.fail('match %d was not a fight of two on two' % number)
+    champions = {}
+    for label in labels:
+        if label == leaver:
+            continue
+        m = re.search(r'room tournament: over after (\d+) matches; the champion: (.+)', case.err(label))
+        champions[label] = m.group(2).strip() if m else None
+    if len(set(champions.values())) != 1 or None in champions.values():
+        case.fail('the champion was not the same on all: %r' % champions)
+    else:
+        case.said.append('the champion %s, the same on all %d programs' % (list(champions.values())[0],
+                                                                         len(champions)))
+    for line in re.findall(r'room tournament: (match \d+ \(.*)', host):
+        case.said.append(line)
+    return host, permuted
+
+
+def case_rooms_tournament_teams(case):
+    """A tournament of two on two in a room of several whose matches are of
+    four: Ayame opens it and begins a single elimination of four teams,
+    Ayame and Bunta, Chie and Dai, Eiji and a CPU (Veteran), and two CPUs
+    (Novice); Sora watches. Each match the four the board names (a CPU's
+    part carried by a member who is not playing), each team at pads of one
+    parity whatever the server's places, watched by the rest; every hash
+    of a match the same on all, the champion the same on all."""
+    entrants = ['ayame', 'bunta', 'chie', 'dai', 'eiji']
+    spec = ('single,order,one,teams,seed:%d,@Ayame+@Bunta,@Chie+@Dai,@Eiji+cpu:veteran,cpu:novice+cpu:novice'
+            % TOURNAMENT_SEED)
+    segments = tournament_room(case, spec, entrants, seconds=SECONDS * 4, four=True)
+    if segments is None:
+        return
+    host, permuted = judge_tournament_teams(case, segments)
+    if len(segments.get('ayame', {})) != 3:
+        case.fail('%d room matches were played, not 3' % len(segments.get('ayame', {})))
+    if not permuted:
+        case.fail('no match seated a team otherwise than the server\'s places')
+    else:
+        case.said.append('%d of the matches seated a team at pads otherwise than the server\'s places'
+                         % permuted)
+
+
+def case_rooms_tournament_teams_leave(case):
+    """A double elimination of two teams in a room of matches of four:
+    Ayame and a CPU (Master) against Bunta and Chie; Dai, no entrant,
+    carries the CPU's part, and Sora watches. Chie leaves the first match
+    in its fight, and the room: the match is Ayame's team's (whatever the
+    server's own teams said), and the grand final a walkover. Every hash
+    of the match the same on all who ran it, the champion the same on all
+    who stayed."""
+    entrants = ['bunta', 'chie', 'dai']
+    spec = 'double,order,one,teams,seed:%d,@Ayame+cpu:master,@Bunta+@Chie' % TOURNAMENT_SEED
+    segments = tournament_room(case, spec, entrants, more_of={
+        'chie': ('--leave-at', '1:%d' % TEAMS_LEAVE_FRAME, '--room-quit-left')}, seconds=SECONDS * 3,
+        four=True)
+    if segments is None:
+        return
+    host, _ = judge_tournament_teams(case, segments, leaver='chie')
+    chie = '\n'.join(segments.get('chie', {}).get(1, {}).get('text', []))
+    if 'this player left the session at frame %d' % TEAMS_LEAVE_FRAME not in chie or \
+            'room: this program left its match: it leaves the room' not in case.err('chie'):
+        case.fail('Chie did not leave her match in its fight, and the room')
+    if 'the CPU plays his fighter' in case.err('ayame'):
+        case.fail('the CPU played the leaver\'s fighter on in a tournament\'s match')
+    if 'Bunta and Chie has left the room: the team\'s matches to come are walkovers' not in host or \
+            not re.search(r'room tournament: match 1 \([^)]*\): Ayame and CPU beat Bunta and Chie\n', host + '\n') \
+            or not re.search(r'room tournament: match 2 \([^)]*\): Ayame and CPU beat Bunta and Chie \(a walkover',
+                             host):
+        case.fail('Chie\'s leave did not lose her team the match, and its next as a walkover')
+    elif not case.problems:
+        server = read(os.path.join(case.folder, 'server.log'))
+        verdict = re.search(r'match 1 over \(([^)]*)\)', server)
+        case.said.append('Chie left room match 1 at frame %d, in its fight, and the room: the session ended for '
+                         'all (no CPU for her), her team lost it (the server\'s word: %s), and the grand final was '
+                         'a walkover' % (TEAMS_LEAVE_FRAME, verdict.group(1) if verdict else 'none logged'))
+    if 'a CPU\'s' not in case.err('dai'):
+        case.fail('Dai never carried the CPU\'s part')
+
+
 # Run after the rest, alone (five programs each, many matches)
 TOURNAMENT_CASES = [('rooms-tournament-win' if IS_WINDOWS else 'rooms-tournament', case_rooms_tournament),
                     ('rooms-tournament-leave-win' if IS_WINDOWS else 'rooms-tournament-leave',
                      case_rooms_tournament_leave)]
+# ... then two on two's, a room whose matches are of four (after those:
+# six programs and five, each match a session of four)
+TEAMS_TOURNAMENT_CASES = [('rooms-tournament-teams-win' if IS_WINDOWS else 'rooms-tournament-teams',
+                           case_rooms_tournament_teams),
+                          ('rooms-tournament-teams-leave-win' if IS_WINDOWS else 'rooms-tournament-teams-leave',
+                           case_rooms_tournament_teams_leave)]
 
 HEADLESS_CASES = [('punch', case_punch), ('relay', case_relay), ('mapped', case_mapped), ('v6', case_v6),
                   ('direct6', case_direct6), ('punchto', case_punchto), ('list', case_list),
@@ -2814,7 +2983,7 @@ def main():
         cases = HEADLESS_CASES
     later = LATER_CASES if args.what == 'headless' else WINDOWS_LATER_CASES if args.what == 'windows' else []
     fours = [FOUR_CASES, FOUR_LATER_CASES, FOUR_LEAVE_CASES, FOUR_ROOM_CASES, FOUR_RESYNC_CASES,
-             TOURNAMENT_CASES] if args.what != 'internet' else []
+             TOURNAMENT_CASES, TEAMS_TOURNAMENT_CASES] if args.what != 'internet' else []
     if args.only:
         cases = [c for c in cases if c[0] in args.only]
         later = [c for c in later if c[0] in args.only]

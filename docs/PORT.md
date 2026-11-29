@@ -11190,9 +11190,8 @@ CPU", "CPU N" (`port_TournamentTeamName`).
   no longer puts back a motion room the menu forgot ("Two on two", "The
   motions"); before, the second match whose first fighter's set was the
   last match's stopped in `motion_DecodeFrame`.
-- **A room's tournament stays one on one**: `port_RoomTournamentParse`
-  refuses `teams` (a room's match carries one entrant a side in its
-  form, and a team of a room needs four machines' pads; not done).
+- **A room's tournament of two on two** is the next section's: a room
+  whose matches are of four, each match a session of four PCs.
 
 **Not in a session.** The Tournament row is dark in a session, and the
 window's asks are never taken in one (they are one machine's). A
@@ -11207,7 +11206,7 @@ tournament in a room". The code: `src/port/room_tournament.c` (outside
 the state: the host's bracket and board, each member's copy, the pair it
 says plays), with `port_room.h`'s `port_RoomTournament...`; the match's
 form in the session (`port_tournament.h`'s `PortTournamentForm`,
-session.c's `MEET_TOURNAMENT`, protocol 22); the room's page and the
+session.c's `MEET_TOURNAMENT`, protocol 22, 23 with two on two); the room's page and the
 bracket's page in `src/port/window/online_pages.c`, drawn by
 `tournament_page.c`'s `port_TournamentDrawShown`.
 
@@ -11252,8 +11251,28 @@ bracket's page in `src/port/window/online_pages.c`, drawn by
   playing on: a room's matches are of two PCs, and the CPU for a leaver
   is four PCs' (NETPLAY.md, section 19). A match not met is played
   again, and one whose CPU's carrier left too.
+- **Two on two** (2026-11-28; NETPLAY.md, section 22, "Two on two in a
+  room's tournament"): in a room whose matches are of four, each entrant
+  a team (`g_rt.partner` beside `g_rt.member`; a team's member always its
+  first, a CPU its second), the board naming the four who play next
+  (`g_rt.four`: each side's first, then each side's second, a CPU's part
+  its carrier). The match's form has `teams` and each side's second's
+  pad, level, fighter and weapon (`PortTournamentForm`, protocol 23),
+  put in the state as a local tournament's team
+  (`port_TournamentSessionBegin`); `port_TournamentPartnerIsCpu` answers
+  online too, so the duo plays a CPU second as the CPU and a member's
+  from his pad. The session's host seats its three guests at the pads of
+  their parts (`port_RoomTournamentPad`, `port_SetSessionSeatPads`:
+  `session.c`'s `port_GuestMask` and the host's sources by link), so the
+  first and third pads are always the host's team; the result is told
+  by entrant, a leave ends the session for all
+  (`port_SessionIsTournament` in `port_NetplayMayTakeOver`) and a CPU's
+  carrier's leave decides nothing. The room's page begins one in a room
+  of matches of four with its players paired in order (one left over
+  with a CPU at Adept) and its CPUs as teams of two CPUs.
 - **The command line** for tests: `--room-tournament WORDS` (the host's:
-  `--tournament`'s words, `@Name` a member, begun once all are in),
+  `--tournament`'s words, `@Name` a member, with `teams` `@A+@B` or
+  `@A+cpu:LEVEL` a team, begun once all are in),
   `--room-until-champion` (leave and end once it is over),
   `--room-quit-left` (with `--leave-at`, leave the room as well).
 
@@ -11328,8 +11347,7 @@ champion, the partner Kannuki in each of the first team's matches; the
 pages and the bracket pictured (`tmp/tournament-2v2/`).
 
 **What is left.** The owner's eye on `tmp/tournament/`,
-`tmp/tournament-2v2/` and `tmp/room-tournament/`. Two on two in a
-room's tournament (above: one on one only). In a room:
+`tmp/tournament-2v2/` and `tmp/room-tournament/`. In a room:
 replays of a room's tournament's fight across builds (the lead-in plays
 the session from power on without its form).
 

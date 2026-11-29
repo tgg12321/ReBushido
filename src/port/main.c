@@ -233,6 +233,8 @@ static const char g_port_usage[] =
     "  --room-tournament WORDS   ... the room's host begins a tournament\n"
     "                 (docs/NETPLAY.md, section 22) once every member it\n"
     "                 names is in: --tournament's words, @Name a member;\n"
+    "                 with teams (a --room-size 4 room), @A+@B or\n"
+    "                 @A+cpu:LEVEL a team;\n"
     "                 --room-until-champion leaves and ends once it is over\n"
     "  --ranked       with --lobby: play ranked (docs/NETPLAY.md, section\n"
     "                 17): into the queue, its matches played as they\n"
@@ -996,12 +998,14 @@ s32 port_Main(s32 argc, char **argv) {
             }
         } else if (port_TextsEqual(word, "--room-tournament")) {
             PortTournamentSetup setup;
+            PortRoomPartners partners;
 
             port_KeepWord(
                 room_auto.tournament, PORT_ONLINE_SPEC_BYTES, argv[++i]);
-            if (!port_RoomTournamentParse(argv[i], &setup)) {
+            if (!port_RoomTournamentParse(argv[i], &setup, &partners)) {
                 port_UsageError("--room-tournament takes --tournament's "
-                                "words, @Name a member, not ",
+                                "words, @Name a member (with teams, @A+@B "
+                                "or @A+cpu:LEVEL a team), not ",
                                 argv[i]);
             }
         } else if (port_TextsEqual(word, "--leave-at")) {

@@ -314,7 +314,7 @@ static void port_OnlineMatchBegins(void) {
         port_Log("room: match %d (%s and %s vs %s and %s) begins: this "
                  "program plays player %d, of two on two\n",
                  next->match.number, next->first, next->third, next->second,
-                 next->fourth, next->place + 1);
+                 next->fourth, port_RoomTournamentPad(next->place) + 1);
     } else {
         port_Log("room: match %d (%s vs %s) begins: this program plays "
                  "player %d%s\n",
@@ -336,8 +336,10 @@ static void port_OnlineMatchBegins(void) {
  * second and fourth; a player who leaves loses it for his team. */
 static void port_OnlineMatchEnds(s32 end) {
     const PortRoomNext *next = &g_online.next;
+    /* (a room's tournament of two on two seats its four by their parts:
+     * the team is its pad's, docs/NETPLAY.md, section 22) */
     s32 first = next->players == PORT_RELAY_FOUR
-                    ? next->place % 2 == 0
+                    ? port_RoomTournamentPad(next->place) % 2 == 0
                     : next->role == PORT_SESSION_HOST;
     s32 gone = port_NetplayLeftPad();
     s32 winner = PORT_ROOM_DRAW;
@@ -362,13 +364,22 @@ static void port_OnlineMatchEnds(s32 end) {
                  : result == 2 ? PORT_ROOM_WON_SECOND
                                : PORT_ROOM_DRAW;
     } else if (end == PORT_NETPLAY_END_QUIT) {
-        /* this player left: the other won */
-        winner = first ? PORT_ROOM_WON_SECOND : PORT_ROOM_WON_FIRST;
+        /* this player left: the other won (a tournament's CPU's carrier
+         * who left: nobody, the match played again) */
+        winner = g_online.tournament && next->players == PORT_RELAY_FOUR &&
+                         port_RoomTournamentPadIsCpu(
+                             port_RoomTournamentPad(next->place))
+                     ? PORT_ROOM_DRAW
+                 : first ? PORT_ROOM_WON_SECOND
+                         : PORT_ROOM_WON_FIRST;
     } else if (
         end == PORT_NETPLAY_END_PEER_LEFT || end == PORT_NETPLAY_END_SILENT) {
         /* the other team won where it was the other team's player who
          * went; of two, the one who stays */
-        if (next->players == PORT_RELAY_FOUR && gone >= 0) {
+        if (next->players == PORT_RELAY_FOUR && gone >= 0 &&
+            g_online.tournament && port_RoomTournamentPadIsCpu(gone)) {
+            winner = PORT_ROOM_DRAW;
+        } else if (next->players == PORT_RELAY_FOUR && gone >= 0) {
             winner = gone % 2 == 0 ? PORT_ROOM_WON_SECOND : PORT_ROOM_WON_FIRST;
         } else {
             winner = first ? PORT_ROOM_WON_FIRST : PORT_ROOM_WON_SECOND;
@@ -833,13 +844,14 @@ static void port_OnlineRoomTurn(void) {
     }
     if (room->tournament[0] != 0 && !g_online.tournament_begun) {
         PortTournamentSetup setup;
+        PortRoomPartners partners;
 
-        if (!port_RoomTournamentParse(room->tournament, &setup)) {
+        if (!port_RoomTournamentParse(room->tournament, &setup, &partners)) {
             port_SessionFail("--room-tournament: its words are not a "
                              "tournament");
             port_Quit(PORT_EXIT_FAILED);
         }
-        if (port_RoomTournamentBegin(&setup, why, sizeof(why))) {
+        if (port_RoomTournamentBegin(&setup, &partners, why, sizeof(why))) {
             g_online.tournament_begun = TRUE;
         } else if (!port_TextsEqual(why, g_online.tournament_why)) {
             port_OnlineKeepWord(
@@ -927,6 +939,17 @@ static void port_OnlineRoomRun(void) {
         port_HoldMatch(port_RoomTournamentRule());
         port_SetSessionTournament(
             g_online.next.role == PORT_SESSION_HOST ? &form : NULL);
+        if (form.teams && g_online.next.role == PORT_SESSION_HOST) {
+            /* two on two: each guest seated at the pad of his part, each
+             * team's two the first and third or the second and fourth */
+            u8 pads[PORT_RELAY_FOUR];
+            s32 place;
+
+            for (place = 0; place < PORT_RELAY_FOUR; place++) {
+                pads[place] = (u8)port_RoomTournamentPad(place);
+            }
+            port_SetSessionSeatPads(pads);
+        }
     }
     port_OnlineRun();
     if (g_online.ranked) {

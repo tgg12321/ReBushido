@@ -1596,8 +1596,11 @@ static s32 port_NetplayMayTakeOver(s32 link) {
     s32 others = 0;
     s32 i;
 
+    /* (a room's tournament's match of four: a leave is his team's loss,
+     * the session ended for all, as a match of two's: NETPLAY.md, 22) */
     if (g_np_links < 2 || g_np_watch || g_np_link[link].desync ||
-        g_np_link[link].taken || !port_NetplayInFightsOfFour()) {
+        g_np_link[link].taken || !port_NetplayInFightsOfFour() ||
+        port_SessionIsTournament()) {
         return FALSE;
     }
     for (i = 0; i < g_np_links; i++) {

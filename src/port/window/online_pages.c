@@ -531,6 +531,14 @@ static s32 port_TourPlayers(const PortRoomView *view) {
     return count;
 }
 
+/* ... and the entrants they make: in a room of matches of four, teams of
+ * two (one left over with a CPU). */
+static s32 port_TourEntrants(const PortRoomView *view) {
+    s32 players = port_TourPlayers(view);
+
+    return view->size == PORT_RELAY_FOUR ? (players + 1) / 2 : players;
+}
+
 /* The room's tournament as a line: the next match, or its champion. */
 static void port_TourLine(char *out, u32 room) {
     PortRoomTournamentView tour;
@@ -623,10 +631,17 @@ static void port_PageRoomRow(s32 row, char *name, u32 name_room, char *value,
             *help = "Its bracket, as the room's host runs it";
         } else if (view.you == view.host) {
             snprintf(name, name_room, "Begin a tournament");
-            snprintf(value, value_room, "%d players and %d CPUs",
-                     port_TourPlayers(&view), g_pages.tour_cpus);
-            *help = "The room's players (and CPUs) in a bracket; each match "
-                    "the next two's, the rest watching";
+            if (view.size == PORT_RELAY_FOUR) {
+                snprintf(value, value_room, "%d teams and %d of CPUs",
+                         port_TourEntrants(&view), g_pages.tour_cpus);
+                *help = "Two on two: the room's players paired in its order "
+                        "(one left over with a CPU), and teams of CPUs";
+            } else {
+                snprintf(value, value_room, "%d players and %d CPUs",
+                         port_TourPlayers(&view), g_pages.tour_cpus);
+                *help = "The room's players (and CPUs) in a bracket; each "
+                        "match the next two's, the rest watching";
+            }
         } else {
             snprintf(name, name_room, "Tournament");
             snprintf(value, value_room, "none   (the host's)");
@@ -1113,13 +1128,23 @@ static void port_PageRoomBracket(void) {
     memset(
         shown.last_weapon, PORT_TOURNAMENT_RANDOM, sizeof(shown.last_weapon));
     line[0] = 0;
-    if (tour.on && !tour.done && tour.pair[0] != PORT_ROOM_NOBODY) {
+    if (tour.on && !tour.done && tour.four[0] != PORT_ROOM_NOBODY &&
+        tour.setup.teams) {
+        char next[TEXT_BYTES];
+
+        port_TourLine(next, sizeof(next));
+        snprintf(line, sizeof(line),
+                 "Match %d, %s: played by %s and %s against %s and %s",
+                 tour.bracket.played + 1, next + 5,
+                 port_RoomPlayer(tour.four[0]), port_RoomPlayer(tour.four[2]),
+                 port_RoomPlayer(tour.four[1]), port_RoomPlayer(tour.four[3]));
+    } else if (tour.on && !tour.done && tour.four[0] != PORT_ROOM_NOBODY) {
         char next[TEXT_BYTES];
 
         port_TourLine(next, sizeof(next));
         snprintf(line, sizeof(line), "Match %d, %s: played by %s and %s",
                  tour.bracket.played + 1, next + 5,
-                 port_RoomPlayer(tour.pair[0]), port_RoomPlayer(tour.pair[1]));
+                 port_RoomPlayer(tour.four[0]), port_RoomPlayer(tour.four[1]));
     } else if (!tour.on) {
         snprintf(line, sizeof(line), "No tournament in the room");
     } else if (tour.done) {
@@ -1737,7 +1762,9 @@ static s32 port_PagesRoom(const char *code, const char *password) {
 static void port_PagesTournamentAccept(const PortRoomView *view) {
     PortRoomTournamentView tour;
     PortTournamentSetup setup;
+    PortRoomPartners partners;
     char why[TEXT_BYTES];
+    s32 second = FALSE;
     s32 i;
 
     port_RoomTournamentGet(&tour);
@@ -1750,16 +1777,35 @@ static void port_PagesTournamentAccept(const PortRoomView *view) {
         return;
     }
     memset(&setup, 0, sizeof(setup));
+    memset(&partners, 0, sizeof(partners));
+    /* a room whose matches are of four: two on two, the players paired
+     * in the room's order (one left over with a CPU at Adept), each CPU
+     * entrant a team of two CPUs */
+    setup.teams = view->size == PORT_RELAY_FOUR;
     for (i = 0; i < view->count && setup.count < PORT_BRACKET_MOST; i++) {
         PortTournamentEntrant *entrant = &setup.entrant[setup.count];
 
         if (!(view->members[i].flags & PORT_ROOM_PLAYS)) {
             continue;
         }
+        if (setup.teams && second) {
+            /* this team's second */
+            entrant = &setup.entrant[setup.count - 1];
+            entrant->partner_pad = PORT_ROOM_TOURNAMENT_MEMBER;
+            snprintf(partners.name[setup.count - 1], sizeof(partners.name[0]),
+                     "%s", view->members[i].player);
+            second = FALSE;
+            continue;
+        }
         entrant->pad = PORT_ROOM_TOURNAMENT_MEMBER;
+        entrant->partner_pad = PORT_TOURNAMENT_CPU;
+        entrant->partner_cpu = PORT_CPU_ADEPT;
+        entrant->partner_fighter = PORT_TOURNAMENT_RANDOM;
+        entrant->partner_weapon = PORT_TOURNAMENT_RANDOM;
         snprintf(entrant->name, sizeof(entrant->name), "%s",
                  view->members[i].player);
         setup.count++;
+        second = setup.teams;
     }
     for (i = 0; i < g_pages.tour_cpus && setup.count < PORT_BRACKET_MOST; i++) {
         PortTournamentEntrant *entrant = &setup.entrant[setup.count++];
@@ -1768,6 +1814,10 @@ static void port_PagesTournamentAccept(const PortRoomView *view) {
         entrant->cpu = PORT_CPU_ADEPT;
         entrant->fighter = PORT_TOURNAMENT_RANDOM;
         entrant->weapon = PORT_TOURNAMENT_RANDOM;
+        entrant->partner_pad = PORT_TOURNAMENT_CPU;
+        entrant->partner_cpu = PORT_CPU_ADEPT;
+        entrant->partner_fighter = PORT_TOURNAMENT_RANDOM;
+        entrant->partner_weapon = PORT_TOURNAMENT_RANDOM;
     }
     setup.is_double = g_pages.tour_kind >= TOUR_DOUBLE_ONE;
     setup.seeding = PORT_TOURNAMENT_SEED_RANDOM;
@@ -1779,7 +1829,7 @@ static void port_PagesTournamentAccept(const PortRoomView *view) {
             ? 1
             : 2;
     setup.seed = (u32)time(NULL) ^ SDL_GetTicks();
-    if (!port_RoomTournamentBegin(&setup, why, sizeof(why))) {
+    if (!port_RoomTournamentBegin(&setup, &partners, why, sizeof(why))) {
         port_PageNote(why, COLOR_WARN);
         return;
     }
@@ -1840,7 +1890,7 @@ static void port_PagesRoomAccept(s32 row) {
         break;
     case ROOM_TOURNAMENT_CPUS:
         if (view.you == view.host) {
-            s32 room = PORT_BRACKET_MOST - port_TourPlayers(&view);
+            s32 room = PORT_BRACKET_MOST - port_TourEntrants(&view);
 
             /* none to as many as fill the bracket's eight */
             g_pages.tour_cpus =

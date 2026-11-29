@@ -207,17 +207,24 @@ extern s32 port_WatchNothing(void);
 /* The room's host runs the bracket (port_bracket.h) and shows it to every
  * member on a board: the settings of a match beside the room's that
  * nobody joins, which every member asks the server for. The rotation
- * follows it: only the board's next two say they play, so the server
- * makes their match; each match is a session of two (protocol 22) whose
- * state carries the match alone (port_tournament.h's PortTournamentForm),
- * a CPU's side carried by the host or another member. A leaver's matches
- * are forfeited. The lobby is version 4 as it was. */
+ * follows it: only the board's next two (four in two on two) say they
+ * play, so the server makes their match; each match is a session of two
+ * (of four in two on two; protocol 23) whose state carries the match alone
+ * (port_tournament.h's PortTournamentForm), a CPU's part carried by the
+ * host or another member. A leaver's matches are forfeited. The lobby is
+ * version 4 as it was. */
 
 /* An entrant who is a member of the room: PortTournamentEntrant's pad,
- * its name the member's. */
+ * its name the member's (and a team's second's partner_pad). */
 #define PORT_ROOM_TOURNAMENT_MEMBER 0xFE
 
 struct PortTournamentForm;
+
+/* Two on two: the names of the members who are teams' seconds, by
+ * entrant ("" none). */
+typedef struct {
+    char name[PORT_BRACKET_MOST][PORT_RELAY_PLAYER_BYTES];
+} PortRoomPartners;
 
 typedef struct {
     s32 on;       /* a tournament of the room's, under way or over */
@@ -226,23 +233,31 @@ typedef struct {
     s32 is_host;  /* this program runs it */
     s32 host;     /* the member who runs it */
     u32 number;
-    PortTournamentSetup setup;    /* the members' entrants named */
-    u8 member[PORT_BRACKET_MOST]; /* each entrant's member, or NOBODY */
-    u32 gone;                     /* entrants who left the room, a bit each */
+    PortTournamentSetup setup;     /* the members' entrants named */
+    u8 member[PORT_BRACKET_MOST];  /* each entrant's member, or NOBODY */
+    u8 partner[PORT_BRACKET_MOST]; /* its team's second's (two on two) */
+    u32 gone;                      /* entrants who left the room, a bit each */
     u32 walkovers; /* the results that were walkovers, by their order */
     s32 results;
     PortBracket bracket;
-    s32 next;    /* the bracket's match to play, or -1 */
-    s32 pair[2]; /* the members who play it, or PORT_ROOM_NOBODY */
+    s32 next; /* the bracket's match to play, or -1 */
+    /* the members who play it: each side's first, then each side's second
+     * (two on two), a CPU's part its carrier; or PORT_ROOM_NOBODY */
+    s32 four[4];
 } PortRoomTournamentView;
 
 /* The room's host begins a tournament of `setup` (entrants that are
  * members by PORT_ROOM_TOURNAMENT_MEMBER and their names, CPUs as a local
- * tournament's): 1, or 0 with why in a player's words. */
+ * tournament's; in two on two, `teams`, a room whose matches are of four,
+ * the seconds' names in `partners`): 1, or 0 with why in a player's
+ * words. */
 extern s32 port_RoomTournamentBegin(
-    const PortTournamentSetup *setup, char *why, u32 room);
-/* --room-tournament's words: port_TournamentParse's, `@Name` a member. */
-extern s32 port_RoomTournamentParse(const char *spec, PortTournamentSetup *out);
+    const PortTournamentSetup *setup, const PortRoomPartners *partners,
+    char *why, u32 room);
+/* --room-tournament's words: port_TournamentParse's, `@Name` a member,
+ * `@A+@B` or `@A+cpu:LEVEL` a team (`teams`). */
+extern s32 port_RoomTournamentParse(
+    const char *spec, PortTournamentSetup *out, PortRoomPartners *partners);
 /* The host ends it before its champion. */
 extern void port_RoomTournamentEnd(void);
 extern void port_RoomTournamentGet(PortRoomTournamentView *out);
@@ -257,6 +272,12 @@ extern void port_RoomTournamentForget(void);
 extern s32 port_RoomTournamentMatch(
     const PortRoomNext *next, struct PortTournamentForm *form);
 extern u32 port_RoomTournamentRule(void);
+/* ... of two on two: the session's pad of each place of the match (the
+ * seats of port_SetSessionSeatPads; a place's own otherwise), and whether
+ * a pad is a CPU's carried there. */
+extern s32 port_RoomTournamentPad(s32 place);
+extern s32 port_RoomTournamentPadIsCpu(s32 pad);
+
 /* The tournament's date, as a fight of it is kept with ("" none). */
 extern const char *port_RoomTournamentDate(void);
 /* A match beside the room's let go by its opener (said until taken). */

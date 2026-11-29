@@ -265,6 +265,8 @@ u32 port_SessionLeftAt(void) { return 0; }
 
 s32 port_SessionResult(void) { return 0; }
 
+s32 port_SessionIsTournament(void) { return 0; }
+
 /* what this program's player holds (test_SelectHeld) */
 static u16 g_test_held;
 
