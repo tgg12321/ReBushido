@@ -528,6 +528,11 @@ static struct {
     s32 in_lead;    /* ... not at the fight's start yet */
     s32 same_build; /* the state's hashes are this build's to hold */
     s32 same_game;  /* one that differs is a desync, not another game */
+    /* the run's --weapon and --arena it was recorded with, held as it
+     * plays (port_ReplayModsHow); empty for none */
+    s32 hold_chosen;
+    char weapon_keys[PORT_WEAPON_SIDES][PORT_WEAPON_KEY_SIZE];
+    char arena_key[PORT_ARENA_KEY_SIZE];
     ReplayFrame *lead;
     u32 lead_count;
     u64 *lead_hashes;
@@ -702,8 +707,16 @@ static u64 port_ReplayBuild(void) {
     return port_SumWord(sum, port_ReplayStateSize(&has_prims));
 }
 
+/* The gameplay mods with the run's own --weapon and --arena, as a replay
+ * of before 2026-11-29 summed them ("mods"); and the mods alone, as one
+ * since sums them, which names its run's choices beside them (`chosen`,
+ * `weapon0`, `weapon1`, `arena_asked`) and holds them as it plays. */
 static u64 port_ReplayMods(void) {
     return port_WeaponsSessionHash() + port_ArenaSessionHash();
+}
+
+static u64 port_ReplayModsAlone(void) {
+    return port_WeaponsModsHash() + port_ArenaModsHash();
 }
 
 /* ---- setting it up ---- */
@@ -1350,13 +1363,14 @@ static u32 port_ReplayMeta(char *out, u32 room) {
     s32 has_prims;
     s32 lead = port_LeadCovers();
     u32 length;
+    s32 side;
 
     port_ReplayStateSize(&has_prims);
     port_PutHex(code, g_port_code_sum);
     port_PutHex(console, g_rec.start_console);
     port_PutHex(build, port_ReplayBuild());
     port_PutHex(disc, port_SessionDiscSum());
-    port_PutHex(mods, port_ReplayMods());
+    port_PutHex(mods, port_ReplayModsAlone());
     port_PutHex(start, g_rec.start_hash);
     length = port_ReplayText(
         out, room,
@@ -1380,6 +1394,21 @@ static u32 port_ReplayMeta(char *out, u32 room) {
         "code %s\nconsole %s\nstage_music %u\nlead %d\nresyncs %d\n", code,
         console, lead ? port_LeadOfFight()->setup[SETUP_STAGE_MUSIC] : 0, lead,
         g_resync.count);
+    /* the run's --weapon and --arena, which "mods" leaves out: a line for
+     * each that is given */
+    length += port_ReplayText(out + length, room - length, "chosen 1\n");
+    for (side = 0; side < PORT_WEAPON_SIDES; side++) {
+        const char *key = port_WeaponChosenKey(side);
+
+        if (key != NULL) {
+            length += port_ReplayText(
+                out + length, room - length, "weapon%d %s\n", side, key);
+        }
+    }
+    if (port_ArenaAskedKey() != NULL) {
+        length += port_ReplayText(out + length, room - length,
+                                  "arena_asked %s\n", port_ArenaAskedKey());
+    }
     if (!lead && g_rec.online != 0) {
         const ReplayLead *of = port_LeadOfFight();
 
@@ -3426,6 +3455,96 @@ static u64 port_MetaHex(const u8 *meta, u32 size, const char *key) {
     return value;
 }
 
+/* How a replay's gameplay mods are this program's (port_ReplayModsHow). */
+enum {
+    MODS_OTHER, /* they are not */
+    MODS_OWN,   /* with this run's own --weapon and --arena: none held */
+    MODS_HOLD   /* the mods alone: the recording's choices held */
+};
+
+/* Whether `key` is a mod's weapon (`arena`: an arena) of this program's. */
+static s32 port_ReplayHasKey(s32 arena, const char *key) {
+    s32 i;
+
+    for (i = 0; arena ? i < port_ArenaCount() : i < port_WeaponsCount(); i++) {
+        if (port_TextsEqual(
+                arena ? port_ArenaAt(i)->key : port_WeaponAt(i)->key, key)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/* Whether the gameplay mods META says a replay was recorded with are
+ * this program's, and so how it is played (MODS_), the run's --weapon
+ * and --arena it was recorded with into `weapons` and `arena` where they
+ * are held (empty for none). A replay that names them (`chosen`) is held
+ * to the mods alone and plays with its own choices, whatever this run
+ * was begun with. One of before (its "mods" summed with its run's
+ * choices) plays where they are this run's, as it always did, or where it
+ * had none. */
+static s32 port_ReplayModsHow(
+    const u8 *meta, u32 size, char (*weapons)[PORT_WEAPON_KEY_SIZE],
+    char *arena) {
+    u64 mods = port_MetaHex(meta, size, "mods");
+    s32 side;
+
+    for (side = 0; side < PORT_WEAPON_SIDES; side++) {
+        weapons[side][0] = 0;
+    }
+    arena[0] = 0;
+    if (port_MetaNumber(meta, size, "chosen") != 1) {
+        return mods == port_ReplayMods()        ? MODS_OWN
+               : mods == port_ReplayModsAlone() ? MODS_HOLD
+                                                : MODS_OTHER;
+    }
+    if (mods != port_ReplayModsAlone()) {
+        return MODS_OTHER;
+    }
+    for (side = 0; side < PORT_WEAPON_SIDES; side++) {
+        if (port_MetaValue(meta, size, side == 0 ? "weapon0" : "weapon1",
+                           weapons[side], PORT_WEAPON_KEY_SIZE) &&
+            !port_ReplayHasKey(FALSE, weapons[side])) {
+            return MODS_OTHER;
+        }
+    }
+    if (port_MetaValue(meta, size, "arena_asked", arena, PORT_ARENA_KEY_SIZE) &&
+        !port_ReplayHasKey(TRUE, arena)) {
+        return MODS_OTHER;
+    }
+    return MODS_HOLD;
+}
+
+/* ... whether only (port_ReplayModsHow). */
+static s32 port_ReplayModsMatch(const u8 *meta, u32 size) {
+    char weapons[PORT_WEAPON_SIDES][PORT_WEAPON_KEY_SIZE];
+    char arena[PORT_ARENA_KEY_SIZE];
+
+    return port_ReplayModsHow(meta, size, weapons, arena) != MODS_OTHER;
+}
+
+/* The run's --weapon and --arena held to the recording's for its
+ * playback (MODS_HOLD), or put back after it. */
+static void port_ReplayHoldChosen(s32 on) {
+    const char *keys[PORT_WEAPON_SIDES];
+    s32 side;
+
+    if (!on) {
+        port_WeaponsReleaseChosen();
+        port_ArenaReleaseAsked();
+        return;
+    }
+    if (!g_play.hold_chosen) {
+        return;
+    }
+    for (side = 0; side < PORT_WEAPON_SIDES; side++) {
+        keys[side] = g_play.weapon_keys[side];
+    }
+    /* (port_ReplayModsHow found each key) */
+    port_WeaponsHoldChosen(keys);
+    port_ArenaHoldAsked(g_play.arena_key);
+}
+
 /* Whether this program can play what `bytes` holds, and why not. */
 static s32 port_ReplayPlayable(const u8 *bytes, u32 size, char *why, u32 room) {
     const u8 *meta;
@@ -3465,7 +3584,7 @@ static s32 port_ReplayPlayable(const u8 *bytes, u32 size, char *why, u32 room) {
         port_ReplayText(why, room, "recorded from another disc image");
         return FALSE;
     }
-    if (port_MetaHex(meta, meta_size, "mods") != port_ReplayMods()) {
+    if (!port_ReplayModsMatch(meta, meta_size)) {
         port_ReplayText(why, room,
                         "recorded with other gameplay mods (stages, weapons, "
                         "motions or arenas)");
@@ -3553,7 +3672,7 @@ static s32 port_ReplayLeadPlayable(
         port_ReplayText(why, room, "recorded from another disc image");
         return FALSE;
     }
-    if (port_MetaHex(meta, meta_size, "mods") != port_ReplayMods() ||
+    if (!port_ReplayModsMatch(meta, meta_size) ||
         (u32)port_MetaNumber(meta, meta_size, "stage_music") !=
             port_MusicStageSum()) {
         port_ReplayText(why, room,
@@ -4232,6 +4351,8 @@ s32 port_PlayReplay(
     }
     g_play.same_game =
         port_ReplaySameGame(meta, meta_size) && g_differ_asked == NONE;
+    g_play.hold_chosen = port_ReplayModsHow(meta, meta_size, g_play.weapon_keys,
+                                            g_play.arena_key) == MODS_HOLD;
     g_play.differ_at = g_differ_asked;
     g_play.start_console = port_MetaHex(meta, meta_size, "console");
     g_play.in_lead = g_play.from_boot;
@@ -4340,6 +4461,7 @@ static void port_ReplayEnd(const char *trouble) {
         port_ReleaseSessionGame();
         port_ReleaseFight();
     }
+    port_ReplayHoldChosen(FALSE);
     g_play.in_lead = FALSE;
     port_StateLoad(g_play.back);
     port_RemasterHoldGameView(NULL);
@@ -4375,6 +4497,9 @@ static void port_ReplayBegin(void) {
                        "replay of another build's is played from");
         return;
     }
+    /* the --weapon and --arena its run was begun with, from its start or
+     * from power on */
+    port_ReplayHoldChosen(TRUE);
     if (g_play.from_boot) {
         s32 slot;
 

@@ -538,6 +538,39 @@ static void test_Club(void) {
     g_port_weapons.chosen[1] = NULL;
 }
 
+/* A replay's playback holds the --weapons its recording had (replay.c):
+ * a key no mod has holds nothing; the kanabo held for the second side in
+ * place of the run's own long katana for the first; held again with none;
+ * and the run's own put back, once. `mods` is the mods' hash alone. */
+static void test_Hold(u64 mods) {
+    const char *wrong[PORT_WEAPON_SIDES] = {"nothing", "kanabo"};
+    const char *kanabo[PORT_WEAPON_SIDES] = {NULL, "kanabo"};
+    const char *none[PORT_WEAPON_SIDES] = {"", NULL};
+    const PortWeapon *long_katana = test_Weapon("katana-long");
+    u64 session = port_WeaponsSessionHash();
+
+    CHECK(!port_WeaponsHoldChosen(wrong));
+    CHECK(port_WeaponOf(0, WEAPON_ID_KATANA) == long_katana);
+    CHECK(port_WeaponOf(1, WEAPON_ID_KATANA) == NULL);
+    CHECK(port_WeaponsHoldChosen(kanabo));
+    CHECK(port_WeaponOf(0, WEAPON_ID_KATANA) == NULL);
+    CHECK(port_WeaponOf(1, WEAPON_ID_KATANA) == test_Weapon("kanabo"));
+    CHECK(port_WeaponChosenKey(0) == NULL);
+    CHECK(test_StringsEqual(port_WeaponChosenKey(1), "kanabo"));
+    CHECK(port_WeaponsModsHash() == mods);
+    CHECK(port_WeaponsSessionHash() != session);
+    CHECK(port_WeaponsSessionHash() != mods);
+    CHECK(port_WeaponsHoldChosen(none));
+    CHECK(port_WeaponOf(1, WEAPON_ID_KATANA) == NULL);
+    CHECK(port_WeaponsSessionHash() == mods);
+    port_WeaponsReleaseChosen();
+    CHECK(port_WeaponOf(0, WEAPON_ID_KATANA) == long_katana);
+    CHECK(port_WeaponOf(1, WEAPON_ID_KATANA) == NULL);
+    CHECK(port_WeaponsSessionHash() == session);
+    port_WeaponsReleaseChosen();
+    CHECK(port_WeaponOf(0, WEAPON_ID_KATANA) == long_katana);
+}
+
 static void test_Run(void) {
     const PortWeapon *long_katana;
     const PortWeapon *yari;
@@ -624,6 +657,14 @@ static void test_Run(void) {
         PORT_MOD_MODELS, "kanabo", test_Text("mods/blades/models/kanabo.glb"));
     mods += test_FileBytesHash(PORT_MOD_SOUNDS, "club", g_made_bank, BANK_SIZE);
     CHECK(port_WeaponsSessionHash() != mods);
+    /* the mods alone, which a replay is held to, leave the --weapon out;
+     * and the replay names the one that found its weapon */
+    CHECK(port_WeaponsModsHash() == mods);
+    CHECK(port_WeaponChosenKey(0) != NULL &&
+          test_StringsEqual(port_WeaponChosenKey(0), "katana-long"));
+    CHECK(port_WeaponChosenKey(1) == NULL);
+    CHECK(port_WeaponChosenKey(2) == NULL);
+    test_Hold(mods);
     g_port_weapons.chosen[0] = NULL;
     CHECK(port_WeaponsSessionHash() == mods);
     /* the long katana was --weapon's; the kanabo is no one's until it is

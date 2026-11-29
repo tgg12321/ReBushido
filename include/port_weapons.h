@@ -13,8 +13,9 @@
  * The weapons are read once, as the program starts, and only read after:
  * none of this is the game's state (config/port_state.txt). Which weapon
  * a fighter has is worked out each time from what the game's state says
- * (his place and his weapon) and what the run was told (`--weapon`), so
- * a rollback has nothing of it to put back. The PlayStation builds never
+ * (his place and his weapon) and what the run was told (`--weapon`, or
+ * while a replay plays, what its run was told), so a rollback has
+ * nothing of it to put back. The PlayStation builds never
  * see this header. */
 
 #include "common.h"
@@ -151,6 +152,18 @@ extern const PortWeapon *port_WeaponAt(s32 index);
  * `--weapon`s, as one number: two netplay peers must have the same. 0
  * with none. */
 extern u64 port_WeaponsSessionHash(void);
+/* The same without the `--weapon`s: the mods alone, which a replay is
+ * held to (it keeps its run's `--weapon`s and holds them as it plays). */
+extern u64 port_WeaponsModsHash(void);
+/* The key of the mod's weapon `--weapon` gave side `side` (0 or 1), or
+ * NULL for none (or one no mod has). */
+extern const char *port_WeaponChosenKey(s32 side);
+/* A replay's playback (replay.c): the run's `--weapon`s held to those its
+ * recording had, `keys[side]` each (NULL or empty for none), this run's
+ * own kept to be put back by port_WeaponsReleaseChosen. FALSE, and
+ * nothing held, where a key is no weapon of this program's. */
+extern s32 port_WeaponsHoldChosen(const char * const *keys);
+extern void port_WeaponsReleaseChosen(void);
 
 /* ---- what the game asks ---- */
 
