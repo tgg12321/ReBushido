@@ -3489,10 +3489,11 @@ every other kind keeps 40,000. The lost bridge's river is a lake under
 the bridge. That water is the dressing's, so `dressing` turns it off and
 `stage_edge` does not.
 
-**Which stages** (`g_edge_kind`, `gl_edge.c`): land on the 22 open
-stages that are not by the water; none on the halls, the dojos, the
-garage, the cavern, the castle rooftop (its own backdrop) and stage 37;
-the sea on the six above.
+**Which stages** (`g_edge_kind`, `gl_edge.c`): land on the 20 open
+stages that are not by the water or high over the ground (the railway's
+bridge, the building's rooftop, whose town is the sky's own below);
+none on the halls, the dojos, the garage, the cavern, the castle rooftop
+(its own backdrop) and stage 37; the sea on the six above.
 
 **What it is not held to.** It is the picture's alone: nothing of the
 game's state, the console's picture (F2) or a Classic stage changes. It

@@ -112,7 +112,7 @@ static const u8 g_edge_kind[EDGE_STAGES] = {
     PORT_GL_EDGE_NONE, /* the railway: a bridge, its deck no land */
     PORT_GL_EDGE_LAND, /* the abandoned tunnel */
     PORT_GL_EDGE_NONE, /* the abandoned shipyard: water (the dressing) */
-    PORT_GL_EDGE_LAND, /* the building's rooftop */
+    PORT_GL_EDGE_NONE, /* the building's rooftop: the town is below */
     PORT_GL_EDGE_NONE, /* the building's parking lot: a garage */
     PORT_GL_EDGE_LAND, /* the Shainto cemetery */
     PORT_GL_EDGE_NONE, /* the first team battle court: a hall */
