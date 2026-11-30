@@ -11224,7 +11224,29 @@ nothing, and so does a frame run ahead of the boundary that looks: there
 the CPU's estimate stands in (`cpu_PortBlowReach`, `cpu.c`'s
 `cpu_AttackReach` by the table of the attacker's own move, the threat's
 `CPU_THREAT_NEAR`). The end of a run says the looks
-(`rebushido: training: the guard looked ahead at N blows: ...`). Both pads' buttons as given are pushed
+(`rebushido: training: the guard looked ahead at N blows: ...`).
+
+**A thing thrown.** The guard meets what the player throws the same way,
+by where it will go: where a thing of his is in flight and can still hurt
+(`object_HitFighters`' own test: `can_hit_fighter`, `is_moving`), the
+boundary runs the fight on unseen, the dummy standing, until it reaches
+the dummy's body (`port_TrainingNoteThrownReached`, from
+`object_HitFighters` where the step meets a body point's sphere) or for 24
+frames of its flight (`port_TrainingLookAt(TRUE)`, after the look at a
+blow). What it saw is kept for the frames it ran, with the frame it lands
+at (`port_TrainingThrownLookedAt`); one still in flight after them is
+looked at again. The guard (`port_TrainingGuardThrown`, where no blow is
+due) presses the frontal attack from the frame before it lands to the
+frame it does, as the game's CPU meets a thing nearly there
+(`port_CpuDodge`): an attack begun then is in its clash frames as the
+thing reaches the dummy, and `fighter_TakeHit` beats it aside (or pushes
+the dummy back, by the kind's `clash_outcome`). One the look sees fall
+short or go by is let by (`thrown_let_by`, a frame at a time; met,
+`thrown_guards`); where nothing was looked the dummy stands. Handfuls of
+dirt are not met: they stagger whatever the dummy does
+(`object_DirtHitFighters`). The end of a run says these looks on a line
+of their own (`... looked ahead at N flights of a thing thrown: ...`).
+Both pads' buttons as given are pushed
 onto the input display's lists (`shown`, the newest first with the
 frames it was held). The slots (four of `PORT_TRAINING_SLOT_FRAMES`, a
 minute) are kept outside the state in `src/port/training_kept.c`, with
@@ -11294,11 +11316,20 @@ casts at a body (`port_TrainingNoteShot`). `port_TrainingNoteSweep`, just
 before `fight_UpdateFighterPair`, begins the frame's afresh; after it,
 `port_TrainingNoteAreas` projects them. Nothing is noted where nothing was
 tested (the weapon not out, the blades met and either attack armed, a
-lock), so what is drawn is the test itself, not a copy of its rules. The
+lock), so what is drawn is the test itself, not a copy of its rules.
+What is thrown likewise: `object_HitFighters` hands the step it tests of
+each thing in flight (from where it was the frame before to where it is,
+which strikes a body point's sphere it passes through) to
+`port_TrainingNoteThrown`, and `object_DirtHitFighters` each handful of
+dirt with its reach (500 and 30 for each frame of its flight: the other is
+caught where the point he stands by, his `world_pos`, is within it) and
+that point to `port_TrainingNoteDirt`, by the side that threw. The
 window fills the triangles (top-left rule, so that two sharing an edge do
 not lay it twice), the blade's in its side's colour or red while it can
-hit, a shaft's grey, an off hand's violet, under the blades' lines, and a
-shot's line in yellow. The canvas
+hit, a shaft's grey, an off hand's violet, under the blades' lines, a
+shot's line in yellow, a thing thrown's step in pink with a dot where it
+is, and a handful's reach as a sand-coloured disc round it with a dot at
+the point it is measured to. The canvas
 of the areas is as large as they are, beyond the 4:3 area where the
 picture is wider. It is drawn over either picture, the software one and
 the remastered one alike, and not over the pause menu. With run-ahead the
@@ -11335,13 +11366,24 @@ the dummy guarding none of them (every look sees the blow reach nothing;
 naginata, its blade's and its shaft's triangles; `train_two_swords`,
 Tatsumi's stances changed through to the two-sword stance and the off
 hand's blade's triangles beside the main blade's; `train_gun`, Tsubame's
-long gun (`--unlock-all`), its shot's line; `train_playback`, a recording
+long gun (`--unlock-all`), its shot's line; `train_thrown`, Mikado
+throwing a sub-weapon (R2, Circle) at a dummy that stands, its step noted
+and the dummy wounded six frames on; `train_guard_thrown`, the same throw
+at a dummy that guards: one look, which sees it land, the frontal attack
+pressed the frame before it lands and the frame it does, the thing beaten
+aside (it touches nothing more, stuck in nothing) and the dummy unhurt a
+second on;
+`train_guard_thrown_far`, Mikado stepping back 300 frames (11,500 off)
+before he throws: the look sees it fall short, the dummy lets it by
+(`thrown_let_by` each frame of its flight, no press); `train_dirt`, a
+handful of dirt on loose ground (the stage page's third), its reach noted
+for the frames of its flight; `train_playback`, a recording
 of 30 frames played round and round by itself. The `train` and
 `train_guard` plans run with `--run-ahead 2` print the same trace as
 without (the hit areas' own values apart in `train`, which are the
 picture's, of the last frame computed), its moments kept and put back and
-the guard's looks included. `--rollback` runs `train` and `train_guard`
-through `tools/port_rollback.py`, moments and looks and all: rolled back
+the guard's looks included. `--rollback` runs `train`, `train_guard` and
+`train_guard_thrown` through `tools/port_rollback.py`, moments and looks and all: rolled back
 every 8 frames, run again and quietly, on both sizes, the same. It
 first failed twice, both training's own and neither a gap in
 `state.c`: the moment was kept or put back after the self-test's own
@@ -11353,7 +11395,7 @@ run with every page put back (`port_StateForget` before the load)
 failed the same way, which cleared the pages' epochs. Pictures for the owner: `tmp/training/window/` (the
 window's own pixels, headless, the remastered picture on llvmpipe), and of
 the guard's looks and the sweeps of a pole arm, a second sword and a
-gun's shot, `tmp/training3/`.
+gun's shot, `tmp/training3/`; of things thrown and dirt, `tmp/training4/`.
 
 **What is left.** A recording needs no mirroring when the fighters
 change sides: the game turns the second fighter's left and right by

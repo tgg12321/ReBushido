@@ -122,6 +122,13 @@ void test_Main(void) {
     WHERE(PortTrainingAreas, sweep_kinds[0][2]);
     WHERE(PortTrainingAreas, sweep_kinds[1][0]);
     WHERE(PortTrainingAreas, shot_count[0]);
+    WHERE(PortTrainingAreas, thrown_count[0]);
+    WHERE(PortTrainingAreas, dirt_count[0]);
+    WHERE(PortTraining, thrown_guards);
+    WHERE(PortTraining, thrown_let_by);
+    WHERE(LooseObject, kind);
+    WHERE(LooseObject, can_hit_fighter);
+    WHERE(LooseObject, is_stuck);
     /* the hit tests' scratch, which first_frame_sweep.toml reads by
      * address: a sweep's far end as it is and as it was */
     CHECK_EQ(SCRATCHPAD, 0x1F800000);

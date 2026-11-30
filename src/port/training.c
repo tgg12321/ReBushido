@@ -14,6 +14,15 @@
  * the blow can land to the frame it can (the game's CPU from the one
  * before: cpu.c's threat, other->move_frame + 1 >= its hit frame). */
 #define GUARD_LEAD 1
+/* The dummy that guards a thing thrown presses its answer from this many
+ * frames before it lands to the frame it does: an attack begun then is in
+ * its first frames as the thing reaches it, and beats it aside
+ * (fighter_TakeHit, the clash frames). */
+#define THROWN_LEAD 1
+/* A look at a thing thrown runs this many frames of its flight at most: a
+ * thrown blade crosses the fighters' distance at a fight's start in fewer.
+ * One that has not landed by then is looked at again. */
+#define THROWN_LOOK_STEPS 24
 /* Training's own numbers for a random slot: a linear congruential
  * generator's (Numerical Recipes'), never the game's rng. */
 #define SEED_MUL 1664525U
@@ -106,15 +115,14 @@ static s32 port_TrainingAttackDue(s32 *start, s32 *end) {
  * boundary that looks, or no room for a look), the game's CPU's own
  * estimate of the reach (cpu.c's CPU_THREAT_NEAR: the motion's reach, the
  * weapon's, the attacker's size; cpu_PortBlowReach) stands in. */
-static u16 port_TrainingGuard(void) {
+static u16 port_TrainingGuardBlow(void) {
     PortTraining *training = &g_port_training;
     Fighter *player = &g_fighters[0];
     s32 start;
     s32 end;
     s32 lands;
 
-    /* the look's own frames: the dummy stands, to see where the blow goes */
-    if (port_TrainingLooking() || !port_TrainingAttackDue(&start, &end)) {
+    if (!port_TrainingAttackDue(&start, &end)) {
         return 0;
     }
     lands = port_TrainingLookedAt(training->frames);
@@ -130,12 +138,68 @@ static u16 port_TrainingGuard(void) {
                                      : FIGHTER_PAD_REVERSE_ATTACK;
 }
 
+/* Whether something the player threw is on its way to the dummy, as
+ * object_HitFighters tests it: in flight, and touching nothing yet. */
+static s32 port_TrainingThrownDue(void) {
+    s32 i;
+
+    for (i = 0; i < OBJECT_COUNT; i++) {
+        const LooseObject *object = &g_object_pool[i];
+
+        if (object->kind != OBJECT_NONE && object->can_hit_fighter &&
+            object->is_moving && object->owner == 0) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/* The guard against a thing thrown: as the game's CPU meets one that is
+ * nearly there (port_CpuDodge, the frontal guard), the frontal attack's
+ * button from a frame before it lands, an attack just begun beating it
+ * aside; only one the look saw land (port_TrainingThrownLookedAt). One
+ * that would not reach the dummy is let by; where nothing was looked, the
+ * dummy stands. */
+static u16 port_TrainingGuardThrown(void) {
+    PortTraining *training = &g_port_training;
+    u32 lands_at;
+    s32 lands;
+
+    if (!port_TrainingThrownDue()) {
+        return 0;
+    }
+    lands = port_TrainingThrownLookedAt(training->frames, &lands_at);
+    if (lands == 0) {
+        training->thrown_let_by++;
+        return 0;
+    }
+    if (lands < 0 || training->frames + THROWN_LEAD < lands_at ||
+        training->frames > lands_at) {
+        return 0;
+    }
+    training->thrown_guards++;
+    return FIGHTER_PAD_FRONTAL_ATTACK;
+}
+
+/* The guard's answer this frame: to a blow, or else to a thing thrown. */
+static u16 port_TrainingGuard(void) {
+    u16 buttons;
+
+    /* the look's own frames: the dummy stands, to see where the blow goes */
+    if (port_TrainingLooking()) {
+        return 0;
+    }
+    buttons = port_TrainingGuardBlow();
+    return buttons != 0 ? buttons : port_TrainingGuardThrown();
+}
+
 /* Whether the host looks at this boundary (port_training.h): the dummy
  * guards, and its next frame of the fight answers an attack. The frames of
  * the fight the look is for (PortTraining.frames, `*first` to `*last`, the
  * frames the guard presses in), and the steps it runs: to the blow's last
- * frame of hitting, and one. */
-s32 port_TrainingGuardDue(u32 *first, u32 *last, s32 *steps) {
+ * frame of hitting, and one. With `thrown`, a thing the player threw on
+ * its way: the look from the next frame for a while of its flight. */
+s32 port_TrainingGuardDue(s32 thrown, u32 *first, u32 *last, s32 *steps) {
     const PortTraining *training = &g_port_training;
     const Fighter *player = &g_fighters[0];
     s32 start;
@@ -144,8 +208,19 @@ s32 port_TrainingGuardDue(u32 *first, u32 *last, s32 *steps) {
     if (!training->is_on || g_sys_screen != SCREEN_FIGHT_UPDATE ||
         training->in_pause || training->holding || training->recording ||
         training->playing ||
-        port_GetTrainingSwitches()->dummy != PORT_TRAINING_GUARD ||
-        !port_TrainingAttackDue(&start, &end)) {
+        port_GetTrainingSwitches()->dummy != PORT_TRAINING_GUARD) {
+        return FALSE;
+    }
+    if (thrown) {
+        if (!port_TrainingThrownDue()) {
+            return FALSE;
+        }
+        *first = training->frames;
+        *last = training->frames + THROWN_LOOK_STEPS - 1;
+        *steps = THROWN_LOOK_STEPS;
+        return TRUE;
+    }
+    if (!port_TrainingAttackDue(&start, &end)) {
         return FALSE;
     }
     *first = training->frames;
@@ -402,6 +477,10 @@ void port_TrainingNoteSweep(void) {
     }
     areas->shot_count[0] = 0;
     areas->shot_count[1] = 0;
+    areas->thrown_count[0] = 0;
+    areas->thrown_count[1] = 0;
+    areas->dirt_count[0] = 0;
+    areas->dirt_count[1] = 0;
 }
 
 /* A triangle fight_TestBladesOnBodies tests the weapon of `side` by,
@@ -436,6 +515,38 @@ void port_TrainingNoteShot(s32 side, const Vec3 *from, const Vec3 *to) {
     at = areas->shot_count[side]++;
     areas->shot_line[side][at][0] = *from;
     areas->shot_line[side][at][1] = *to;
+}
+
+/* A thing in flight object_HitFighters tests against a body: its step
+ * from where it was the frame before (port_training.h). */
+void port_TrainingNoteThrown(s32 side, const Vec3 *from, const Vec3 *to) {
+    PortTrainingAreas *areas = &g_port_training_areas;
+    s32 at;
+
+    if (!areas->noting || side < 0 || side > 1 ||
+        areas->thrown_count[side] >= PORT_TRAINING_THROWN) {
+        return;
+    }
+    at = areas->thrown_count[side]++;
+    areas->thrown_line[side][at][0] = *from;
+    areas->thrown_line[side][at][1] = *to;
+}
+
+/* A handful of dirt object_DirtHitFighters tests the other by: where it
+ * is, how near it catches, and the point of his it measures to. */
+void port_TrainingNoteDirt(
+    s32 side, const Vec3 *at, s32 reach, const Vec3 *target) {
+    PortTrainingAreas *areas = &g_port_training_areas;
+    s32 i;
+
+    if (!areas->noting || side < 0 || side > 1 ||
+        areas->dirt_count[side] >= PORT_TRAINING_DIRT) {
+        return;
+    }
+    i = areas->dirt_count[side]++;
+    areas->dirt_at[side][i] = *at;
+    areas->dirt_reach[side][i] = reach;
+    areas->dirt_target_at[side] = *target;
 }
 
 /* The frame's hit areas into what the window reads (port_training.h). */
@@ -522,6 +633,29 @@ void port_TrainingNoteAreas(void) {
             }
             areas->shot_seen[side][i] = (u8)seen;
         }
+        /* what it threw, as object.c's tests made it */
+        for (i = 0; i < areas->thrown_count[side]; i++) {
+            s32 seen = TRUE;
+
+            for (k = 0; k < 2; k++) {
+                seen &= port_TrainingProject(
+                    &areas->thrown_line[side][i][k], 0,
+                    &areas->thrown[side][i][k][0],
+                    &areas->thrown[side][i][k][1], NULL);
+            }
+            areas->thrown_seen[side][i] = (u8)seen;
+        }
+        for (i = 0; i < areas->dirt_count[side]; i++) {
+            areas->dirt_seen[side][i] = (u8)port_TrainingProject(
+                &areas->dirt_at[side][i], areas->dirt_reach[side][i],
+                &areas->dirt[side][i][0], &areas->dirt[side][i][1],
+                &areas->dirt_radius[side][i]);
+        }
+        areas->dirt_target_seen[side] =
+            (u8)(areas->dirt_count[side] != 0 &&
+                 port_TrainingProject(&areas->dirt_target_at[side], 0,
+                                      &areas->dirt_target[side][0],
+                                      &areas->dirt_target[side][1], NULL));
     }
 }
 

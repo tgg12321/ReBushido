@@ -873,8 +873,11 @@ game's CPU answers that kind of attack with a frame before your blow can
 land (as the game has it, a blade met by a blade), but only a blow that
 would reach it: before it answers, the fight is played on unseen to see
 where your blade goes, and a blow that would touch neither its body nor
-its blade (swung from too far off) it lets go by; or **Plays back** what
-you recorded for it, round and round.
+its blade (swung from too far off) it lets go by. What you throw at it
+it meets the same way: the thing's flight is played on unseen, and one
+that would land it meets with an attack begun as it arrives, which beats
+it aside; one that falls short it lets go by. Or **Plays back** what you
+recorded for it, round and round.
 
 Hold **Select** (Right Shift on the keyboard, Back on a controller) and
 press:
@@ -905,7 +908,12 @@ of hitting, with what it was tested by that frame: the game tests a blade
 not where it is but over the stretch it swept since the frame before,
 two triangles (four where its point moved far), and those are drawn
 shaded as the test made them (a pole arm's shaft in grey, a second
-sword's in violet), and a gun's shot as a yellow line.
+sword's in violet), and a gun's shot as a yellow line. What is thrown
+too: a thrown weapon's stretch since the frame before, which the game
+tests against the discs, as a pink line with a dot where it is now, and a
+handful of dirt as a sand-coloured disc of how near it catches the other
+fighter (it grows as it flies), with a dot at the point of his it is
+measured to.
 
 The *Training* page of the settings menu (from Training Options, or the
 pause menu's Select):

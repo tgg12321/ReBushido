@@ -933,6 +933,12 @@ void object_HitFighters(void) {
 
         step[0] = obj->prev_pos;
         step[1] = obj->pos;
+#if RB_PORT
+        /* the step tested, for training's hit areas (port_training.h) */
+        if (g_port_training.is_on) {
+            port_TrainingNoteThrown(obj->owner, &step[0], &step[1]);
+        }
+#endif
         SET_PTR(scr->shape_points[0], &step[0]);
         SET_PTR(scr->shape_points[1], &step[1]);
         hit_FrameSegment(scr);
@@ -964,6 +970,13 @@ void object_HitFighters(void) {
         if (!hit) {
             continue;
         }
+#if RB_PORT
+        /* it reached the body: what training's guard looks for
+         * (port_training.h) */
+        if (g_port_training.is_on) {
+            port_TrainingNoteThrownReached(target_index);
+        }
+#endif
 
         /* how far from facing the way the object flies: up to half a
          * turn */
@@ -1150,6 +1163,15 @@ void object_DirtHitFighters(void) {
         dy = target->world_pos.y - dirt->pos.y;
         dz = target->world_pos.z - dirt->pos.z;
         dist = math_TableSqrt(dx * dx + dy * dy + dz * dz);
+#if RB_PORT
+        /* the handful's reach, for training's hit areas (port_training.h) */
+        if (g_port_training.is_on) {
+            port_TrainingNoteDirt(
+                dirt->owner, &dirt->pos,
+                dirt->flight_frames * DIRT_SPREAD + DIRT_REACH,
+                &target->world_pos);
+        }
+#endif
         if (dist < (dirt->flight_frames * DIRT_SPREAD + DIRT_REACH)) {
             target->pending_event = MOVE_EVENT_STAGGER;
             dirt->kind = DIRT_NONE;

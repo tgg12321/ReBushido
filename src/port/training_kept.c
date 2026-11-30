@@ -147,6 +147,7 @@ typedef struct {
     u32 first;
     u32 last;
     u8 reaches;
+    u8 thrown; /* at a thing thrown: it lands at `last` where it reaches */
 } TrainingLook;
 
 /* What a look saw of the blow (port_TrainingNoteReached). */
@@ -159,11 +160,17 @@ enum {
 static TrainingLook g_port_training_looks[LOOKS_KEPT];
 static s32 g_port_training_look_count;
 static s32 g_port_training_looking;
+/* the look running is at a thing thrown, and the steps it has run */
+static s32 g_port_training_look_thrown;
+static s32 g_port_training_look_steps;
 static s32 g_port_training_saw;
 static u32 g_port_training_looks_made;
 static u32 g_port_training_looks_body;
 static u32 g_port_training_looks_blade;
 static u32 g_port_training_looks_given_up;
+static u32 g_port_training_thrown_looks;
+static u32 g_port_training_thrown_lands;
+static u32 g_port_training_thrown_given_up;
 
 s32 port_TrainingLooking(void) { return g_port_training_looking; }
 
@@ -176,7 +183,24 @@ s32 port_TrainingLookedAt(u32 frame) {
     for (i = g_port_training_look_count - 1; i >= 0; i--) {
         const TrainingLook *look = &g_port_training_looks[i];
 
-        if (frame >= look->first && frame <= look->last) {
+        if (!look->thrown && frame >= look->first && frame <= look->last) {
+            return look->reaches;
+        }
+    }
+    return -1;
+}
+
+/* What the looks at a thing thrown saw for the fight's frame `frame`
+ * (port_training.h): whether it lands on the dummy, and at which frame;
+ * -1 where nothing was looked. */
+s32 port_TrainingThrownLookedAt(u32 frame, u32 *lands_at) {
+    s32 i;
+
+    for (i = g_port_training_look_count - 1; i >= 0; i--) {
+        const TrainingLook *look = &g_port_training_looks[i];
+
+        if (look->thrown && frame >= look->first && frame <= look->last) {
+            *lands_at = look->last;
             return look->reaches;
         }
     }
@@ -186,13 +210,23 @@ s32 port_TrainingLookedAt(u32 frame) {
 /* fighter_hit.c's moments of a blow reaching the fighter of `side`
  * (port_training.h), which a look watches the dummy for. */
 void port_TrainingNoteReached(s32 side, s32 body) {
-    if (g_port_training_looking && side == 1 &&
+    if (g_port_training_looking && !g_port_training_look_thrown && side == 1 &&
         g_port_training_saw != LOOK_SAW_BODY) {
         g_port_training_saw = body ? LOOK_SAW_BODY : LOOK_SAW_BLADE;
     }
 }
 
+/* object.c's moment of a thing thrown reaching the body of the fighter of
+ * `side` (port_training.h), which a look at a thing thrown watches for. */
+void port_TrainingNoteThrownReached(s32 side) {
+    if (g_port_training_looking && g_port_training_look_thrown && side == 1) {
+        g_port_training_saw = LOOK_SAW_BODY;
+    }
+}
+
+/* After each step of a look: stopped where it saw what it looked for. */
 static s32 port_TrainingLookStops(void) {
+    g_port_training_look_steps++;
     return g_port_training_saw != LOOK_SAW_NOTHING;
 }
 
@@ -201,8 +235,13 @@ static s32 port_TrainingLookStops(void) {
  * frames the guard answers in. Once for a blow: a boundary whose next frame
  * has been looked for runs nothing. A look given up before it saw the blow
  * reach (a step that loads, a test's plan ending in it) keeps nothing, and
- * the guard judges by the CPU's estimate (training.c). */
-static void port_TrainingLook(void) {
+ * the guard judges by the CPU's estimate (training.c).
+ *
+ * At a thing thrown (`thrown`) likewise, but for the frames of its flight
+ * the look ran: to the frame it lands at, or through all of them where it
+ * does not, and a thing still on its way after them is looked at again. A
+ * look given up keeps nothing, and the dummy stands. */
+static void port_TrainingLookAt(s32 thrown) {
     TrainingLook *look;
     u32 first;
     u32 last;
@@ -210,18 +249,34 @@ static void port_TrainingLook(void) {
     s32 ran;
     s32 i;
 
-    if (!port_TrainingGuardDue(&first, &last, &steps) ||
-        port_TrainingLookedAt(first) >= 0) {
+    if (!port_TrainingGuardDue(thrown, &first, &last, &steps)) {
+        return;
+    }
+    if (thrown ? port_TrainingThrownLookedAt(first, &last) >= 0
+               : port_TrainingLookedAt(first) >= 0) {
         return;
     }
     g_port_training_looking = TRUE;
+    g_port_training_look_thrown = thrown;
+    g_port_training_look_steps = 0;
     g_port_training_saw = LOOK_SAW_NOTHING;
     ran = port_RunUnseen(steps < LOOK_STEPS_MOST ? steps : LOOK_STEPS_MOST,
                          port_TrainingLookStops);
     g_port_training_looking = FALSE;
+    g_port_training_look_thrown = FALSE;
     if (!ran && g_port_training_saw == LOOK_SAW_NOTHING) {
-        g_port_training_looks_given_up++;
+        if (thrown) {
+            g_port_training_thrown_given_up++;
+        } else {
+            g_port_training_looks_given_up++;
+        }
         return;
+    }
+    if (thrown) {
+        /* the frame it lands at, or the last of its flight looked at */
+        last = first + (u32)(g_port_training_look_steps > 0
+                                 ? g_port_training_look_steps - 1
+                                 : 0);
     }
     if (g_port_training_look_count == LOOKS_KEPT) {
         for (i = 1; i < LOOKS_KEPT; i++) {
@@ -233,9 +288,21 @@ static void port_TrainingLook(void) {
     look->first = first;
     look->last = last;
     look->reaches = (u8)(g_port_training_saw != LOOK_SAW_NOTHING);
+    look->thrown = (u8)thrown;
+    if (thrown) {
+        g_port_training_thrown_looks++;
+        g_port_training_thrown_lands += g_port_training_saw == LOOK_SAW_BODY;
+        return;
+    }
     g_port_training_looks_made++;
     g_port_training_looks_body += g_port_training_saw == LOOK_SAW_BODY;
     g_port_training_looks_blade += g_port_training_saw == LOOK_SAW_BLADE;
+}
+
+/* A boundary's looks: at a blow, then at a thing thrown. */
+static void port_TrainingLook(void) {
+    port_TrainingLookAt(FALSE);
+    port_TrainingLookAt(TRUE);
 }
 
 /* The run's looks, at its end (port_training.h): how many, and where
@@ -250,6 +317,14 @@ void port_PrintTrainingReport(void) {
                  g_port_training_looks_made - g_port_training_looks_body -
                      g_port_training_looks_blade,
                  g_port_training_looks_given_up);
+    }
+    if (g_port_training_thrown_looks != 0) {
+        port_Log("rebushido: training: the guard looked ahead at %u flights "
+                 "of a thing thrown: %u would land, %u would not reach it "
+                 "(%u looks given up)\n",
+                 g_port_training_thrown_looks, g_port_training_thrown_lands,
+                 g_port_training_thrown_looks - g_port_training_thrown_lands,
+                 g_port_training_thrown_given_up);
     }
 }
 

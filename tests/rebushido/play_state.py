@@ -130,6 +130,13 @@ MEMBERS = {
     'port_training_sweep_off_p1': 'PortTrainingAreas.sweep_kinds[0][2]',
     'port_training_sweep_blade_p2': 'PortTrainingAreas.sweep_kinds[1][0]',
     'port_training_shots_p1': 'PortTrainingAreas.shot_count[0]',
+    'port_training_thrown_p1': 'PortTrainingAreas.thrown_count[0]',
+    'port_training_dirt_p1': 'PortTrainingAreas.dirt_count[0]',
+    'port_training_thrown_guards': 'PortTraining.thrown_guards',
+    'port_training_thrown_let_by': 'PortTraining.thrown_let_by',
+    'object0_kind': 'LooseObject.kind',
+    'object0_can_hit': 'LooseObject.can_hit_fighter',
+    'object0_stuck': 'LooseObject.is_stuck',
 }
 # Two on two's state is duo.c's own structure, which no header shows: its
 # offsets are those duo.c's PORT_DUO_AT holds the build to, members of
