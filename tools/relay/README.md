@@ -354,7 +354,15 @@ address and three times against the 500.
 Limits, all options: 500 rooms in all (then SERVER_FULL); per source IP
 (an IPv6 /64), 3 rooms hosted and 6 created a minute, 30 HELLOs and 10 LISTs
 or WHOAMIs a second, and 5 wrong passwords a minute (then its guests are
-refused for 60 s), and 400 WATCHes and FEEDs a second (`--watch-rate`).
+refused for 60 s), and 400 WATCHes and FEEDs a second (`--watch-rate`);
+for the server as a whole, 50 LISTs answered a second (`--list-rate`), 40
+signatures checked a second (`--verify-rate`), 96 MB of feeds
+(`--feed-bytes`) and 16 MB of one room's (`--room-feed-bytes`), and 3
+matches a day rated for one player on its own report with the other gone
+(`--lone-wins-per-day`; past that, disputed). A WATCH is answered and a
+FEED taken only at the member's own address as the room has it, which
+moves only with a new token, and a ranked nonce holds only from the
+address and port it was given to (docs/NETPLAY.md, section 23).
 Over a limit the server answers RATE_LIMITED at most once a second and drops
 the rest. A room of several's member is let go after 20 s unheard
 (`--member-timeout`), a match beside a room after 120 s with nobody to play

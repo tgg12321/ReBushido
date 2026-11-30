@@ -1076,10 +1076,19 @@ static void port_NetplayTakeChunk(
                  "%u, %u bytes\n",
                  epoch, g_np_rs.frame, size);
     }
+    /* every chunk of one resync says the same of it as its first did:
+     * one that says another size (or frame) is not of it, and its bytes
+     * would fall outside the room that size was given */
+    if (size != g_np_rs.size || count != g_np_rs.count ||
+        port_NetGetWord(in + RESYNC_FRAME) != g_np_rs.frame ||
+        port_NetGetWord(in + RESYNC_AGREED) != g_np_rs.agreed) {
+        return;
+    }
     g_np_rs.had_at = port_NetClock();
     length = chunk + 1 == count ? size - chunk * RESYNC_CHUNK_BYTES
                                 : RESYNC_CHUNK_BYTES;
-    if ((u32)bytes != RESYNC_DATA + length) {
+    if ((u32)bytes != RESYNC_DATA + length ||
+        chunk * RESYNC_CHUNK_BYTES + length > g_np_rs.room_bytes) {
         return;
     }
     if (!port_MapHas(g_np_rs.map, chunk)) {

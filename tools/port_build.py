@@ -138,6 +138,11 @@ MOVOVL_INCLUDES = ['-Imovovl/include', '-Imovovl/sdk/libcd']
 # bytes); frame pointers kept so that a crash can say who called.
 GAME_FLAGS = [f for f in host_tests.COMPILE_FLAGS if f != '-ffunction-sections']
 GAME_FLAGS += ['-malign-data=abi', '-fno-omit-frame-pointer', '-g']
+# Every function the core's code can be called at begins with the
+# instruction that says so (endbr), so that a state from elsewhere can be
+# held to it: a word of it that is an address in the code has to be where
+# a function begins or where a call returns (src/port/state_check.c).
+GAME_FLAGS += ['-fcf-protection=branch']
 # Sony's modules include their library's own header by its name alone.
 GAME_FLAGS += ['-I' + SONY + folder for folder in sorted(SONY_FOLDERS)]
 # The game's files have their warnings off but these, which stop the build

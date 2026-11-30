@@ -230,6 +230,10 @@ extern PortTournament g_port_tournament;
 
 /* ---- what the game calls (under RB_PORT) ---- */
 
+/* A fighter or weapon another PC sent, held to the game's lists: RANDOM
+ * (drawn) where it is none of them. */
+extern u8 port_TournamentFighterFrom(u8 fighter);
+extern u8 port_TournamentWeaponFrom(u8 weapon);
 extern s32 port_TournamentIsOn(void);
 /* A match of the tournament is in play: its select screen or its fights. */
 extern s32 port_TournamentIsPlaying(void);

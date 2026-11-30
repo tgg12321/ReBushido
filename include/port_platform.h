@@ -72,6 +72,9 @@ extern const PortFight *port_QuickFight(void);
  * run's own put back. */
 extern s32 port_FightAsked(PortFight *fight);
 extern void port_HoldFight(const PortFight *fight);
+/* FALSE where `fight` is none --fight could ask for (a fighter, weapon,
+ * stage or mode out of the game's lists): one read from a file. */
+extern s32 port_FightIsOne(const PortFight *fight);
 extern void port_ReleaseFight(void);
 
 /* ---- text (src/port/text.c) ---- */

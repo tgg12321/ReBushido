@@ -944,6 +944,28 @@ static void test_QueueChunk(u64 state, u32 frame, u32 epoch, u32 chunk) {
     test_Queue(out, RESYNC_DATA + length);
 }
 
+/* A chunk of resync `epoch` that says another size, frame or number than
+ * the host's (a host made to write past the room the first chunk gave),
+ * `length` bytes of 0xEE, into the queue. */
+static void test_QueueCrafted(
+    u32 frame, u32 epoch, u32 size, u32 chunk, u32 length) {
+    u8 out[PORT_NET_DATAGRAM_MAX];
+    u64 build = port_StateBuildSum();
+    u32 i;
+
+    port_NetHeader(out, KIND_RESYNC, 0, chunk);
+    port_NetPutWord(out + RESYNC_EPOCH, epoch);
+    port_NetPutWord(out + RESYNC_FRAME, frame);
+    port_NetPutWord(out + RESYNC_AGREED, 0);
+    port_NetPutWord(out + RESYNC_SIZE, size);
+    port_NetPutWord(out + RESYNC_BUILD, (u32)build);
+    port_NetPutWord(out + RESYNC_BUILD + WORD_BYTES, (u32)(build >> WORD_BITS));
+    for (i = 0; i < length; i++) {
+        out[RESYNC_DATA + i] = 0xEE;
+    }
+    test_Queue(out, RESYNC_DATA + length);
+}
+
 /* A guest: the host says a resync at frame 40; this program runs to
  * there and no further, the host's state comes in three chunks (one of
  * them twice), each acknowledged, and is put in; the session goes on from
@@ -970,6 +992,19 @@ static void test_GuestResynced(void) {
     }
     CHECK_EQ(g_np_frame, resync_at);
     test_QueueChunk(host_state, resync_at, 1, 0);
+    /* chunks of the same resync that say it is larger (the last of 8 MB,
+     * far past the room its first chunk gave), or of another frame, or a
+     * length that is not theirs: none is taken */
+    test_QueueCrafted(resync_at, 1, RESYNC_CHUNKS_MAX * RESYNC_CHUNK_BYTES,
+                      RESYNC_CHUNKS_MAX - 1, RESYNC_CHUNK_BYTES);
+    test_QueueCrafted(
+        resync_at, 1, 3 * RESYNC_CHUNK_BYTES, 2, RESYNC_CHUNK_BYTES);
+    test_QueueCrafted(
+        resync_at + 1, 1, RESYNC_TEST_BYTES, 1, RESYNC_CHUNK_BYTES);
+    test_QueueCrafted(resync_at, 1, RESYNC_TEST_BYTES, 2, RESYNC_CHUNK_BYTES);
+    port_NetplayReceive(0);
+    CHECK_EQ(g_np_rs.have, 1);
+    CHECK_EQ(g_np_rs.size, RESYNC_TEST_BYTES);
     test_QueueChunk(host_state, resync_at, 1, 2);
     test_QueueChunk(host_state, resync_at, 1, 2);
     test_QueueChunk(host_state, resync_at, 1, 1);

@@ -440,10 +440,13 @@ static void port_GetTournament(const u8 *in, PortTournamentForm *form) {
     form->pad[1] = (u8)(words[1] >> FORM_SHIFT_1 & BYTE_MASK);
     form->cpu[0] = (u8)(words[1] >> FORM_SHIFT_2 & BYTE_MASK);
     form->cpu[1] = (u8)(words[1] >> FORM_SHIFT_3 & BYTE_MASK);
-    form->fighter[0] = (u8)(words[2] & BYTE_MASK);
-    form->fighter[1] = (u8)(words[2] >> FORM_SHIFT_1 & BYTE_MASK);
-    form->weapon[0] = (u8)(words[2] >> FORM_SHIFT_2 & BYTE_MASK);
-    form->weapon[1] = (u8)(words[2] >> FORM_SHIFT_3 & BYTE_MASK);
+    form->fighter[0] = port_TournamentFighterFrom((u8)(words[2] & BYTE_MASK));
+    form->fighter[1] =
+        port_TournamentFighterFrom((u8)(words[2] >> FORM_SHIFT_1 & BYTE_MASK));
+    form->weapon[0] =
+        port_TournamentWeaponFrom((u8)(words[2] >> FORM_SHIFT_2 & BYTE_MASK));
+    form->weapon[1] =
+        port_TournamentWeaponFrom((u8)(words[2] >> FORM_SHIFT_3 & BYTE_MASK));
     form->dice = words[3];
     form->teams = (u8)(words[0] >> FORM_SHIFT_3 & BYTE_MASK);
     form->partner_pad[0] = (u8)(words[FORM_PARTNERS] & BYTE_MASK);
@@ -453,13 +456,14 @@ static void port_GetTournament(const u8 *in, PortTournamentForm *form) {
         (u8)(words[FORM_PARTNERS] >> FORM_SHIFT_2 & BYTE_MASK);
     form->partner_cpu[1] =
         (u8)(words[FORM_PARTNERS] >> FORM_SHIFT_3 & BYTE_MASK);
-    form->partner_fighter[0] = (u8)(words[FORM_PARTNER_PICKS] & BYTE_MASK);
-    form->partner_fighter[1] =
-        (u8)(words[FORM_PARTNER_PICKS] >> FORM_SHIFT_1 & BYTE_MASK);
-    form->partner_weapon[0] =
-        (u8)(words[FORM_PARTNER_PICKS] >> FORM_SHIFT_2 & BYTE_MASK);
-    form->partner_weapon[1] =
-        (u8)(words[FORM_PARTNER_PICKS] >> FORM_SHIFT_3 & BYTE_MASK);
+    form->partner_fighter[0] =
+        port_TournamentFighterFrom((u8)(words[FORM_PARTNER_PICKS] & BYTE_MASK));
+    form->partner_fighter[1] = port_TournamentFighterFrom(
+        (u8)(words[FORM_PARTNER_PICKS] >> FORM_SHIFT_1 & BYTE_MASK));
+    form->partner_weapon[0] = port_TournamentWeaponFrom(
+        (u8)(words[FORM_PARTNER_PICKS] >> FORM_SHIFT_2 & BYTE_MASK));
+    form->partner_weapon[1] = port_TournamentWeaponFrom(
+        (u8)(words[FORM_PARTNER_PICKS] >> FORM_SHIFT_3 & BYTE_MASK));
 }
 
 /* The host of a match of four seats its guests at the pads of their parts

@@ -59,6 +59,14 @@ static s32 port_TournamentPartnerCpu(
                PORT_TOURNAMENT_PADS;
 }
 
+u8 port_TournamentFighterFrom(u8 fighter) {
+    return fighter < CHARACTER_COUNT ? fighter : PORT_TOURNAMENT_RANDOM;
+}
+
+u8 port_TournamentWeaponFrom(u8 weapon) {
+    return weapon < WEAPON_ID_COUNT ? weapon : PORT_TOURNAMENT_RANDOM;
+}
+
 s32 port_TournamentIsOn(void) {
     return g_port_tournament.phase != PORT_TOURNAMENT_OFF;
 }

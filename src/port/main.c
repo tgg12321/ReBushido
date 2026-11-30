@@ -157,6 +157,9 @@ static const char g_port_usage[] =
     "                 replay not played\n"
     "  --replay-from-boot   ... from power on (its lead-in), as another\n"
     "                 build plays it, even on this one\n"
+    "  --replay-trust   ... from its start, as this PC's own, where another\n"
+    "                 run on this PC wrote it (tests; a replay this PC did\n"
+    "                 not write is otherwise played from power on)\n"
     "  --replay-differ N   ... and inputs N on (30) from power on changed, as\n"
     "                 a game that went otherwise would have them (a test)\n"
     "  --whole-state  save and put back every byte of the state, not only\n"
@@ -562,6 +565,7 @@ s32 port_Main(s32 argc, char **argv) {
     port_MapMemory();
     if (argc > 0) {
         port_LoadOwnNames(argv[0]);
+        port_SetReplayKeyFolder(argv[0]);
     }
     for (i = 1; i < argc; i++) {
         const char *word = argv[i];
@@ -575,6 +579,8 @@ s32 port_Main(s32 argc, char **argv) {
             port_SetCardsOff();
         } else if (port_TextsEqual(word, "--replay-from-boot")) {
             port_SetReplayFromBoot(1);
+        } else if (port_TextsEqual(word, "--replay-trust")) {
+            port_SetReplayTrust(1);
         } else if (port_TextsEqual(word, "--fight-cpu")) {
             port_FightBothCpu();
         } else if (port_TextsEqual(word, "--cpu") && has_value) {

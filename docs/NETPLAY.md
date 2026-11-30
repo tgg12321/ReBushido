@@ -3098,3 +3098,120 @@ a member who comes in after a tournament began reads it whole, but a
 member who comes in playing may be paired by the server with one of the
 board's two before his program has read the board (a second at most);
 the host then counts nothing of that match.
+
+
+## 23. A state from elsewhere
+
+A snapshot (section 7) is the game's memory, the port's variables of the
+state, the top of the game's stack and its stack pointer. Put in, the
+switch of stacks (`fiber.c`) returns off the stack it holds, and the game
+reads and writes through whatever addresses its memory holds; the program
+sits at a fixed address. A snapshot made by somebody else is therefore a
+way to make this program run what he likes (the review of 2026-11-30,
+`tmp/review/REVIEW.md`, section 3, item 1). Three paths brought one in:
+a resync's state from the session's host (section 21), a spectator's
+start from a room's host (section 16), and a replay's file (`STRT`).
+
+**Replays' files.** A start is put in only from a file this program
+wrote itself. Each replay written ends, after `END`, with a chunk `OWN `:
+BLAKE2b keyed by the program's own key of every byte before it. The key
+is 32 random bytes in `rebushido-replays.key` beside the program, made
+the first time one is needed (written beside and renamed, then read
+again, so that runs side by side agree on one); every run of one program
+has the same, wherever it is run from. Any other file, one from another
+PC, an uploaded dispute's (`tools/relay/disputes.py`), or one whose mark
+is not right, is played from power on, by its lead-in (the inputs from
+power on, the setup, the fight asked for, the cards), never from a state
+another made; one with no lead-in, or with a resync in it (`RSYN`, which
+has none), is not played (*recorded on another PC, which is played from
+power on, and ...*). `--replay-trust` puts in the start of any file, for
+tests of replays another run of the same build wrote; never for a file
+from elsewhere. The lead-in's fight (`LEAD_FIGHT`) is held to the game's
+lists (`port_FightIsOne`: stage, mode, fighters and weapons in range), and
+its other counts to their chunks' sizes by division, so that no count
+made to wrap a product round passes.
+
+**The network's.** A resync's state and a spectator's start cannot be had
+otherwise, so each is held, before it is put in (`port_ReplayLoadServedHow`,
+the one place both pass), to what this program's own could be
+(`src/port/state_check.c`, `port_StateCheckForeign`); one that is not is
+refused (`replay: the match's start is refused: ...`), and the session ends
+on the desync, or the spectator waits for the next start, as before either
+could be put in:
+
+- the stack pointer is within the stack the snapshot holds, on a word,
+  with room for the switch's frame, and every byte below it is 0;
+- the switch's frame returns where every switch out of the game returns,
+  and on Windows its thread's record is the game stack's own (taken at
+  the first switch: `g_port_fiber_fixed`);
+- every word of the stack above that is an address in the core's code is
+  where a call returns or where a function begins;
+- every word of the port's variables (`data`, `bss`) that is an address in
+  the core's code is where a function begins, and none is an address in
+  the game's stack. The core is compiled with `-fcf-protection=branch`
+  (`tools/port_build.py`), so every function that can be called by its
+  address begins with `endbr`, which says so.
+
+The console's memory and the port's buffers of primitives are not read
+for addresses: they hold the GPU's packets, whose tags (a count of words
+over 24 bits of an address) fall among the code's addresses by the
+hundred (measured on a resync's state: 265 words), and the stack the port's
+own pointers to its variables outside the state, so that no range of the
+program's memory can be refused as an address. What the checks cannot
+hold is the game's own code led astray by memory made for it (a pointer
+of its RAM that it writes through); they make an attack a matter of the
+game's logic rather than of a return address or a function pointer.
+
+**Bounds.** A resync's chunk is taken only where it says the size, frame
+and agreed frame its resync's first chunk said, and is written only
+within the room that size was given (`port_NetplayTakeChunk`): a chunk
+saying a larger size of the same resync wrote past the room before. A
+start's `DISC` and `PIEC` counts are held to their chunks' sizes by
+division, and a piece only within the start. A tournament's fighters and
+weapons from another PC (`port_TournamentFighterFrom`) are the game's or
+drawn. `tests/port/netplay.c` sends chunks of a larger size, of another
+frame and of another length within a resync and holds that none is taken;
+`tests/port/state_check.c` holds every rule above, and a thousand
+snapshots made by changing words of a good one at random, each judged as
+the rules say.
+
+**The lobby** (`tools/relay/`), the same day:
+
+- a `WATCH` is answered only where it comes from the member's own address
+  as the room has it, and the answer goes there; a member's address moves
+  (its router's mapping) only with a new token, given to the new address
+  in the `ROSTER` that answers (the old one holds 5 s from the new address
+  alone), so that whoever points a member at another's address loses it.
+  Before, a spoofed `WATCH` drew up to 16 KB of the start to any address,
+  85 times its size;
+- a `FEED` is taken only from the match's host's own address, and its
+  acknowledgement goes there;
+- `LIST` answers (up to 69 times their request) are under a budget of the
+  server's (`--list-rate`, 50 a second) besides each address's;
+- the ranked ladder's nonce is of the address and port it was given to:
+  a signed request from any other is `STALE` before its signature is
+  checked, and the checks have a budget of the server's (`--verify-rate`,
+  40 a second), so that no flood of made-up sources and keys can take the
+  one thread every room runs on;
+- the feeds' starts and inputs are under `--feed-bytes` (96 MB) in all and
+  `--room-feed-bytes` (16 MB) a room;
+- a match rated on one report, the other gone quiet, is so at most
+  `--lone-wins-per-day` (3) times a day for one player; past that it is
+  disputed, and the replays settle it.
+
+`tools/relay/test_relay.py` holds each: a watch and a feed from another
+address unanswered, a stranger's answer smaller than its watch, a member
+moved (its new token, the old one refused from the old address), a feed
+past the room's budget, a nonce from another port `STALE`, thirty keys'
+signed requests at once under `--verify-rate 5`, a second lone win in a
+day disputed. The shipped clients need nothing new: each already sends its
+`WATCH`, `FEED` and room's `STAY` from one socket and takes its token from
+every `ROSTER`.
+
+**What is left.** The lobby is not authenticated to the client (a
+`STATE` is taken by its source address alone), and a locked room's
+verifier goes to the server in the host's `HELLO` as it is, so that one
+who sees the host's traffic can enter the room: both want the server's key
+pinned in the client and a key exchange, a change of protocol on both
+sides. A memory card's image another sends (a session's host's cards) is
+the game's own code's to read, as a card's is on the console.

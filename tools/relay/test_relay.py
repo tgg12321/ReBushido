@@ -710,7 +710,8 @@ def test_group_feed(server):
     """A match's feed, from its host, to a spectator who comes in the middle."""
     a, b, c, match, host, guest = test_group_meeting(server)
     code, ticket = match["code"], match["ticket"]
-    feeder = Client(server)
+    feeder = a.client
+    feeder.drain()
     settings = bytes(range(64))
     start = os.urandom(2500)
     feeder.send(rc.feed_settings(code, ticket, settings))
@@ -718,6 +719,12 @@ def test_group_feed(server):
     check(ack and rc.parse_feed_ack(ack)["settings"], "the settings not taken")
     feeder.send(rc.feed_settings(code, bytes(16), settings))
     check(feeder.recv(rc.K_FEED_ACK, 0.3) is None, "a feed of a wrong ticket was taken")
+    # the right ticket from another address than the host's own: no ack
+    # anywhere (a FEED from a forged address is not answered)
+    elsewhere = Client(server)
+    elsewhere.send(rc.feed_settings(code, ticket, settings))
+    check(elsewhere.recv(rc.K_FEED_ACK, 0.3) is None and feeder.recv(rc.K_FEED_ACK, 0.3) is None,
+          "a feed from another address than its host's was taken")
     # a spectator before the start: nothing yet
     c.stay()
     c.client.send(rc.watch(c.code, c.token, code))
@@ -769,12 +776,69 @@ def test_group_feed(server):
     check(end["part"] == rc.P_END and end["frame"] == 800 and end["winner"] == rc.W_SECOND, "the end: %r" % end)
     stranger = Client(server)
     stranger.send(rc.watch(c.code, bytes(16), code))
-    scene = rc.parse_scene(stranger.recv(rc.K_SCENE))
+    reply = stranger.recv(rc.K_SCENE)
+    scene = rc.parse_scene(reply)
     check(scene["part"] == rc.P_NONE and scene["why"] == 3, "a stranger watched: %r" % scene)
+    sent = len(rc.watch(c.code, bytes(16), code))
+    check(len(reply) < sent, "a stranger's answer is %d bytes, its WATCH %d" % (len(reply), sent))
+    # a member's token from another address (a WATCH with a forged
+    # source): nothing is sent, to it or to the member
+    c.client.drain()
+    stranger.send(rc.watch(c.code, c.token, code))
+    check(stranger.recv(rc.K_SCENE, 0.3) is None and c.client.recv(rc.K_SCENE, 0.3) is None,
+          "a WATCH from another address than the member's was answered")
     # the match over, its feed is kept a while for those still watching
     a.say(rc.A_RESULT, number=match["number"], arg=rc.W_SECOND)
     c.client.send(rc.watch(c.code, c.token, code, 600, 800, True, {0, 1, 2}))
     check(rc.parse_scene(c.client.recv(rc.K_SCENE))["part"] == rc.P_END, "the feed of a match over")
+
+
+def test_group_moved(server):
+    """A member heard from another address (its router's mapping changed) is
+    given a new token there; the old token is no longer taken from the old
+    address, so a member cannot point the room's answers at another's
+    address and keep its place."""
+    a, b = open_group(server, rc.RULE_OFF, ("Akio", "Bin"))
+    old = b.token
+    moved = Client(server)
+    b.client, before = moved, b.client
+    r = b.stay()
+    check(r["status"] == 1 and r["token"] != old, "a moved member's token: %r" % r["name"])
+    # (from the new address, the old token holds a moment: datagrams on the way)
+    b.token, new = old, b.token
+    check(b.stay()["status"] == 1, "the old token from the new address at once")
+    b.token = new
+    b.client = before
+    b.token = old
+    check(b.stay()["status"] == rc.E_NO_ROOM, "the old token from the old address")
+    b.client, b.token = moved, new
+    check(b.stay()["status"] == 1, "the new token from the new address")
+
+
+def test_feed_budget():
+    """The server keeps at most --room-feed-bytes of a room's feeds."""
+    server = Server("--rooms-per-ip", "1000", "--hello-rate", "100000", "--watch-rate", "100000",
+                    "--room-feed-bytes", "3000", v6=False)
+    try:
+        a, b, c, match, host, guest = test_group_meeting(server)
+        code, ticket = match["code"], match["ticket"]
+        a.client.drain()
+        start = os.urandom(5000)
+        a.client.send(rc.feed_start(code, ticket, 600, start, 0))
+        check(a.client.recv(rc.K_FEED_ACK, 0.3) is None, "a start past the room's budget was taken")
+        small = os.urandom(2000)
+        a.client.send(rc.feed_start(code, ticket, 600, small, 0))
+        ack = a.client.recv(rc.K_FEED_ACK)
+        check(ack is not None and rc.parse_feed_ack(ack)["chunks"] == {0}, "a start within the budget")
+        a.client.send(rc.feed_inputs(code, ticket, 600, bytes(8) * 120))
+        ack = rc.parse_feed_ack(a.client.recv(rc.K_FEED_ACK))
+        check(ack["next"] == 720, "inputs within the budget: %r" % ack)
+        a.client.send(rc.feed_inputs(code, ticket, 720, bytes(8) * 120))
+        ack = rc.parse_feed_ack(a.client.recv(rc.K_FEED_ACK))
+        check(ack["next"] == 720, "inputs past the room's budget were taken: %r" % ack)
+        server.stop()
+    finally:
+        server.kill()
 
 
 def test_group_refusals(server):
@@ -935,7 +999,8 @@ def test_group_four_feed(server):
     a, spectator = members[0], members[4]
     match = a.stay()["match"]
     code, ticket = match["code"], match["ticket"]
-    feeder = Client(server)
+    feeder = a.client
+    feeder.drain()
     feeder.send(rc.feed_settings(code, ticket, bytes(64)))
     feeder.recv(rc.K_FEED_ACK)
     start = os.urandom(1500)
@@ -980,6 +1045,7 @@ def groups_server():
         test_group_winner_stays(server)
         test_group_sides(server)
         test_group_feed(server)
+        test_group_moved(server)
         test_group_refusals(server)
         test_group_four_fixed(server)
         test_group_four_winner(server)
@@ -1269,7 +1335,8 @@ def ranked_server(state, *more):
                   "--ranked-rate", "100000", "--signed-rate", "100000", "--query-rate", "100000",
                   "--hello-rate", "100000", "--watch-rate", "100000", "--ranked-widen", "0", "--ranked-ping-widen",
                   "0", "--gone-timeout", "1.5", "--report-wait", "0.5", "--report-timeout", "3",
-                  "--ranked-pair-per-day", "2", "--backup-every", "1", "--backups-keep", "2", *more, v6=False)
+                  "--ranked-pair-per-day", "2", "--backup-every", "1", "--backups-keep", "2",
+                  "--lone-wins-per-day", "1", *more, v6=False)
 
 
 def set_rating(state, player, rating, rd=60.0):
@@ -1513,6 +1580,17 @@ def test_ranked_leaver(server, state):
     out = i.outcome(mi["match"], 6.0)
     check(out is not None and out["state"] == ladder.M_RATED and out["winner"] == ladder.WON_FIRST,
           "the gone player's match: %r" % (out and ladder.STATE_NAMES.get(out["state"])))
+    # ... and again, with another who goes quiet: past --lone-wins-per-day
+    # (1 here) a win on one report alone is disputed, not rated
+    i2 = Player(server, "Jiro")
+    i2.say(ladder.A_NAME)
+    set_rating(state, i2, i.hello()["rating"])
+    mi, _ = matched_pair(i, i2)
+    i.report(mi["match"], ladder.WON_FIRST if i.last["role"] == 1 else ladder.WON_SECOND,
+             reason=ladder.R_OTHER_LEFT)
+    out = i.outcome(mi["match"], 6.0)
+    check(out is not None and out["state"] == ladder.M_DISPUTED,
+          "a second lone win in a day: %r" % (out and ladder.STATE_NAMES.get(out["state"])))
     # one report; the other still there and saying nothing of it
     k, m = Player(server, "Kei"), Player(server, "Mai")
     for p in (k, m):
@@ -1645,9 +1723,41 @@ def test_ranked_limits(state):
             reply = flood.client.recv(ladder.K_RANKED, 0.3)
             signed.append(rc.parse_ranked(reply)["status"] if reply else None)
         check(signed.count(ladder.E_RATE_LIMITED) + signed.count(None) >= 3, "12 signed at once: %r" % signed)
+        # a nonce given to one address, used from another (a forged
+        # source): STALE before its signature is checked
+        time.sleep(2.5)
+        nonce = flood.hello()["nonce"]
+        forger = Client(server)
+        forger.send(rc.rank(ladder.A_NAME, flood.me, nonce=nonce, name="Flood", setup=RANKED_SETUP))
+        reply = forger.recv(ladder.K_RANKED)
+        check(reply is not None and rc.parse_ranked(reply)["status"] == ladder.E_STALE,
+              "a nonce from another address: %r" % (reply and rc.parse_ranked(reply)["name"]))
+        check(rc.parse_ranked(reply)["nonce"] != nonce, "the forger's address was given the other's nonce")
         server.stop()
     finally:
         server.kill()
+    # the server's own budget of signatures checked, whatever the keys
+    # and addresses: many keys, each with its own nonce, at once
+    budget_state = state + "-budget"
+    server = Server("--state", budget_state, "--identities-per-day", "1000", "--ranked-rate", "100000",
+                    "--signed-rate", "100000", "--verify-rate", "5", v6=False)
+    try:
+        keys = [Player(server, "Many%d" % i) for i in range(30)]
+        for k in keys:
+            k.nonce = k.hello()["nonce"]
+        for k in keys:
+            k.client.send(rc.rank(ladder.A_NAME, k.me, nonce=k.nonce, name=k.name, setup=RANKED_SETUP))
+        answers = []
+        for k in keys:
+            reply = k.client.recv(ladder.K_RANKED, 0.5)
+            answers.append(rc.parse_ranked(reply)["status"] if reply else None)
+        refused = answers.count(ladder.E_RATE_LIMITED) + answers.count(None)
+        check(refused >= 18 and answers.count(1) >= 5,
+              "30 keys' signed requests at once with --verify-rate 5: %r" % answers)
+        server.stop()
+    finally:
+        server.kill()
+        shutil.rmtree(budget_state, ignore_errors=True)
     # the same address: not paired, where the server is a public one's
     other_state = state + "-one-address"
     server = Server("--state", other_state, "--identities-per-day", "10", v6=False)
@@ -2072,7 +2182,7 @@ def limits_relay():
 def main():
     start = time.monotonic()
     tests = [main_server, groups_server, fours_server, limits_default, limits_creations, limits_server_full,
-             limits_wrong_passwords, limits_relay, ranked_server_tests]
+             limits_wrong_passwords, limits_relay, test_feed_budget, ranked_server_tests]
     for test in tests:
         try:
             test()

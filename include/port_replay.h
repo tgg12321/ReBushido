@@ -231,6 +231,13 @@ extern s32 port_ReplayIsPlaying(void);
  * as a game that went otherwise there would have it, for a test of what a
  * playback says then (tools/port_replay.py). */
 extern void port_SetReplayFromBoot(s32 on);
+/* --replay-trust: a replay's start is put in from any file, not only from
+ * one this PC wrote (rebushido-replays.key): for tests of replays another
+ * run made. Never for a file from elsewhere. */
+extern void port_SetReplayTrust(s32 on);
+/* The folder of the program's own key for its replays (its path on the
+ * command line, `program`): beside it. */
+extern void port_SetReplayKeyFolder(const char *program);
 extern void port_SetReplayDiffer(u32 input);
 
 /* What the player asks of a playback. */

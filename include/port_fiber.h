@@ -68,6 +68,12 @@ typedef __UINTPTR_TYPE__ PortAddress;
 
 /* The switch itself, written in assembly in src/port/fiber.c. */
 extern void port_FiberSwitch(PortAddress *save, PortAddress load);
+/* What every switch out of the game's stack leaves the same in its frame:
+ * the thread's record (Windows), then the address the switch returns to;
+ * known once the game has first switched out. A state from elsewhere is
+ * held to it (src/port/state_check.c). */
+extern PortAddress g_port_fiber_fixed[PORT_FIBER_TIB_WORDS + 1];
+extern s32 g_port_fiber_fixed_known;
 
 /* What lies below the stack pointer as it is called, from
  * `bottom` up, cleared (fiber.c): assembly, so that nothing of its own

@@ -54,6 +54,23 @@ extern void crypto_blake2b(
 /* Bytes of a secret cleared where the compiler cannot leave them. */
 extern void crypto_wipe(void *secret, PortSize size);
 
+/* BLAKE2b keyed, a piece at a time: Monocypher's own context, as its
+ * header lays it out (a local of the caller's; config/port_layout.txt). */
+typedef struct {
+    u64 hash[8];
+    u64 input_offset[2];
+    u64 input[16];
+    PortSize input_index;
+    PortSize hash_size;
+} crypto_blake2b_ctx;
+
+extern void crypto_blake2b_keyed_init(
+    crypto_blake2b_ctx *ctx, PortSize hash_size, const u8 *key,
+    PortSize key_size);
+extern void crypto_blake2b_update(
+    crypto_blake2b_ctx *ctx, const u8 *message, PortSize message_size);
+extern void crypto_blake2b_final(crypto_blake2b_ctx *ctx, u8 *hash);
+
 #if !defined(__x86_64__)
 /* What a 32-bit compiler calls for Monocypher's one `%` of two 64-bit
  * numbers (its Argon2, which the port never calls): the port's own, as

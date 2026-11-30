@@ -37,6 +37,7 @@
 #include "port_deflate.h"
 #include "port_disc.h"
 #include "port_host.h"
+#include "port_monocypher.h"
 #include "port_net.h"
 #include "port_png.h"
 #include "port_ranked.h"
@@ -161,6 +162,18 @@
  * the same, then the state put in, as a spectator's start is (SERV, PIEC,
  * STRT, DISC, END); one chunk each, in their order */
 #define TAG_RESYNC TAG('R', 'S', 'Y', 'N')
+/* After END, last: this PC's own mark (OWN_KEY_FILE): BLAKE2b keyed by the
+ * PC's own key of every byte before it. A file with it is one this PC
+ * wrote, whose start may be put in as it is; any other is played from
+ * power on, never from a state another made (state_check.c). */
+#define TAG_OWN TAG('O', 'W', 'N', ' ')
+#define OWN_KEY_FILE "rebushido-replays.key"
+#define OWN_KEY_BYTES 32
+#define OWN_MARK_BYTES 32
+#define OWN_READ_BYTES 0x10000
+/* a run's own name for the key it makes: the key's file and four letters */
+#define OWN_PART_MORE 16
+#define OWN_LETTERS 16
 /* a spectators' start told as the difference from a state they have
  * (docs/NETPLAY.md, section 21): its frame, hash and the difference */
 #define TAG_BASE TAG('B', 'A', 'S', 'E')
@@ -644,6 +657,9 @@ static struct {
 
 /* --replay-from-boot and --replay-differ (port_replay.h) */
 static s32 g_from_boot_asked;
+/* --replay-trust: every file's start put in as this PC's own (a test's
+ * replays made by other runs, on this PC) */
+static s32 g_trust_replays;
 static u32 g_differ_asked = NONE;
 
 void (*g_port_replay_wait_hook)(void);
@@ -1592,6 +1608,175 @@ static s32 port_AppendChunk(s32 file, u32 tag, const void *bytes, u32 size) {
            (size == 0 || port_HostAppend(file, bytes, size));
 }
 
+/* ---- this PC's own replays ---- */
+
+static u8 g_own_key[OWN_KEY_BYTES];
+/* Where OWN_KEY_FILE is: beside the program (port_SetReplayKeyFolder), so
+ * that every run of one program has the same, wherever it is run from. */
+static char g_own_key_path[PORT_REPLAY_PATH_BYTES] = OWN_KEY_FILE;
+
+/* The key's file beside `program` (port_replay.h). */
+void port_SetReplayKeyFolder(const char *program) {
+    u32 end = 0;
+    u32 i;
+
+    for (i = 0; program[i] != 0; i++) {
+        if (program[i] == '/' || program[i] == '\\') {
+            end = i + 1;
+        }
+    }
+    if (end + sizeof(OWN_KEY_FILE) > sizeof(g_own_key_path)) {
+        return;
+    }
+    for (i = 0; i < end; i++) {
+        g_own_key_path[i] = program[i];
+    }
+    for (i = 0; i < sizeof(OWN_KEY_FILE); i++) {
+        g_own_key_path[end + i] = OWN_KEY_FILE[i];
+    }
+}
+
+/* The key as its file holds it now: FALSE where it holds none. */
+static s32 port_ReplayReadOwnKey(void) {
+    s32 file = port_HostOpen(g_own_key_path);
+    s32 ok;
+
+    if (file < 0) {
+        return FALSE;
+    }
+    ok = port_HostFileSize(file) == OWN_KEY_BYTES &&
+         port_HostReadAt(file, 0, g_own_key, OWN_KEY_BYTES) == OWN_KEY_BYTES;
+    port_HostClose(file);
+    return ok;
+}
+
+/* The PC's own key, read from its file each time (runs of the program side
+ * by side agree on the one file), or made there where there is none:
+ * written beside and given its name, then read again, so that of two runs
+ * that made one at once both take the one that stayed. FALSE where there
+ * is none (a replay is then never this PC's own, and plays from power
+ * on). */
+static s32 port_ReplayOwnKey(void) {
+    char part[PORT_REPLAY_PATH_BYTES + OWN_PART_MORE];
+    u8 made[OWN_KEY_BYTES];
+    s32 file;
+    u32 i;
+
+    if (port_ReplayReadOwnKey()) {
+        return TRUE;
+    }
+    if (!port_HostRandom(made, OWN_KEY_BYTES)) {
+        return FALSE;
+    }
+    for (i = 0; g_own_key_path[i] != 0; i++) {
+        part[i] = g_own_key_path[i];
+    }
+    /* a name of its own for each run's */
+    part[i++] = '.';
+    part[i++] = (char)('a' + made[0] % OWN_LETTERS);
+    part[i++] = (char)('a' + made[1] % OWN_LETTERS);
+    part[i++] = (char)('a' + made[2] % OWN_LETTERS);
+    part[i++] = (char)('a' + made[3] % OWN_LETTERS);
+    part[i] = 0;
+    file = port_HostCreate(part);
+    if (file < 0) {
+        return FALSE;
+    }
+    if (!port_HostAppend(file, made, OWN_KEY_BYTES)) {
+        port_HostClose(file);
+        port_HostRemove(part);
+        return FALSE;
+    }
+    port_HostClose(file);
+    if (!port_HostRename(part, g_own_key_path)) {
+        port_HostRemove(part);
+    }
+    crypto_wipe(made, sizeof(made));
+    if (!port_ReplayReadOwnKey()) {
+        return FALSE;
+    }
+    port_Log("replay: this PC's own key is %s (it marks the replays this "
+             "program writes as its own)\n",
+             g_own_key_path);
+    return TRUE;
+}
+
+/* The mark of `size` bytes, or of the file `file`'s first `size`. */
+static void port_ReplayOwnMark(const u8 *bytes, s32 file, u32 size, u8 *mark) {
+    static u8 piece[OWN_READ_BYTES];
+    crypto_blake2b_ctx context;
+    u32 at;
+
+    crypto_blake2b_keyed_init(
+        &context, OWN_MARK_BYTES, g_own_key, OWN_KEY_BYTES);
+    for (at = 0; at < size; at += OWN_READ_BYTES) {
+        u32 count = size - at < OWN_READ_BYTES ? size - at : OWN_READ_BYTES;
+
+        if (bytes != NULL) {
+            crypto_blake2b_update(&context, bytes + at, count);
+        } else {
+            port_HostReadAt(file, at, piece, count);
+            crypto_blake2b_update(&context, piece, count);
+        }
+    }
+    crypto_blake2b_final(&context, mark);
+}
+
+/* The file at `path`, whole, marked as this PC's own: FALSE where it
+ * could not be (no key is not a failure: the file is left unmarked). */
+static s32 port_ReplayMarkOwn(const char *path) {
+    u8 chunk[CHUNK_HEAD_BYTES + OWN_MARK_BYTES];
+    u32 size;
+    s32 file;
+    s32 ok;
+
+    if (!port_ReplayOwnKey()) {
+        return TRUE;
+    }
+    file = port_HostOpen(path);
+    if (file < 0) {
+        return FALSE;
+    }
+    size = port_HostFileSize(file);
+    port_PutWord(chunk, TAG_OWN);
+    port_PutWord(chunk + WORD_BYTES, OWN_MARK_BYTES);
+    port_ReplayOwnMark(NULL, file, size, chunk + CHUNK_HEAD_BYTES);
+    port_HostClose(file);
+    file = port_HostOpenReadWrite(path);
+    if (file < 0) {
+        return FALSE;
+    }
+    /* (at the end: a file opened to be read and written is written at
+     * where it is told) */
+    ok = port_HostWriteAt(file, size, chunk, sizeof(chunk));
+    port_HostClose(file);
+    return ok;
+}
+
+/* The bytes of a replay's file before its own mark, where it has this
+ * PC's (0: none, or not this PC's). */
+static u32 port_ReplayOwnSize(const u8 *bytes, u32 size) {
+    u8 mark[OWN_MARK_BYTES];
+    u32 body;
+    u32 i;
+    u8 differ = 0;
+
+    if (size < HEAD_BYTES + CHUNK_HEAD_BYTES + OWN_MARK_BYTES ||
+        !port_ReplayOwnKey()) {
+        return 0;
+    }
+    body = size - CHUNK_HEAD_BYTES - OWN_MARK_BYTES;
+    if (port_GetWord(bytes + body) != TAG_OWN ||
+        port_GetWord(bytes + body + WORD_BYTES) != OWN_MARK_BYTES) {
+        return 0;
+    }
+    port_ReplayOwnMark(bytes, -1, body, mark);
+    for (i = 0; i < OWN_MARK_BYTES; i++) {
+        differ |= (u8)(mark[i] ^ bytes[body + CHUNK_HEAD_BYTES + i]);
+    }
+    return differ == 0 ? body : 0;
+}
+
 /* A name for the file in the folder that no other has. */
 static void port_ReplayName(char *path, u32 room) {
     const char *mode = g_rec.mode >= 0 && g_rec.mode < MODE_WORDS
@@ -1682,14 +1867,25 @@ static s32 port_ReplayFightWords(u32 *words) {
 
 /* ... and out of them, held for a playback from power on (NULL words:
  * none, this run's own fight not started either). */
+/* The fight of a lead-in's words: FALSE where it is none the game has. */
+static s32 port_ReplayFightOf(const u32 *words, PortFight *out);
+
 static void port_ReplayHoldFight(const u32 *words) {
     PortFight fight;
-    s32 side;
 
-    if (words == NULL) {
+    if (words == NULL || !port_ReplayFightOf(words, &fight)) {
         port_HoldFight(NULL);
         return;
     }
+    port_HoldFight(&fight);
+}
+
+/* The fight of a lead-in's words, into `out`: FALSE where it is none the
+ * game has (port_FightIsOne). */
+static s32 port_ReplayFightOf(const u32 *words, PortFight *out) {
+    PortFight fight;
+    s32 side;
+
     fight.mode = (s32)words[FIGHT_MODE];
     fight.stage = (s32)words[FIGHT_STAGE];
     fight.has_partners = (s32)words[FIGHT_HAS_PARTNERS];
@@ -1700,7 +1896,8 @@ static void port_ReplayHoldFight(const u32 *words) {
         fight.partner_roster[side] = (s32)words[FIGHT_PARTNER_ROSTER + side];
         fight.partner_weapon[side] = (s32)words[FIGHT_PARTNER_WEAPON + side];
     }
-    port_HoldFight(&fight);
+    *out = fight;
+    return port_FightIsOne(&fight);
 }
 
 /* The setup held, as a session holds the host's. */
@@ -2318,6 +2515,7 @@ static void port_ReplayWrite(void) {
     }
     ok &= port_AppendChunk(file, TAG_END, NULL, 0);
     port_HostClose(file);
+    ok = ok && port_ReplayMarkOwn(part);
     if (!ok || !port_HostRename(part, path)) {
         port_Log("replay: %s cannot be written\n", path);
         port_HostRemove(part);
@@ -3073,6 +3271,16 @@ static s32 port_ReplayLoadServedHow(
     *frame = port_GetWord(serve + WORD_BYTES);
     hash = port_GetWord(serve + 2 * WORD_BYTES) |
            ((u64)port_GetWord(serve + 3 * WORD_BYTES) << WORD_BITS);
+    {
+        /* another program's: held to what this one's could be first */
+        char why[PORT_REPLAY_WHY_BYTES];
+
+        if (!port_StateCheckForeign(g_play.start, why, sizeof(why))) {
+            port_Log("replay: the match's start is refused: %s\n", why);
+            port_StateForget(g_play.start);
+            return FALSE;
+        }
+    }
     port_ReplayKeep(TRUE);
     port_StateLoad(g_play.start);
     port_ReplayKeep(FALSE);
@@ -4134,10 +4342,11 @@ static s32 port_ReplayLeadPlayable(
 static s32 port_ReplayPlayableHow(
     const u8 *bytes, u32 size, char *why, u32 room, s32 *from_boot) {
     char lead_why[PORT_REPLAY_WHY_BYTES];
-    s32 same = port_ReplayPlayable(bytes, size, why, room);
+    u32 own = port_ReplayOwnSize(bytes, size);
+    s32 same = port_ReplayPlayable(bytes, own != 0 ? own : size, why, room);
 
     *from_boot = FALSE;
-    if (same && !g_from_boot_asked) {
+    if (same && !g_from_boot_asked && (own != 0 || g_trust_replays)) {
         return TRUE;
     }
     if (port_ReplayLeadPlayable(bytes, size, lead_why, sizeof(lead_why))) {
@@ -4146,6 +4355,15 @@ static s32 port_ReplayPlayableHow(
             port_ReplayText(why, room, "another build's: played from power on");
         }
         return TRUE;
+    }
+    if (same && !g_from_boot_asked) {
+        /* another PC's: its start is a state another program made, which
+         * could make this one run anything; from power on, or not at all */
+        port_ReplayText(why, room,
+                        "recorded on another PC, which is played from power "
+                        "on, and %s",
+                        lead_why);
+        return FALSE;
     }
     if (same) {
         /* --replay-from-boot, and it cannot be */
@@ -4379,11 +4597,18 @@ static s32 port_ReplayUnpackStartInto(
             start + WORD_BYTES, start_size - WORD_BYTES, raw_room, raw)) {
         return FALSE;
     }
+    /* (each count held to its chunk's size by division: one made to
+     * wrap a product round would pass) */
     if (!port_FindChunk(bytes, size, TAG_DISC, &disc, &disc_size) ||
         disc_size < WORD_BYTES ||
-        disc_size < WORD_BYTES + port_GetWord(disc) * MATCH_BYTES ||
+        port_GetWord(disc) > (disc_size - WORD_BYTES) / MATCH_BYTES ||
         !port_ReplayRefill(
             raw_room, raw, disc + WORD_BYTES, port_GetWord(disc))) {
+        return FALSE;
+    }
+    if (pieces_size < WORD_BYTES || port_GetWord(pieces) > PIECES_MAX ||
+        port_GetWord(pieces) >
+            (pieces_size - WORD_BYTES) / (PIECE_NAME_BYTES + WORD_BYTES)) {
         return FALSE;
     }
     count = port_GetWord(pieces);
@@ -4407,12 +4632,16 @@ static s32 port_ReplayUnpackStartInto(
 
             port_StateGetPiece(k, &piece);
             if (port_TextsEqual((const char *)at, piece.name) &&
-                piece.bytes == bytes_of && from + bytes_of <= raw) {
+                piece.bytes == bytes_of && bytes_of <= raw &&
+                from <= raw - bytes_of) {
                 port_CopyBytes(into + piece.offset, raw_room + from, bytes_of);
             }
         }
         from += bytes_of;
     }
+    /* every byte of it is new: what the slot's pages were saved at is
+     * not what they hold */
+    port_StateForget(into);
     return from == raw;
 }
 
@@ -4506,7 +4735,8 @@ static s32 port_ReplayUnpackRest(const u8 *bytes, u32 size) {
         g_play.console_count = (u32)got;
     }
     if (!port_FindChunk(bytes, size, TAG_VIEW, &chunk, &chunk_size) ||
-        chunk_size < WORD_BYTES || port_GetWord(chunk) > VIEWS_MAX) {
+        chunk_size < WORD_BYTES || port_GetWord(chunk) > VIEWS_MAX ||
+        port_GetWord(chunk) > (chunk_size - WORD_BYTES) / (3 * WORD_BYTES)) {
         return FALSE;
     }
     g_play.view_count = (s32)port_GetWord(chunk);
@@ -4565,6 +4795,13 @@ static s32 port_ReplayUnpackLead(const u8 *bytes, u32 size) {
     for (i = 0; g_play.fight && i < FIGHT_WORDS; i++, at += WORD_BYTES) {
         g_play.fight_words[i] = port_GetWord(chunk + at);
     }
+    if (g_play.fight) {
+        PortFight fight;
+
+        if (!port_ReplayFightOf(g_play.fight_words, &fight)) {
+            return FALSE;
+        }
+    }
     for (i = 0; g_play.session && i < SESSION_WORDS; i++, at += WORD_BYTES) {
         g_play.session_words[i] = port_GetWord(chunk + at);
     }
@@ -4612,7 +4849,7 @@ static s32 port_ReplayUnpackLead(const u8 *bytes, u32 size) {
     }
     count = port_GetWord(chunk + at);
     at += WORD_BYTES;
-    if (at + count * 2 * WORD_BYTES > chunk_size) {
+    if (count > (chunk_size - at) / (2 * WORD_BYTES)) {
         return FALSE;
     }
     {
@@ -4821,6 +5058,9 @@ s32 port_PlayReplay(
     if (!port_ReplayPlayableHow(
             g_play.file, size, why, room, &g_play.from_boot)) {
         return FALSE;
+    }
+    if (port_ReplayOwnSize(g_play.file, size) != 0) {
+        size = port_ReplayOwnSize(g_play.file, size);
     }
     g_play.session = FALSE;
     g_play.fight = FALSE;
@@ -5529,6 +5769,8 @@ void port_GetReplayStatus(PortReplayStatus *status) {
 }
 
 void port_SetReplayFromBoot(s32 on) { g_from_boot_asked = on; }
+
+void port_SetReplayTrust(s32 on) { g_trust_replays = on; }
 
 void port_SetReplayDiffer(u32 input) { g_differ_asked = input; }
 

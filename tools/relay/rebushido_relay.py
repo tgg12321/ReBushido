@@ -205,6 +205,7 @@ NONE_NOTHING_YET = 1
 NONE_NO_MATCH = 2
 NONE_NOT_MEMBER = 3
 CHUNKS_A_WATCH = 16
+OLD_TOKEN_GRACE = 5.0  # seconds a moved member's old token holds, from its new address
 # matches beside a room are numbered from here, the rotation's from 1
 SIDE_NUMBERS = 1000
 
@@ -575,17 +576,32 @@ class Room:
 
 
 class Member:
-    __slots__ = ("id", "token", "player", "plays", "endpoint", "seen", "rtt", "wins")
+    __slots__ = ("id", "token", "old_token", "moved_at", "player", "plays", "endpoint", "seen", "rtt", "wins")
 
     def __init__(self, member_id, player, plays, endpoint, now):
         self.id = member_id
         self.token = secrets.token_bytes(TOKEN_SIZE)
+        # the token before the member's address last moved, taken from its
+        # new address alone for a moment (its datagrams already on the way)
+        self.old_token = None
+        self.moved_at = 0.0
         self.player = player
         self.plays = plays
         self.endpoint = endpoint
         self.seen = now
         self.rtt = 0
         self.wins = 0
+
+    def move(self, endpoint, now):
+        """The member heard from another address (its router's mapping
+        changed): a new token, given only to that address in the ROSTER
+        that answers. Whoever moves a member to an address he does not
+        receive at loses the member, so that nobody can point the room's
+        answers (the spectators' feed above all) at another's address."""
+        self.old_token = self.token
+        self.token = secrets.token_bytes(TOKEN_SIZE)
+        self.moved_at = now
+        self.endpoint = endpoint
 
 
 class Feed:
@@ -676,10 +692,17 @@ class Group:
                 return m
         return None
 
-    def by_token(self, token):
+    def by_token(self, token, endpoint=None, now=0.0):
+        """The member of `token`; with `endpoint`, also of the token it had
+        before it moved there, for OLD_TOKEN_GRACE seconds."""
         for m in self.members:
             if hmac.compare_digest(m.token, token):
                 return m
+        if endpoint is not None:
+            for m in self.members:
+                if m.old_token is not None and now - m.moved_at <= OLD_TOKEN_GRACE and \
+                        m.endpoint.key == endpoint.key and hmac.compare_digest(m.old_token, token):
+                    return m
         return None
 
     def matches(self):
@@ -714,6 +737,9 @@ class Server:
         self.verbose = options.verbose
         self.version = RELAY_VERSION
         self.ranked_errors = 0
+        self.lists = Bucket(options.list_rate, options.list_rate * 2, time.monotonic())
+        self.feed_bytes = 0  # the feeds' starts and inputs, all rooms (feed_count)
+        self.feed_bytes_at = -1e9
         self.ladder = ladder.Ladder(self, options, log)
 
     def ranked_safely(self, work, *args):
@@ -880,7 +906,10 @@ class Server:
 
     def list_rooms(self, endpoint, data, now):
         source = self.source(endpoint, now)
-        if source is None or len(data) != LIST_SIZE or any(data[8:16]) or not source.query.take(now):
+        if source is None or len(data) != LIST_SIZE or any(data[8:16]) or not source.query.take(now) or \
+                not self.lists.take(now):
+            # (a page is up to 69 times the LIST's size: the server's own
+            # budget of them as well as each address's)
             self.dropped += 1
             return
         first = HEADER.unpack_from(data)[3]
@@ -1372,11 +1401,14 @@ class Server:
         if hello.action == A_ENTER and hello.token == bytes(TOKEN_SIZE):
             self.group_enter(endpoint, source, group, hello, now)
             return
-        member = group.by_token(hello.token)
+        member = group.by_token(hello.token, endpoint, now)
         if member is None:
             self.roster(endpoint, E_NO_ROOM, stamp=hello.stamp)
             return
-        member.endpoint = endpoint
+        if member.endpoint.key != endpoint.key:
+            member.move(endpoint, now)
+            if self.verbose:
+                log("room %s: a member moved to %s" % (group.code.decode(), endpoint.text()))
         member.seen = now
         member.rtt = hello.rtt
         member.plays = bool(hello.flags & R_PLAYS)
@@ -1596,6 +1628,29 @@ class Server:
                                                   W_DRAW: "a draw"}.get(winner, "left")))
         self.pick(group, now)
 
+    def feed_count(self, now):
+        """The bytes all the feeds hold, counted again once a second."""
+        if now - self.feed_bytes_at >= 1.0:
+            self.feed_bytes_at = now
+            self.feed_bytes = sum(self.group_feed_bytes(g) for g in self.groups.values())
+        return self.feed_bytes
+
+    @staticmethod
+    def group_feed_bytes(group):
+        return sum(len(m.feed.start or b"") + len(m.feed.inputs) for m in group.matches() + group.ended)
+
+    def feed_room(self, group, more):
+        """Whether `more` bytes may go into one of `group`'s feeds: the
+        server keeps at most --feed-bytes of feeds, and one room at most
+        --room-feed-bytes."""
+        if more <= 0:
+            return True
+        if self.feed_count(time.monotonic()) + more > self.o.feed_bytes or \
+                self.group_feed_bytes(group) + more > self.o.room_feed_bytes:
+            return False
+        self.feed_bytes += more
+        return True
+
     def match_of(self, data):
         """The match a FEED is of, by its code and ticket."""
         found = self.match_codes.get(bytes(data[8:16]).rstrip(b"\0"))
@@ -1608,8 +1663,12 @@ class Server:
         if source is None or len(data) < 40 or not source.watch.take(now):
             self.dropped += 1
             return
+        found = self.match_codes.get(bytes(data[8:16]).rstrip(b"\0"))
         match = self.match_of(data)
-        if match is None:
+        host = found[0].member(match.players[0]) if match is not None else None
+        if match is None or host is None or host.endpoint.key != endpoint.key:
+            # a match's feed comes from its host's address as the room has
+            # it, and its acknowledgements go there and nowhere else
             self.dropped += 1
             return
         feed = match.feed
@@ -1622,6 +1681,9 @@ class Server:
                 self.dropped += 1
                 return
             if start_frame != feed.start_frame or size != feed.start_size:
+                if not self.feed_room(found[0], size - feed.start_size):
+                    self.dropped += 1
+                    return
                 feed.start_frame = start_frame
                 feed.start_size = size
                 feed.start = bytearray(size)
@@ -1647,8 +1709,10 @@ class Server:
                 feed.hashes.popitem(last=False)
             if feed.inputs_from is not None:
                 known = feed.next_frame()
-                if first <= known < first + count and known - feed.inputs_from < FRAMES_MAX:
-                    feed.inputs += data[at + (known - first) * INPUT_SIZE:]
+                more = data[at + (known - first) * INPUT_SIZE:]
+                if first <= known < first + count and known - feed.inputs_from < FRAMES_MAX and \
+                        self.feed_room(found[0], len(more)):
+                    feed.inputs += more
         elif part == P_END and len(data) >= 37:
             feed.end, feed.winner = struct.unpack_from("<IB", data, 32)
         else:
@@ -1657,7 +1721,7 @@ class Server:
         bitmap = bytearray(CHUNK_MAP)
         for index in feed.chunks:
             bitmap[index // 8] |= 1 << (index % 8)
-        self.send(endpoint, header(K_FEED_ACK) + pad(match.code, 8) +
+        self.send(host.endpoint, header(K_FEED_ACK) + pad(match.code, 8) +
                   struct.pack("<IBB2xI", feed.start_frame, feed.settings is not None, feed.end is not None,
                               feed.next_frame()) + bytes(bitmap) + bytes(4))
 
@@ -1671,8 +1735,17 @@ class Server:
         group = self.groups.get(bytes(data[8:16]).rstrip(b"\0"))
         member = group.by_token(bytes(data[16:32])) if group is not None else None
         if member is None:
+            # (smaller than the WATCH it answers)
             self.send(endpoint, header(K_SCENE, P_NONE) + pad(code, 8) + struct.pack("<B7x", NONE_NOT_MEMBER))
             return
+        if member.endpoint.key != endpoint.key:
+            # not the member's address as the room has it: a WATCH is
+            # answered with many times its size, so only ever to the
+            # address the member's own STAY comes from, which moves only
+            # with a new token (Member.move); its next STAY moves it
+            self.dropped += 1
+            return
+        endpoint = member.endpoint
         member.seen = now
         match = None
         for m in group.matches() + group.ended:
@@ -1937,6 +2010,11 @@ def arguments(argv):
     p.add_argument("--feed-linger", type=float, default=30.0, metavar="S",
                    help="how long a match's feed is kept for its spectators after it ends")
     p.add_argument("--watch-rate", type=float, default=400, help="WATCHes and FEEDs a second per IP")
+    p.add_argument("--list-rate", type=float, default=50, help="LISTs answered a second, all IPs together")
+    p.add_argument("--feed-bytes", type=int, default=96 << 20,
+                   help="the most bytes of matches' feeds (starts and inputs) kept, all rooms together")
+    p.add_argument("--room-feed-bytes", type=int, default=16 << 20,
+                   help="the most bytes of matches' feeds kept for one room of several")
     p.add_argument("--max-sources", type=int, default=100000, help="source IPs tracked for the limits")
     # the ladder (ladder.py; docs/NETPLAY.md, section 17)
     p.add_argument("--state", metavar="DIR", help="the ladder's folder (its SQLite file, backups, disputes); "
@@ -1946,6 +2024,11 @@ def arguments(argv):
                    help="the stage pages' places (0 to 17) a match's stage is drawn from, as 0,3,7 (default: all)")
     p.add_argument("--ranked-rate", type=float, default=20, help="ranked requests a second per IP")
     p.add_argument("--signed-rate", type=float, default=2, help="signed ranked requests a second per IP and per key")
+    p.add_argument("--verify-rate", type=float, default=40,
+                   help="signatures checked a second, all IPs and keys together")
+    p.add_argument("--lone-wins-per-day", type=int, default=3,
+                   help="matches one player is rated the winner of in a day on its own report, the other gone; "
+                        "past that they are disputed")
     p.add_argument("--identities-per-day", type=int, default=3, help="new ranked identities per IP a day")
     p.add_argument("--ranked-pair-per-day", type=int, default=3, help="matches of the same two players in 24 hours")
     p.add_argument("--ranked-same-address", action="store_true",
@@ -1983,7 +2066,8 @@ def arguments(argv):
         if getattr(options, name) < 1:
             p.error("--%s must be at least 1" % name.replace("_", "-"))
     for name in ("creations_per_min", "hello_rate", "query_rate", "relay_datagram_rate", "relay_byte_rate", "stats_interval",
-                 "watch_rate", "ranked_rate", "signed_rate", "ranked_window", "ranked_ping", "backup_every"):
+                 "watch_rate", "ranked_rate", "signed_rate", "ranked_window", "ranked_ping", "backup_every",
+                 "list_rate", "verify_rate", "feed_bytes", "room_feed_bytes"):
         if getattr(options, name) <= 0:
             p.error("--%s must be above 0" % name.replace("_", "-"))
     return options

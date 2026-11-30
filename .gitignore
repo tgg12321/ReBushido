@@ -45,3 +45,6 @@ Thumbs.db
 *.swp
 *~
 *.lnk
+# a program's own key for the replays it writes (src/port/replay.c), beside it
+rebushido-replays.key
+rebushido-replays.key.*

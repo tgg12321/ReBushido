@@ -448,8 +448,8 @@ static void port_RtTakeBoard(const u8 *in) {
             g_rt.member[i] = at[0];
             entrant->pad = PORT_ROOM_TOURNAMENT_MEMBER;
         }
-        entrant->fighter = at[1];
-        entrant->weapon = at[2];
+        entrant->fighter = port_TournamentFighterFrom(at[1]);
+        entrant->weapon = port_TournamentWeaponFrom(at[2]);
     }
     g_rt.walkovers = 0;
     for (i = 0; i < g_rt.results; i++) {

@@ -289,8 +289,25 @@ void port_FiberStartGame(
     g_port_game_context = port_FiberPrepare(top, port_FiberGameEntry, tib);
 }
 
+/* The words of the game's stack that every switch out of it leaves the
+ * same (port_fiber.h): taken at the first. */
+PortAddress g_port_fiber_fixed[PORT_FIBER_TIB_WORDS + 1];
+s32 g_port_fiber_fixed_known;
+
+/* Into the game's stack until it switches out (port_host.h); the first
+ * time, what its switch out leaves the same is taken. */
 void port_HostEnterGame(void) {
     port_FiberSwitch(&g_port_host_context, g_port_game_context);
+    if (!g_port_fiber_fixed_known) {
+        const PortAddress *frame = (const PortAddress *)g_port_game_context;
+        s32 i;
+
+        for (i = 0; i < PORT_FIBER_TIB_WORDS; i++) {
+            g_port_fiber_fixed[i] = frame[i];
+        }
+        g_port_fiber_fixed[PORT_FIBER_TIB_WORDS] = frame[PORT_FIBER_WORDS];
+        g_port_fiber_fixed_known = TRUE;
+    }
 }
 
 void port_HostLeaveGame(void) {

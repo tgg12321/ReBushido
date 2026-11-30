@@ -261,6 +261,35 @@ static PortFight g_port_fight_own;
 static s32 g_port_fight_own_chosen;
 static s32 g_port_fight_held;
 
+/* One that --fight could have asked for (port_platform.h). */
+s32 port_FightIsOne(const PortFight *fight) {
+    s32 side;
+
+    if (fight->mode < FIGHT_MODE_STORY || fight->mode > FIGHT_MODE_NETWORK ||
+        (fight->stage != FIGHT_STAGE_ARENA &&
+         (fight->stage < 0 || fight->stage >= COUNT(g_port_fight_stages))) ||
+        (fight->has_partners != FALSE && fight->has_partners != TRUE)) {
+        return FALSE;
+    }
+    for (side = 0; side < 2; side++) {
+        if (fight->roster[side] < 0 ||
+            fight->roster[side] >= COUNT(g_port_fight_roster) ||
+            fight->weapon[side] < 0 ||
+            fight->weapon[side] >= COUNT(g_port_fight_weapons) ||
+            (fight->is_cpu[side] != FALSE && fight->is_cpu[side] != TRUE)) {
+            return FALSE;
+        }
+        if (fight->has_partners &&
+            (fight->partner_roster[side] < 0 ||
+             fight->partner_roster[side] >= COUNT(g_port_fight_roster) ||
+             fight->partner_weapon[side] < 0 ||
+             fight->partner_weapon[side] >= COUNT(g_port_fight_weapons))) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
 void port_HoldFight(const PortFight *fight) {
     if (!g_port_fight_held) {
         g_port_fight_own = g_port_fight;

@@ -1029,6 +1029,13 @@ static void port_RankedReceive(u32 wait_ms) {
 
         if (kind == KIND_RANKED && got >= ANSWER_BYTES &&
             port_NetAddressesEqual(&from, &g_ranked.server)) {
+            s32 i;
+
+            /* what the answer did not fill is 0, not the last one's: a
+             * list's rows past its end read as none */
+            for (i = got; i < (s32)sizeof(in); i++) {
+                in[i] = 0;
+            }
             port_RankedTake(in, detail, number);
         }
     }

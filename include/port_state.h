@@ -86,6 +86,12 @@ extern const u64 g_port_code_sum;
  * is and where it lies is not in it (docs/PORT.md, "Replays"). */
 extern u64 port_StateBuildSum(void);
 
+/* A snapshot from elsewhere (a resync's, a spectator's start) held to what
+ * this program's own could be before it is put in: its stack and stack
+ * pointer, and every word that is an address of the program's own
+ * (src/port/state_check.c). FALSE, with why in `why`, where it is not. */
+extern s32 port_StateCheckForeign(const u8 *snapshot, char *why, u32 room);
+
 /* The bytes a snapshot takes: the same all through a run. */
 extern u32 port_StateSize(void);
 /* The state now into `buf`, port_StateSize() bytes. */

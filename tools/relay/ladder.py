@@ -693,6 +693,13 @@ class Store:
             self.db.execute("UPDATE matches SET %s = ? WHERE id = ? AND state = ?" % column, (raw, number,
                                                                                                M_PLAYING))
 
+    def lone_wins(self, key, since):
+        """The matches `key` won on its own report alone since `since`."""
+        return self.db.execute("SELECT COUNT(*) FROM matches WHERE decided >= ? AND state = ? AND why LIKE ? AND "
+                               "((a = ? AND winner = ?) OR (b = ? AND winner = ?))",
+                               (since, M_RATED, "one report, the other player gone%", key, WON_FIRST, key,
+                                WON_SECOND)).fetchone()[0]
+
     def pair_count(self, a, b, since):
         """The matches of the pair a and b since `since`, void ones not counted."""
         return self.db.execute("SELECT COUNT(*) FROM matches WHERE created >= ? AND state != ? AND "
@@ -925,6 +932,9 @@ class Ladder:
         self.decided = {}  # match number -> (state, winner, ratings) for the late
         self.identities = {}  # ip_key -> (day, count): new identities today
         self.signers = {}  # key -> Bucket: signatures a key may have checked
+        # the signatures checked a second, all keys and addresses together
+        rate = getattr(options, "verify_rate", 40)
+        self.verifies = server.bucket(rate, rate * 2, time.monotonic()) if server is not None else None
         self.backup_at = 0.0
         self.expired_at = 0.0
         self.paired_at = 0.0
@@ -960,14 +970,22 @@ class Ladder:
     def wall(self):
         return int(time.time())
 
-    def nonce(self, key, minute=None):
+    def nonce(self, key, endpoint, minute=None):
+        """The nonce a key's signed requests carry: the minute's, and of the
+        address (and port) it was given to, so that only one who receives
+        there can have it. A signed request from any other address is
+        STALE before its signature is checked (the check costs
+        milliseconds: no flood of made-up sources may cost the server
+        them)."""
         if minute is None:
             minute = int(time.time() // 60)
-        return hmac.new(self.store.nonce_secret, key + struct.pack("<I", minute), hashlib.sha256).digest()[:16]
+        family, ip, port = endpoint.key
+        return hmac.new(self.store.nonce_secret, key + struct.pack("<BBH", family, len(ip), port) + bytes(ip) +
+                        struct.pack("<I", minute), hashlib.sha256).digest()[:16]
 
-    def nonce_good(self, key, nonce):
+    def nonce_good(self, key, nonce, endpoint):
         minute = int(time.time() // 60)
-        return any(hmac.compare_digest(self.nonce(key, m), nonce) for m in (minute, minute - 1))
+        return any(hmac.compare_digest(self.nonce(key, endpoint, m), nonce) for m in (minute, minute - 1))
 
     # answers
 
@@ -975,7 +993,7 @@ class Ladder:
                live=None, result=None, upload=(0, 0), entries=(), ladder=(0, 0)):
         """A RANKED: its head, then the entries of a ladder."""
         player = self.store.player(key) if (self.store is not None and key is not None) else None
-        nonce = self.nonce(key) if (self.store is not None and key is not None) else bytes(16)
+        nonce = self.nonce(key, endpoint) if (self.store is not None and key is not None) else bytes(16)
         name = b""
         rating = rd = 0
         rank = total = 0
@@ -1073,7 +1091,7 @@ class Ladder:
             self.refuse(endpoint, E_DISABLED, r.action)
             return
         if r.action in SIGNED_ACTIONS:
-            if not self.nonce_good(r.key, r.nonce):
+            if not self.nonce_good(r.key, r.nonce, endpoint):
                 self.refuse(endpoint, E_STALE, r.action, key=r.key)
                 return
             signer = self.signers.get(r.key)
@@ -1081,7 +1099,10 @@ class Ladder:
                 if len(self.signers) > 10000:
                     self.signers.clear()
                 signer = self.signers[r.key] = self.server.bucket(self.o.signed_rate, self.o.signed_rate * 3, now)
-            if not source.signed.take(now) or not signer.take(now):
+            # each address's, each key's, and the server's own budget of
+            # checks: whatever the sources, the checks take at most a part
+            # of the one thread every room and match also runs on
+            if not source.signed.take(now) or not signer.take(now) or not self.verifies.take(now):
                 self.server.rate_limited_ranked(endpoint, source, now)
                 return
             if not verify(r.key, DOMAIN + r.signed, r.signature):
@@ -1364,6 +1385,13 @@ class Ladder:
                 return
             if gone[1 - side]:
                 state, winner, why = judge_one(reports[side], side, m)
+                if state == M_RATED and winner in (WON_FIRST, WON_SECOND) and \
+                        self.store.lone_wins(live.keys[side], self.wall() - SECONDS_A_DAY) >= \
+                        getattr(self.o, "lone_wins_per_day", 3):
+                    # a win because the other's program went quiet is a
+                    # win a crash of it gives too: past a few a day, the
+                    # replays settle it (a dispute)
+                    state, winner, why = M_DISPUTED, WON_NONE, "one report, the other gone, again today"
             elif now - live.first_report > self.o.report_timeout:
                 state, winner, why = M_DISPUTED, WON_NONE, "the other's report never came"
             else:
