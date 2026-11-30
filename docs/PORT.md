@@ -416,8 +416,9 @@ after the rooftop's was put right, found these three and nothing else.
 ### The disc
 
 `src/port/disc.c` reads the player's image: the `.bin` of raw 2,352-byte
-sectors, opened by itself or through its `.cue`'s first `FILE` line. It
-hands out a sector by number, checked for its sync and for saying it is
+sectors, opened by itself or through its `.cue`'s first `FILE` line (the
+name quoted or, with no space in it, not; beside the cue sheet unless it
+is a whole path). It hands out a sector by number, checked for its sync and for saying it is
 that sector, and the 2,048 bytes of data of a run of mode 2 form 1
 sectors. It knows nothing of the game.
 
@@ -1705,7 +1706,9 @@ Where there is nothing to go back to (the title, the options page at
 boot, a load, a movie) Triangle does nothing, and nor does Escape. In
 the settings menu Escape is that menu's back (below). A settings file's
 `pN.BUTTON = key Escape` is complained of and not used, so no layout or
-binding can take Escape away. The program ends when the window is
+binding can take Escape away; so are the window's other keys, F1 to F5,
+F9, F11 and F12, which no pad would ever see, and the settings menu
+refuses them as a button's key. The program ends when the window is
 closed, or on **Quit ReBushido** at the foot of the settings menu; during
 netplay, where that menu does not open, by closing the window. A test
 presses Escape with `--escape-at N[,N...]` (at those blanks, let go four
@@ -1734,7 +1737,9 @@ A line for a pad's button takes the built-in keys of that button away
 (or its built-in controller buttons, for a `pad` line) and adds its own,
 and takes its own key or button away from whatever that pressed as
 built in; more lines add more. The names are SDL's: a key's as SDL names it (`Up`,
-`Space`, `Return`, `Left Shift`, `Keypad 4`), a controller's button
+`Space`, `Return`, `Left Shift`, `Keypad 4`; but `Hash` and `Keypad
+Hash` for the two SDL calls `#` and `Keypad #`, as a `#` begins a
+comment), a controller's button
 `a`, `b`, `x`, `y`, `back`, `start`, `leftshoulder`, `rightshoulder`,
 `dpup`, `dpdown`, `dpleft`, `dpright`, an axis `leftx`, `lefty`,
 `rightx`, `righty`, `lefttrigger`, `righttrigger`. A line the port
@@ -1829,9 +1834,12 @@ of the window's, as many as the picture's 240 lines are, so it grows
 with the window and stays sharp. On by default for now.
 
 **The game's data.** `--image FILE` as before. Without it the first
-`.cue`, or else the first `.bin`, beside the program is taken; if there
-is none, on Windows the system's dialog for choosing a file opens, and
-elsewhere the program says what it needs and ends. **The memory card is
+`.cue` whose sectors are there, or else the first `.bin`, beside the
+program is taken; then the one `image` in the settings names; if there
+is none, on Windows the system's dialog for choosing a file opens (and
+the image chosen is kept as `image`), and elsewhere the program says
+what it needs and ends. An image that cannot be played is said before
+the game starts, and in the box a Windows player sees as it stops. **The memory card is
 still a stub:** the game finds no card, so its settings and what a
 player has unlocked are not kept from one run to the next.
 
