@@ -332,8 +332,9 @@ What makes it happen, measured on the port (each of the seventeen
 fighters' stories with each of the six weapons, every move's scratch and
 size written down, 102 runs of `tools/port_art.py`'s tours with the
 weapon written as the fighter is; Jo's with the broadsword stopped at
-its fight 15 on a crash of the port's own, in `snd_PlayAt` from
-`story_HenchmanShout`, left for another day: [`HANDOFF.md`](HANDOFF.md)):
+its fight 15 on a crash of the 64-bit port's own, in `snd_PlayAt` from
+`story_HenchmanShout`, which the console does not have and which is now
+fixed: [`PORT.md`](PORT.md), "64 bits", "What it found"):
 two loads in a fight in all of them run over, both in a story with a band's last henchman followed by an
 opponent on a stage with one of the largest banks.
 

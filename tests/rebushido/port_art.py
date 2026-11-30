@@ -209,6 +209,22 @@ def run(checks):
                     written['input'] == tour['input'] and written['poke'] == pokes and
                     [cp['name'] for cp in written['checkpoint']] == [cp['name'] for cp in tour['checkpoint']] and
                     written['state'] == tour['state'] and written['limit'] == tour['limit'])
+        # Jo's with the broadsword, the one that held the 64-bit port to the
+        # henchmen's shouts: the tour with the weapon written beside the pick
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'play',
+                               'jo_story.toml'), 'rb') as f:
+            written = tomllib.load(f)
+        tour = tomllib.loads(port_art.plan_text('story-end-jo'))
+        pokes = []
+        for cp, after, hold, name, value in port_art.tour_pokes('story-end-jo'):
+            pokes.append('%s+%d %s=%d%s' % (cp, after, name, value, ' hold %d' % hold if hold > 1 else ''))
+            if name == 'pick':
+                pokes.append('%s+%d weapon=3 hold %d' % (cp, after, hold))
+        checks.true("tests/play/jo_story.toml: the tour story-end-jo's presses, pokes and checkpoints, the broadsword written",
+                    written['input'] == tour['input'] and written['poke'] == pokes and
+                    [cp['name'] for cp in written['checkpoint']] == [cp['name'] for cp in tour['checkpoint']] and
+                    written['state'] == dict(tour['state'], weapon='g_game_settings+1:u8') and
+                    written['limit'] == tour['limit'])
         checks.true('the cards: the card tour has a new card in each slot, the start after it the card it saved on',
                     port_art.tour_args('card', 'W')[1] == os.path.join('W', 'card-card1.mcd') and
                     port_art.tour_args('card-boot', 'W')[1] == os.path.join('W', 'card-card1.mcd') and

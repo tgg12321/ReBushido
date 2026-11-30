@@ -101,11 +101,16 @@ lessons still holds unless this section says otherwise.
   code, taken there whatever the setting. A player meets it: Gengoro's
   story with the katana, the cursor's weapon, freezes about every other
   time after the last henchman under the lost bridge. Play test
-  `gengoro_story_bugfixes` (about three minutes in the emulator). Left:
-  the port stopped in Jo's story with the broadsword (`tools/port_art.py`
-  style run with `weapon = 3` written, fight 15, blank 6463): a SIGSEGV
-  in `snd_PlayAt` called from `story_HenchmanShout`, reading 0x092F7DA3;
-  not looked into, and whether the console has it too is not known.
+  `gengoro_story_bugfixes` (about three minutes in the emulator).
+- Jo's story with the broadsword on the port (2026-11-29, PORT.md, "64
+  bits", "What it found"): the SIGSEGV in `snd_PlayAt` from
+  `story_HenchmanShout` at fight 15 was the 64-bit port's alone. The
+  original reaches the second fighter's place as a number of bytes on
+  from the first fighter, which the 64-bit `Fighter` does not keep, so
+  every henchman's shout was placed millions away; the port now names
+  the member. The emulator and the 32-bit port play the run to its
+  ending; all 102 stories (17 fighters, 6 weapons) now reach their
+  endings on the 64-bit port. Play test `jo_story` (port, about 15 s).
 - The budget and the HD cloth (2026-11-29, PORT.md, "The budget", "What
   was stale, and the cloth's ten milliseconds"): `port_budget.py` failed
   on the cloth with the owner's `fighters` mod, but the cloth's 10 ms was
