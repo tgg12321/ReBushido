@@ -1986,9 +1986,10 @@ OUT.png TEXT --face title --size 96` draws one to look at.
 menus) letter through it; texts of one kind there (one face, one height,
 capitals or not) are drawn at one size.
 
-What the port does not letter: the game's own brush lettering and logos
-(the title, ブシドーブレード弐, SQUARESOFT), the Japanese of the weapons'
-scroll and the HUD's 時間, which are pictures, not text; and the
+What the port does not letter: the game's logos (the title,
+ブシドーブレード弐, SQUARESOFT), which are pictures, not text (its brushed
+titles are painted again: `tools/port_brush.py`, MODS.md, "The brushed
+titles"); and the
 publisher's card at boot ("Published by Square Electronic Arts L.L.C."),
 which is plain text but a picture the game writes into video memory
 that is not looked up while it is shown, so a mod's picture of it never

@@ -606,7 +606,7 @@ says otherwise; its order is -100, as the English menu's.
 | The menu after a fight | Rematch, Return to Sub Menu, Return to Top Menu |
 | The top menu's captions | Story Mode, Vs. CPU Mode, Training Mode, Vs. Mode, Group Battle Mode, Link Mode, Option Menu, and the second ones under the picture (Battle of the Two Schools, Trust Your Skills, Master Your Weapon, Select Battle Stage, May the Best School Win, 2 Player Link Battle, Other Options); Side View and POV on their panel |
 | The select screens | Select Character, Select Weapon, Select School, and Select Battle Stage, its "Battle Stage" in the titles' look; every fighter's name, the fourteen every unlock brings among them; every weapon's name (Katana, Nodachi, Long Sword, Broadsword, Naginata, Yari); the stages' names on all three pages and ( Map 1 ), ( Map 2 ) (the game's own reads ( Map ? )), ( Map 3 ) |
-| The group battle | its page (Group Battle Mode, Number of Entries, Match, Time Limit, Start, Return to Top Menu, and the values: 1 point, 3 point, 3 4 5, 60 120 sec); the teams' names; 1ST 2ND 3RD in each colour; the fighters and the weapons in the list's black and the sides' blue and red, and its small Select Weapon; the card before the battle and after each (the sides, 1ST 2ND 3RD, and every fighter's name, the twenty of the game's sheet of them) -- each name in each colour that one group battle's picks showed (a name in a colour no run has shown yet is still the game's); WINS, KILLS; the names of a team picked whole, in their own blue and red; IPPON and WARNING on the strip, IPPON under 一本; the schools' names 鳴鏡 and 捨陰 on the result's table |
+| The group battle | its page (Group Battle Mode, Number of Entries, Match, Time Limit, Start, Return to Top Menu, and the values: 1 point, 3 point, 3 4 5, 60 120 sec); the teams' names; 1ST 2ND 3RD in each colour; the fighters and the weapons in the list's black and the sides' blue and red, and its small Select Weapon; the card before the battle and after each (the sides, 1ST 2ND 3RD, and every fighter's name, the twenty of the game's sheet of them) -- each name in each colour that one group battle's picks showed (a name in a colour no run has shown yet is still the game's); WINS, KILLS; the names of a team picked whole, in their own blue and red; IPPON and WARNING on the strip, IPPON under 一本; the schools' names 鳴鏡 and 捨陰 on the result's table, and written down on the select screen; the brushed 一本 and 場外 across the screen ("The brushed titles", below), and OUT OF BOUNDS under 場外, which no tour reaches (their keys from the group battle's video memory); the sides' brushed 弐 and 壱 on the select screen |
 | The training mode | Training Mode, Practice, Practice Round, Return to Top Menu and the six lines under them; the Select button's page (Attack, Dash) |
 | The story | the narration that opens it (Off the sea of Setonaikai ...); the stage card (Next Battle Stage, Battle Stage, and every stage's name the stories' cards have, thirty-one: Outside the Meikyokan, Terraced Fields, Under the Lost Bridge ...) |
 | The endings | all nine pictures of the ten endings, their English and their Japanese: Victorious!, 20 Kills Completed!, Narukagami Victorious! and Shainto Victorious!, Excellent Accomplishment, In Honor of Both Schools, Bushido Dance, the dances' names in kanji (守人, 水軍, 手毬, 冬雷火, 御鏡之舞, 燐察之燈) and their readings (Mamoribito ... Rinsatsunotomoshibi); Completed within 15:00:00, Hokkyoku Tsubame, Schuvaltz Katze, Now Available in Vs Mode, Group Battle Mode and Link Mode; 100 Kills Completed with No Continues, 天晴!, Congratulations! |
@@ -615,7 +615,7 @@ says otherwise; its order is -100, as the English menu's.
 | The options (setup) | Option Menu and its rows (Monitor, Difficulty, Music, Memory Card, Key Configuration, Return to Top Menu) in white and in the cursor's gold, and their choices (Color, B&W, Hard, Easy, On, Off); the memory card's page (Memory Card, Load Data, Save Data, Return); the key configuration (Key Configuration, 1P and 2P with their rules, Frontal Attack, Reverse Attack, Change Stance, Default, Custom, and EXIT, N/A and OK on their panels) |
 | The slash mode | Slash Mode, the top menu's caption and its page's title; 100 Kills Time Trial Records; its banner, 100 Kills Time Trial; the best times' digits, all ten, on its page and on the table after a run |
 | The staff roll | every heading and name of it, Square's upright and the Lightweight staff's leant as the game's italic is (the face has no italic of its own: `text(slant=)`) |
-| Elsewhere | the fight's digits 0 to 9 (5 to 9 the slash mode's clock reaches), on and off, Frontal and Reverse; REMATCH, under the story's 再戦; Kills Completed!, the count of a run against the CPU |
+| Elsewhere | the fight's digits 0 to 9 (5 to 9 the slash mode's clock reaches), on and off, Frontal and Reverse; the brushed 再戦 and REMATCH under it; the small brushed 弐, 壱 and the training mode's 敵 beside the fighters' names; Kills Completed!, the count of a run against the CPU, and its large digits, all ten (a tour draws only the count it reaches: the rest's keys are from the count's video memory) |
 | ReBushido's options page | every character of the built-in font (`font.c`), eight by eight and the seven by seven its larger text reads |
 
 **How it is made.** `python tools/port_ui.py` draws the pictures into
@@ -666,10 +666,9 @@ are as they were. A row the cursor is on in the options is drawn through
 a colour table of its own, gold, not a tint of the white one's (which the
 program would draw from the white picture: "Fades"), so its gold is a block
 of its own, cut where the white is. What stays the art's: lettering that is
-part of a picture (the staff roll's logos); the brushed titles (一本, 再戦,
-弐, 壱, the HUD's 時間: pictures more than letters); and the kill count's
-large digits, of which the tours draw only the one they show, so that a
-count lettered from both would mix two faces. `tests/rebushido/ui_screens.py`
+part of a picture (the staff roll's logos). The brushed titles and the
+kill count's large digits, which stayed the art's until 2026-11-30, are the
+mod's now ("The brushed titles", below). `tests/rebushido/ui_screens.py`
 holds those sections: every piece inside its block, with a picture, of one
 block alone, holding letters, a rule or a panel; the staff roll's pieces a
 name each, whole; the gold cut where the white is.
@@ -691,6 +690,28 @@ a text where the game set it, in Outside the Meikyokan's colours; the
 keys of each card's four pieces were found by matching the dumped
 textures to the names read from the disc (the log says only where a
 texture was first seen, which runs two cards together).
+
+**The brushed titles** (2026-11-30) are painted again, not lettered: no
+typeface on the machine is a brush one whose licence lets it be shipped,
+so each character is a list of strokes drawn by hand in the texels of the
+game's piece, where its title lies (`tools/port_brush.py`, `STROKES`), and
+painted by a round brush of many bristles whose tip leans to the upper
+left: each point of a stroke says where the brush is and how hard it is
+pressed, the path between them is a curve, and each bristle's ink runs
+out toward the stroke's end and where the brush is lifted, so the strokes
+dry into streaks as a brush's do (from a generator of fixed seeds: the
+same bytes every time). They are `brushed()` in `port_ui.py`'s table, in
+the game's colours: 一本, 場外 and 再戦, the captions across the screen,
+red to black (場外 a dark blue) with a white rim; the group battle's 弐
+and 壱 with their black shadow; and small, beside the fighters' names, 弐,
+壱 and the training mode's 敵 with a grey edge. 鳴鏡 and 捨陰 written
+down on the select screen are the face's, as on the result's table. **The
+kill count's large digits** are all ten in the face, in the colours of
+Kills Completed! beside them and narrower than the face has them, as the
+game's are (`KILL_DIGIT_ASPECT`): a run draws only the count it reaches,
+so the keys of the rest, and those of 場外 and OUT OF BOUNDS, which no tour
+reaches, were found from video memory (the count's sheet and the
+captions' sheets, `hud_data.c`) by the port's own key.
 
 **Over the art's picture.** A piece that holds a picture of the game's
 beside its lettering cannot be the ui mod's, which has no pixel of the
@@ -954,10 +975,10 @@ battle's presses no longer reach one is not looked into: `group-end`
 plays a group battle through). An art mod made before a tour
 was added has `NONE` of what it draws: one made before the runs to their
 end and the card had 275 (2026-11-28), most of them the story's stages
-and fighters, which the art of a new dump has. What is still the art's
-and is lettering: **the brushed titles** (一本, 再戦, 弐, 壱: pictures
-more than letters) and the kill count's large digits but the one a tour
-draws. The endings' pictures, the weapons' names and the other fighters'
+and fighters, which the art of a new dump has. The brushed titles and the kill
+count's large digits are the mod's since 2026-11-30 (above); and an art
+mod built after Gengoro's story returned (2026-11-30: 4,383 textures of
+the 38 tours, 2,919 the art's) has his stages. The endings' pictures, the weapons' names and the other fighters'
 stories' cards are lettered since 2026-11-29 (above). What no tour reaches:
 
 - **the link cable's picture** and a link battle: the port has no link

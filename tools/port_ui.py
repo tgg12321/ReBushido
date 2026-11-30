@@ -8,7 +8,8 @@ the results, the options' pages, the slash mode's, the staff roll, the
 endings' pictures, and the built-in font of ReBushido's options page; and
 the weapons' names on the select screens, which share their pieces with
 pictures of the game's, as letters laid over the art mod's picture of
-them (OVER_ART, the mod's over-art/).
+them (OVER_ART, the mod's over-art/).; and the brushed titles (一本, 再戦, 場外,
+弐, 壱, 敵), painted stroke by stroke by tools/port_brush.py (brushed()).
 
     python tools/port_ui.py                  write src/port/mods/ui/
     python tools/port_ui.py --check          exit 1 if what is there is not
@@ -50,7 +51,7 @@ makes the same bytes again. What was taken from the game is in the tables:
 each piece's key, where it lies, the rectangles the lettering fills and its
 colours, measured from dumps of the screens.
 
-Needs Pillow.
+Needs Pillow, and numpy for the brushed titles.
 """
 import argparse
 import io
@@ -88,6 +89,10 @@ SQUEEZE_MIN = 0.7
 # texel is twice as tall as it is wide: the letters are drawn twice as wide
 # in a texel as the face has them, to be seen as it has them
 ASPECT = 2.0
+# the kill count's large digits: the game's are as tall as its words and
+# far narrower, in pieces of 32 texels across; the face's figures fitted to
+# them at ASPECT would be half as tall, so they are drawn this wide a texel
+KILL_DIGIT_ASPECT = 1.2
 # The kinds whose strokes are made this many pixels thicker at each side:
 # the names, small on the screen, whose mincho hairlines (the bar of an H)
 # a picture of eight pixels a texel shown at four or five loses to the
@@ -146,6 +151,15 @@ def text(words, boxes, font, look, top, bottom, dark, panel=None, aspect=ASPECT,
 def rule(box, colour):
     """A rule drawn under a title: its rectangle and colour."""
     return dict(rule=box, colour=colour)
+
+
+def brushed(name, box, top, bottom, core=None, rim=None, rim_pixels=0, shadow=None, shadow_step=(0, 0)):
+    """A brushed title of the block, painted by tools/port_brush.py from its
+    strokes (port_brush.STROKES[name], laid in a block of this one's size):
+    the rectangle its ink and its rim fill, and its look
+    (port_brush.picture)."""
+    return dict(brush=name, boxes=[box], look=dict(top=top, bottom=bottom, core=core, rim=rim, rim_pixels=rim_pixels,
+                                                    shadow=shadow, shadow_step=shadow_step))
 
 
 def block(size, texts, pieces):
@@ -1560,7 +1574,7 @@ BLOCKS = [
         ('56x10-4-e5dfb832d2b811c4', 0, 0),
     ]),
     # Kills Completed! (the count of a run against the CPU, after its
-    # number: the number is the large digits', the art's)
+    # number: the large digits are below, "the kill count's digits")
     block((256, 80), [
         text('Kills Completed!', [(2, 0, 256, 40), (0, 40, 132, 80)], 'heavy', 'edge', (255, 255, 0), (220, 192, 0),
              (49, 4, 0), screen='kills'),
@@ -1607,7 +1621,6 @@ BLOCKS = [
     ]),
     # -- end of the best times' digits (slash) --
     # -- the Japanese titles (group-end) --
-    # (the brushed ones, 一本 and 再戦, are pictures, and stay the art's)
     # 鳴鏡 / 捨陰 (the two schools, Narukagami and Shainto: the group
     # battle's table, their names in English over them)
     block((134, 64), [
@@ -1620,6 +1633,116 @@ BLOCKS = [
         ('64x32-4-fe33515fcb989958', 0, 32), ('64x32-4-e91bbfe342a6a71d', 64, 32), ('6x32-4-870ddf064330219a', 128, 32),
     ]),
     # -- end of the Japanese titles (group-end) --
+    # -- the brushed titles (group, group-end, story, vs, training) --
+    # Painted again stroke by stroke (tools/port_brush.py), each where the
+    # game's lies in its piece and in its colours: 一本 (a point), 場外
+    # (out of bounds: no tour reaches it; its key and the pieces of OUT OF
+    # BOUNDS from the group battle's video memory, sheet 2 of
+    # g_hud_caption_sheets) and 再戦 (a fight begun again: two colour tables
+    # of one picture), the captions' bands of 159 by 80 that the screen
+    # stretches to twice their width
+    block((159, 80), [
+        brushed('ippon', (3, 1, 156, 78), (150, 12, 8), (28, 0, 0), rim=(255, 255, 255), rim_pixels=11),
+    ], [
+        ('159x80-4-1527aaa547aae177', 0, 0),
+    ]),
+    block((159, 80), [
+        brushed('jogai', (2, 1, 157, 78), (34, 36, 60), (0, 0, 16), rim=(248, 248, 248), rim_pixels=11),
+    ], [
+        ('159x80-4-6c23fd1810d324cb', 0, 0),
+    ]),
+    block((159, 80), [
+        brushed('rematch', (2, 0, 157, 78), (226, 10, 6), (60, 0, 0), rim=(255, 255, 255), rim_pixels=11),
+    ], [
+        ('159x80-4-8c40f25123acc66f', 0, 0), ('159x80-4-989d863e1ce0a1ee', 0, 0),
+    ]),
+    # OUT OF BOUNDS (under 場外) as the screen lays its pieces along its line:
+    # its N is IPPON's, cut from the caption's sheet beside it
+    block((155, 10), [
+        text('OUT OF BOUNDS', [(0, 0, 155, 10)], 'sans', 'edge', (220, 220, 220), (181, 181, 181), (0, 0, 0),
+             screen='group'),
+    ], [
+        ('64x10-4-9e88576faa3b2967', 0, 0), ('52x10-4-fb0d17d96364f4d3', 64, 0), ('12x10-4-12ecf5ea5e337755', 116, 0),
+        ('27x10-4-680c4dc764f5b3c5', 128, 0),
+    ]),
+    # 弐 and 壱: the group battle's two sides, with their shadow
+    block((64, 32), [
+        brushed('ni', (2, 0, 64, 32), (236, 124, 92), (222, 98, 66), shadow=(0, 0, 0), shadow_step=(2, 1)),
+    ], [
+        ('64x32-4-fb374918f4910e43', 0, 0),
+    ]),
+    block((64, 32), [
+        brushed('ichi', (2, 0, 64, 32), (139, 131, 255), (110, 100, 246), shadow=(0, 0, 0), shadow_step=(2, 1)),
+    ], [
+        ('64x32-4-4a3c5875606cfaf6', 0, 0),
+    ]),
+    # and small, beside the fighters' names in a fight, with a grey edge
+    # (and 敵, the training mode's opponent's)
+    block((23, 11), [
+        brushed('ni-small', (0, 0, 23, 11), (255, 0, 16), (240, 0, 16), rim=(172, 123, 115), rim_pixels=6),
+    ], [
+        ('23x11-4-3f329d2d43684a1d', 0, 0),
+    ]),
+    block((23, 11), [
+        brushed('ichi-small', (0, 0, 23, 11), (0, 32, 255), (0, 32, 240), rim=(123, 131, 156), rim_pixels=6),
+    ], [
+        ('23x11-4-476f774ec1e96c19', 0, 0),
+    ]),
+    block((23, 11), [
+        brushed('teki-small', (0, 0, 23, 11), (197, 0, 197), (189, 8, 189), rim=(156, 139, 139), rim_pixels=6),
+    ], [
+        ('23x11-4-1d9655cad4ca4a9e', 0, 0),
+    ]),
+    # 鳴鏡 / 捨陰 written down, the group battle's teams of a school: the
+    # face's, as on the result's table (above), in the game's black
+    block((40, 40), [
+        text('鳴', [(3, 0, 38, 18)], 'heavy', 'plain', (24, 24, 24), (12, 12, 12), (0, 0, 0), screen='schools'),
+        text('鏡', [(2, 21, 39, 39)], 'heavy', 'plain', (24, 24, 24), (12, 12, 12), (0, 0, 0), screen='schools'),
+    ], [
+        ('40x40-4-fbe41fdc02e0535d', 0, 0),
+    ]),
+    block((40, 40), [
+        text('捨', [(3, 0, 38, 18)], 'heavy', 'plain', (24, 24, 24), (12, 12, 12), (0, 0, 0), screen='schools'),
+        text('陰', [(4, 21, 39, 39)], 'heavy', 'plain', (24, 24, 24), (12, 12, 12), (0, 0, 0), screen='schools'),
+    ], [
+        ('40x40-4-87249a92b740c0b6', 0, 0),
+    ]),
+    # -- end of the brushed titles (group, group-end, story, vs, training) --
+    # -- the kill count's digits (vscpu-end) --
+    # 0 to 9, the large digits of the count of a run against the CPU
+    # (g_hud_large_digit_cells: two across, five down, from (192, 40) of the
+    # count's page): a tour draws only the count it reaches, so the keys of
+    # the rest are from the count's video memory, in the colours and the
+    # face of Kills Completed! beside them, narrower than the face has
+    # them (KILL_DIGIT_ASPECT), as the game's are, to be as tall
+    block((64, 200), [
+        text('0', [(2, 2, 29, 38)], 'heavy', 'edge', (255, 255, 0), (220, 192, 0), (49, 4, 0),
+             screen='kills', aspect=KILL_DIGIT_ASPECT),
+        text('1', [(34, 2, 62, 38)], 'heavy', 'edge', (255, 255, 0), (220, 192, 0), (49, 4, 0),
+             screen='kills', aspect=KILL_DIGIT_ASPECT),
+        text('2', [(2, 42, 30, 78)], 'heavy', 'edge', (255, 255, 0), (220, 192, 0), (49, 4, 0),
+             screen='kills', aspect=KILL_DIGIT_ASPECT),
+        text('3', [(34, 42, 61, 78)], 'heavy', 'edge', (255, 255, 0), (220, 192, 0), (49, 4, 0),
+             screen='kills', aspect=KILL_DIGIT_ASPECT),
+        text('4', [(2, 82, 30, 118)], 'heavy', 'edge', (255, 255, 0), (220, 192, 0), (49, 4, 0),
+             screen='kills', aspect=KILL_DIGIT_ASPECT),
+        text('5', [(35, 82, 60, 118)], 'heavy', 'edge', (255, 255, 0), (220, 192, 0), (49, 4, 0),
+             screen='kills', aspect=KILL_DIGIT_ASPECT),
+        text('6', [(2, 122, 29, 158)], 'heavy', 'edge', (255, 255, 0), (220, 192, 0), (49, 4, 0),
+             screen='kills', aspect=KILL_DIGIT_ASPECT),
+        text('7', [(34, 122, 61, 158)], 'heavy', 'edge', (255, 255, 0), (220, 192, 0), (49, 4, 0),
+             screen='kills', aspect=KILL_DIGIT_ASPECT),
+        text('8', [(3, 162, 29, 198)], 'heavy', 'edge', (255, 255, 0), (220, 192, 0), (49, 4, 0),
+             screen='kills', aspect=KILL_DIGIT_ASPECT),
+        text('9', [(34, 162, 61, 198)], 'heavy', 'edge', (255, 255, 0), (220, 192, 0), (49, 4, 0),
+             screen='kills', aspect=KILL_DIGIT_ASPECT),
+    ], [
+        ('32x40-4-23cb03b0887eaecc', 0, 0), ('32x40-4-90e3e4eb166bfaab', 32, 0), ('32x40-4-83792990ae9b474b', 0, 40),
+        ('32x40-4-85aa31bd6dc7db98', 32, 40), ('32x40-4-e40171ed90a9344b', 0, 80), ('32x40-4-539c36fb0af7e006', 32, 80),
+        ('32x40-4-aa4aa8175478e1e0', 0, 120), ('32x40-4-3971c3a47b2f53af', 32, 120),
+        ('32x40-4-62a7f11dd394ba8c', 0, 160), ('32x40-4-6b8b2cc637d08854', 32, 160),
+    ]),
+    # -- end of the kill count's digits (vscpu-end) --
     # -- the endings' pictures (ending-0 to ending-7) --
     # Each ending's picture as the screen shows it, 512 by 128 texels: two
     # strips of eight tiles of 64 (hud_data.c, g_hud_ending_cells), cut from
@@ -2196,7 +2319,7 @@ def kind_sizes():
     sizes = {}
     for entry in LINES + BLOCKS:
         for item in entry['texts']:
-            if 'rule' in item or item['vertical']:
+            if 'rule' in item or 'brush' in item or item['vertical']:
                 continue
             _, _, box_w, box_h, _ = strip_size(item)
             sizes.setdefault(kind(item), []).append(
@@ -2281,6 +2404,12 @@ def block_picture(entry):
     w, h = entry['size']
     out = Image.new('RGBA', (w * SCALE, h * SCALE), (0, 0, 0, 0))
     for item in entry['texts']:
+        if 'brush' in item:
+            import port_brush  # here: the rest of the table needs no numpy
+
+            assert port_brush.STROKES[item['brush']][0] == tuple(entry['size']), item['brush']
+            out.alpha_composite(port_brush.picture(item['brush'], SCALE, **item['look']))
+            continue
         if 'rule' in item:
             x0, y0, x1, y1 = item['rule']
             out.paste(tuple(item['colour']) + (255,), (x0 * SCALE, y0 * SCALE, x1 * SCALE, y1 * SCALE))

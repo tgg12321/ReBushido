@@ -53,6 +53,7 @@ def blocks_of_port_ui():
     space['block'] = lambda size, texts, pieces: (size, [t for t in texts if t], pieces)
     space['text'] = lambda words, *args, **kwargs: words
     space['rule'] = lambda *args: None
+    space['brushed'] = lambda *args, **kwargs: None
     return eval(compile(ast.Expression(node.value), PORT_UI, 'eval'), space)
 
 
