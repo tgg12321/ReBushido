@@ -176,10 +176,15 @@ lessons still holds unless this section says otherwise.
   list and by what it learned, giving it up where he is seen not to go
   on, and guarding a blow once (round four, 2026-11-29: the master over
   the veteran 68% of 864, 64% before; on all 31 stages 61% as before;
-  none to the clock, CPU.md "His strings", "Round four measured").
-  Left: the master over the veteran on stages with walls and heights
-  (61%), levels learned from real players' replays; the owner's hands on
-  how each level feels.
+  none to the clock, CPU.md "His strings", "Round four measured"); on the
+  stages with walls and heights (round five, 2026-11-30, CPU.md "Walls and
+  heights", nothing of the CPU changed): the master over the veteran 64% of
+  4,608 fights on the 23 stages that are not the bench's open eight, round
+  four three points of it there too; the walls and heights seldom come
+  between the two, the open eight are lifted by three stages, and none of
+  the decisions tried for those stages (aiming at openings, far openings,
+  circling, rolling aside, dodging) moved it. Left: levels learned from
+  real players' replays; the owner's hands on how each level feels.
 - ROADMAP 24's leftovers: four real PCs. (Partners' own voices, mods'
   pages on the second bank, the silent guest and a leave between fights
   are done, 2026-11-25: NETPLAY.md, section 19; MODS.md, "A fighter's
