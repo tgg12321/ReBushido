@@ -31,6 +31,17 @@ and whose checkpoints must hold what training did.
 - train_guard_far: --training-dummy guard: the first fighter steps back
   and swings where he starts, out of reach, and the dummy lets every
   blow go by (the guard's looks see none reach it).
+- train_thrown: the first side Mikado throws a sub-weapon (R2, Circle)
+  at a dummy that stands, which it wounds; its step is noted for the hit
+  areas as object_HitFighters tests it.
+- train_guard_thrown: the same throw at a dummy that guards: the guard
+  looks ahead at the thing's flight (the fight run on unseen, the dummy
+  standing), sees it land, and meets it with the frontal attack a frame
+  before, which beats it aside: unhurt.
+- train_guard_thrown_far: Mikado steps back far before he throws; the
+  look sees the thing fall short, and the dummy lets it by.
+- train_dirt: a handful of dirt on loose ground (R2, Cross), its reach
+  noted as object_DirtHitFighters measures it.
 - train_playback: --training-dummy playback: a recording, then the dummy
   plays it round and round by itself, the slot's frames counted again
   from the start each time round.
@@ -38,7 +49,7 @@ and whose checkpoints must hold what training did.
     python3 tools/port_training.py [--out FOLDER] [--shots FOLDER]
                                    [--only PLAN...] [--rollback]
 
-With --rollback, `train` and `train_guard` are run by
+With --rollback, `train`, `train_guard` and `train_guard_thrown` are run by
 tools/port_rollback.py instead: the state saved, put back and run again
 every 24 frames across the whole of each, on both sizes, the moments
 training keeps and puts back among them and the guard's looks ahead (run
@@ -398,7 +409,137 @@ within = 3000
 expect = ["p1_weapon == 6 || p1_weapon == 7", "port_training_shots_p1 == 1"]
 '''
 
-PLAYBACK = 'about = "Training: the dummy plays its slot back round and round (tools/port_training.py)"\n' + \
+# Things thrown, their steps as object_HitFighters tests them: the first
+# side Mikado (the list's second), who carries two sub-weapons, throws one
+# where he starts (R2 crouches, the frontal button throws: the game's CPU's
+# g_cpu_script_throw). At a dummy that stands it lands; at one that
+# guards, the guard's look at the thing thrown sees it land and meets it
+# with an attack begun as it comes, which beats it aside, unhurt.
+THROWN_COMPARE = COMPARE.replace('"p1_defeated"', '"p1_character", "port_training_thrown_p1", '
+                                 '"port_training_thrown_guards", "port_training_thrown_let_by", '
+                                 '"port_training_guards", "fight_distance", "p2_leg_wounds", "p2_arm_wounds", '
+                                 '"p2_body_wounds", "p1_defeated"')
+THROWN_MENU = MENU.replace('"select+300 CROSS"', '"select+282 DOWN", "select+300 CROSS"')
+THROW = '"fight+%(at)df R2 hold 14f", "fight+%(throw)df CIRCLE"'
+# how long Mikado steps back before the throw that falls short
+BACK_FRAMES = 300
+THROWN = 'about = "Training: a thing thrown, at a dummy that stands (tools/port_training.py)"\n' + HEAD + \
+    '''input = [%(opening)s,
+    %(thrown_menu)s,
+    %(throw)s,
+]
+''' + THROWN_COMPARE + START + '''
+[[checkpoint]]
+name = "thrown"
+when = "port_training_thrown_p1 != 0"
+at_frame = true
+within = 600
+expect = ["p1_character == 2", "port_training_thrown_p1 == 1", "port_training_thrown_guards == 0"]
+
+[[checkpoint]]
+name = "flying"
+frames = 4
+
+[[checkpoint]]
+name = "landed"
+when = "port_training_thrown_p1 == 0"
+at_frame = true
+within = 300
+expect = ["p2_leg_wounds != 0 || p2_arm_wounds != 0 || p2_body_wounds != 0 || p2_defeated != 0",
+          "object0_kind == 2", "object0_can_hit == 0"]
+'''
+GUARD_THROWN = 'about = "Training: the dummy guards a thing thrown (tools/port_training.py)"\n' + HEAD + \
+    '''input = [%(opening)s,
+    %(thrown_menu)s,
+    %(throw)s,
+]
+''' + THROWN_COMPARE + START + '''
+[[checkpoint]]
+name = "thrown"
+when = "port_training_thrown_p1 != 0"
+at_frame = true
+within = 600
+expect = ["p1_character == 2", "port_training_thrown_p1 == 1"]
+
+[[checkpoint]]
+name = "met"
+when = "port_training_thrown_guards != 0"
+at_frame = true
+within = 300
+expect = ["port_training_p2_shown == 32", "port_training_thrown_p1 == 1",
+          "p2_leg_wounds == 0", "p2_arm_wounds == 0", "p2_body_wounds == 0"]
+
+[[checkpoint]]
+name = "aside"
+when = "port_training_thrown_p1 == 0"
+at_frame = true
+within = 300
+expect = ["object0_kind == 2", "object0_can_hit == 0", "object0_stuck == 0"]
+
+[[checkpoint]]
+name = "after"
+frames = 60
+expect = ["p2_leg_wounds == 0", "p2_arm_wounds == 0", "p2_body_wounds == 0", "p2_defeated == 0",
+          "port_training_thrown_guards <= 2", "port_training_guards == 0"]
+'''
+
+# Thrown from far off: Mikado steps back first, and what he throws falls
+# short; the guard's look sees it reach nothing, and the dummy lets it by.
+GUARD_THROWN_FAR = 'about = "Training: the dummy lets a thing thrown that falls short go by ' \
+    '(tools/port_training.py)"\n' + HEAD + \
+    '''input = [%(opening)s,
+    %(thrown_menu)s,
+    "fight+5f LEFT hold %(back)df", %(throw_far)s,
+]
+''' + THROWN_COMPARE + START + '''
+[[checkpoint]]
+name = "thrown"
+when = "port_training_thrown_p1 != 0"
+at_frame = true
+within = 1200
+expect = ["p1_character == 2", "port_training_thrown_p1 == 1"]
+
+[[checkpoint]]
+name = "let_by"
+when = "port_training_thrown_let_by != 0"
+at_frame = true
+within = 100
+expect = ["port_training_thrown_guards == 0"]
+
+[[checkpoint]]
+name = "fallen"
+when = "object0_can_hit == 0"
+at_frame = true
+within = 300
+expect = ["port_training_thrown_guards == 0", "port_training_p2_shown == 0", "object0_stuck == 0",
+          "p2_leg_wounds == 0", "p2_arm_wounds == 0", "p2_body_wounds == 0", "p2_defeated == 0"]
+'''
+
+# A handful of dirt (R2, then the reverse button, on loose ground: the
+# stage page's cursor moved on twice), its reach as
+# object_DirtHitFighters measures it.
+DIRT_MENU = MENU.replace('"stages+40 CROSS"', '"stages+20 RIGHT", "stages+35 RIGHT", "stages+70 CROSS"')
+DIRT = 'about = "Training: a handful of dirt (tools/port_training.py)"\n' + HEAD + \
+    '''input = [%(opening)s,
+    %(dirt_menu)s,
+    "fight+30f R2 hold 14f", "fight+36f CROSS",
+]
+''' + COMPARE.replace('"p1_defeated"', '"port_training_dirt_p1", "port_training_thrown_p1", "p1_defeated"') + \
+    START + '''
+[[checkpoint]]
+name = "dirt"
+when = "port_training_dirt_p1 != 0"
+at_frame = true
+within = 200
+expect = ["port_training_dirt_p1 == 1", "port_training_thrown_p1 == 0"]
+
+[[checkpoint]]
+name = "dirt_on"
+frames = 3
+expect = ["port_training_dirt_p1 == 1"]
+'''
+
+PLAYBACK ='about = "Training: the dummy plays its slot back round and round (tools/port_training.py)"\n' + \
     HEAD + '''input = [%(opening)s,
     %(menu)s,
     %(record)s, "fight+40f SQUARE", %(record_stop)s,
@@ -447,6 +588,9 @@ def values():
                 strikes=fight_presses().replace('"fight+', '"back+'), strikes_fight=fight_presses(),
                 swings_fight=fight_presses(rounds=14, pattern=[(5, 'LEFT hold 15f'), (40, 'CIRCLE')]),
                 pole_menu=POLE_MENU, two_swords_menu=TWO_SWORDS_MENU, gun_menu=GUN_MENU,
+                thrown_menu=THROWN_MENU, throw=THROW % dict(at=30, throw=36),
+                back=BACK_FRAMES, throw_far=THROW % dict(at=BACK_FRAMES + 15, throw=BACK_FRAMES + 21),
+                dirt_menu=DIRT_MENU,
                 stance_strikes=fight_presses(rounds=24, every=80, pattern=[
                     (0, 'SQUARE'), (20, 'RIGHT hold 20f'), (45, 'CIRCLE'), (60, 'CROSS')]))
 
@@ -459,6 +603,10 @@ PLANS = [
     ('train_two_swords', TWO_SWORDS, RB_ARGS + ['--match', 'single']),
     ('train_gun', GUN, RB_ARGS + ['--match', 'single', '--unlock-all']),
     ('train_guard_far', GUARD_FAR, RB_ARGS + ['--match', 'single', '--training-dummy', 'guard']),
+    ('train_thrown', THROWN, RB_ARGS + ['--match', 'single', '--training-dummy', 'stand']),
+    ('train_guard_thrown', GUARD_THROWN, RB_ARGS + ['--match', 'single', '--training-dummy', 'guard']),
+    ('train_guard_thrown_far', GUARD_THROWN_FAR, RB_ARGS + ['--match', 'single', '--training-dummy', 'guard']),
+    ('train_dirt', DIRT, RB_ARGS + ['--match', 'single']),
     ('train_playback', PLAYBACK.replace('%(record_stop)s', '%(record_stop_short)s'),
      RB_ARGS + ['--match', 'single', '--training-dummy', 'playback']),
 ]
@@ -514,13 +662,20 @@ LOOKS = {
     'train_guard': lambda looks, body, blade, short, given_up: body == 1 and short >= 1 and given_up == 0,
     'train_guard_far': lambda looks, body, blade, short, given_up: looks >= 4 and short == looks,
 }
+# The same of the looks at a thing thrown.
+THROWN_LOOKS = {
+    'train_guard_thrown': lambda looks, lands, short, given_up: looks == 1 and lands == 1 and given_up == 0,
+    'train_guard_thrown_far': lambda looks, lands, short, given_up: looks >= 1 and lands == 0 and short == looks,
+}
+THROWN_LOOK_LINE = re.compile(r'training: the guard looked ahead at (\d+) flights of a thing thrown: (\d+) would '
+                              r'land, (\d+) would not reach it \((\d+) looks given up\)')
 LOOK_LINE = re.compile(r'training: the guard looked ahead at (\d+) blows: (\d+) would land, (\d+) would meet '
                        r"the dummy's blade, (\d+) would not reach it \((\d+) looks given up\)")
 
 
 # What --rollback runs: training's moments, and the guard's looks ahead (a
 # frame run again finds the look its first run made).
-ROLLED_BACK = ('train', 'train_guard')
+ROLLED_BACK = ('train', 'train_guard', 'train_guard_thrown')
 
 
 def check_looks(report, out, name, bits):
@@ -533,15 +688,27 @@ def check_looks(report, out, name, bits):
                  '(%d given up)' % ((name, bits) + tuple(seen)))
 
 
+def check_thrown_looks(report, out, name, bits):
+    """The guard looked ahead at the plan's throws, and saw where they went."""
+    with open(os.path.join(out, '%s-log%d.txt' % (name, bits)), encoding='utf-8', errors='replace') as f:
+        found = THROWN_LOOK_LINE.search(f.read())
+    seen = [int(v) for v in found.groups()] if found else [0, 0, 0, 0]
+    report.check(found is not None and THROWN_LOOKS[name](*seen),
+                 '%s: %d-bit: the guard looked ahead at %d flights of a thing thrown: %d would land, %d not reach it '
+                 '(%d given up)' % ((name, bits) + tuple(seen)))
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--out', default=os.path.join(REPO, 'build', 'training'))
     parser.add_argument('--shots', default=None)
     parser.add_argument('--only', nargs='*',
-                        help='the plans to run (train, train_guard, train_guard_stand, train_guard_far, '
-                             'train_playback)')
+                        help='the plans to run (train, train_guard, train_guard_stand, train_pole, '
+                             'train_two_swords, train_gun, train_guard_far, train_thrown, train_guard_thrown, '
+                             'train_guard_thrown_far, train_dirt, train_playback)')
     parser.add_argument('--rollback', action='store_true',
-                        help='train and train_guard through tools/port_rollback.py instead, rolled back '
+                        help='train, train_guard and train_guard_thrown through tools/port_rollback.py '
+                             'instead, rolled back '
                              'every 24 frames')
     args = parser.parse_args(argv[1:])
     import playtest
@@ -576,6 +743,9 @@ def main(argv):
         if name in LOOKS:
             for bits in (64, 32):
                 check_looks(report, out, name, bits)
+        if name in THROWN_LOOKS:
+            for bits in (64, 32):
+                check_thrown_looks(report, out, name, bits)
         if name == 'train_guard':
             # the frame the guard answered at, which train_guard_stand's
             # dummy is struck after

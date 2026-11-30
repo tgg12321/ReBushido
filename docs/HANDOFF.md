@@ -159,10 +159,13 @@ lessons still holds unless this section says otherwise.
 - ROADMAP 26, training (2026-11-26, PORT.md and PLAYING.md, "Training"):
   done; since 2026-11-29 the guard looks ahead (the fight run on unseen to
   see whether the blow would reach the dummy) and the hit areas draw every
-  sweep and shot as the hit test makes them. Left: the owner's eye on
-  `tmp/training/` (the pages, the input display, the hit areas),
-  `tmp/training2/` and `tmp/training3/` (the sweeps, the guard's
-  answer).
+  sweep and shot as the hit test makes them; and things thrown
+  (2026-11-29): their steps and dirt's reach drawn as object.c tests
+  them, and the guard looks ahead at a thing's flight and meets one that
+  would land with an attack begun as it arrives (PORT.md, "A thing
+  thrown"). Left: the owner's eye on `tmp/training/` (the pages, the input
+  display, the hit areas), `tmp/training2/`, `tmp/training3/` and
+  `tmp/training4/` (the sweeps, the guard's answer, things thrown).
 - ROADMAP 27, the CPU's levels (2026-11-26, CPU.md): the study and the
   port's four levels are in (`cpu` setting; against the original 39%,
   47%, 61%, 65% over 288 fights, each level over the one below 67%,

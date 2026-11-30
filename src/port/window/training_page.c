@@ -100,6 +100,11 @@
 #define COLOR_OFF_HAND 0xE0C080F0U
 /* a shot's line */
 #define COLOR_SHOT 0xF0FFE070U
+/* a thing thrown's step, and where it is; a handful of dirt's reach, and
+ * the point of the other's it is measured to */
+#define COLOR_THROWN 0xF0F070E0U
+#define COLOR_DIRT 0xD0E0B070U
+#define COLOR_DIRT_FILL 0x28E0B070U
 /* the room round the areas' box, in the game's places */
 #define AREA_MARGIN 8
 
@@ -581,6 +586,40 @@ static void port_TrainingAreas(void) {
                     (float)port_TrainingY(end[1][1]), 2.0f * edge, COLOR_SHOT);
             }
         }
+        /* what it threw: each thing's step, which strikes a body point's
+         * sphere it passes through, and a handful of dirt's reach round
+         * it, which catches the other where the point he stands by is in
+         * it */
+        for (i = 0; i < areas->thrown_count[side]; i++) {
+            const s16(*end)[2] = areas->thrown[side][i];
+
+            if (areas->thrown_seen[side][i]) {
+                port_TrainingLine((float)port_TrainingX(end[0][0]),
+                                  (float)port_TrainingY(end[0][1]),
+                                  (float)port_TrainingX(end[1][0]),
+                                  (float)port_TrainingY(end[1][1]), 2.4f * edge,
+                                  COLOR_THROWN);
+                port_TrainingDisc((float)port_TrainingX(end[1][0]),
+                                  (float)port_TrainingY(end[1][1]), 2.4f * edge,
+                                  COLOR_THROWN, 0);
+            }
+        }
+        for (i = 0; i < areas->dirt_count[side]; i++) {
+            const s16 *at = areas->dirt[side][i];
+
+            if (areas->dirt_seen[side][i]) {
+                port_TrainingDisc(
+                    (float)port_TrainingX(at[0]), (float)port_TrainingY(at[1]),
+                    (float)areas->dirt_radius[side][i] * per_unit,
+                    COLOR_DIRT_FILL, COLOR_DIRT);
+            }
+        }
+        if (areas->dirt_target_seen[side]) {
+            port_TrainingDisc(
+                (float)port_TrainingX(areas->dirt_target[side][0]),
+                (float)port_TrainingY(areas->dirt_target[side][1]), 2.0f * edge,
+                COLOR_DIRT, 0);
+        }
     }
     for (side = 0; side < 2; side++) {
         u32 color = areas->blade_hits[side] ? COLOR_BLADE_HITS
@@ -691,6 +730,33 @@ static void port_TrainingAreasBox(s32 *x, s32 *y, s32 *w, s32 *h) {
                 top = at[1] < top ? at[1] : top;
                 bottom = at[1] > bottom ? at[1] : bottom;
             }
+        }
+        for (i = 0; i < areas->thrown_count[side]; i++) {
+            s32 k;
+
+            if (!areas->thrown_seen[side][i]) {
+                continue;
+            }
+            for (k = 0; k < 2; k++) {
+                const s16 *at = areas->thrown[side][i][k];
+
+                left = at[0] < left ? at[0] : left;
+                right = at[0] > right ? at[0] : right;
+                top = at[1] < top ? at[1] : top;
+                bottom = at[1] > bottom ? at[1] : bottom;
+            }
+        }
+        for (i = 0; i < areas->dirt_count[side]; i++) {
+            const s16 *at = areas->dirt[side][i];
+            s32 radius = areas->dirt_radius[side][i];
+
+            if (!areas->dirt_seen[side][i]) {
+                continue;
+            }
+            left = at[0] - radius < left ? at[0] - radius : left;
+            right = at[0] + radius > right ? at[0] + radius : right;
+            top = at[1] - radius / 2 < top ? at[1] - radius / 2 : top;
+            bottom = at[1] + radius / 2 > bottom ? at[1] + radius / 2 : bottom;
         }
     }
     /* never wider than three screens nor taller than two */

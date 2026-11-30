@@ -104,6 +104,10 @@ typedef struct {
      * reach the dummy */
     u32 guards;
     u32 let_by;
+    /* the guard's frames against a thing thrown: pressed, and let by as
+     * one that would not reach the dummy */
+    u32 thrown_guards;
+    u32 thrown_let_by;
 } PortTraining;
 
 extern PortTraining g_port_training;
@@ -158,6 +162,19 @@ extern void port_TrainingNoteTested(s32 side, s32 kind, const Vec3 *first,
 extern void port_TrainingNoteShot(s32 side, const Vec3 *from, const Vec3 *to);
 extern void port_TrainingNoteReached(s32 side, s32 body);
 
+/* object.c's tests of what is thrown, as they make them: the step of a
+ * thing in flight thrown by `side`, from where it was the frame before to
+ * where it is, tested against the other's body points
+ * (object_HitFighters); a handful of dirt thrown by `side` at `at`, which
+ * catches the other where the point he stands by (`target`, his
+ * world_pos) is within `reach` of it (object_DirtHitFighters); and a
+ * thing thrown that reaches the body of the fighter of `side`, which the
+ * guard's look at a thing thrown watches for. */
+extern void port_TrainingNoteThrown(s32 side, const Vec3 *from, const Vec3 *to);
+extern void port_TrainingNoteDirt(
+    s32 side, const Vec3 *at, s32 reach, const Vec3 *target);
+extern void port_TrainingNoteThrownReached(s32 side);
+
 /* The hit areas as the window draws them (training_page.c): each body
  * point's sphere, and its core where it has one (the head, the chest and
  * the hips: a blade that reaches the core kills, one that reaches the
@@ -172,6 +189,10 @@ extern void port_TrainingNoteReached(s32 side, s32 body);
  * gun's, a sidearm's). */
 #define PORT_TRAINING_SWEEP_TRIS 12
 #define PORT_TRAINING_SHOTS 2
+/* The things in flight a side can have thrown (object.h's OBJECT_COUNT),
+ * and its handfuls of dirt (DIRT_COUNT). */
+#define PORT_TRAINING_THROWN 12
+#define PORT_TRAINING_DIRT 4
 
 typedef struct {
     s16 x;
@@ -214,6 +235,27 @@ typedef struct {
     u8 shot_seen[2][PORT_TRAINING_SHOTS];
     s16 shot[2][PORT_TRAINING_SHOTS][2][2];
     Vec3 shot_line[2][PORT_TRAINING_SHOTS][2];
+    /* What each side has thrown, as object.c's tests made it this frame:
+     * the step of each thing in flight that can still hurt, from where it
+     * was the frame before to where it is (object_HitFighters: a body
+     * point's sphere it passes through is struck); and each handful of
+     * dirt, with how near it catches (object_DirtHitFighters: the other
+     * caught where the point he stands by is within its reach), and that
+     * point. None where nothing was tested (the other in a move nothing
+     * hits, a blow landed this frame). */
+    u8 thrown_count[2];
+    u8 thrown_seen[2][PORT_TRAINING_THROWN];
+    s16 thrown[2][PORT_TRAINING_THROWN][2][2];
+    Vec3 thrown_line[2][PORT_TRAINING_THROWN][2];
+    u8 dirt_count[2];
+    u8 dirt_seen[2][PORT_TRAINING_DIRT];
+    s16 dirt[2][PORT_TRAINING_DIRT][2];
+    s16 dirt_radius[2][PORT_TRAINING_DIRT];
+    Vec3 dirt_at[2][PORT_TRAINING_DIRT];
+    s32 dirt_reach[2][PORT_TRAINING_DIRT];
+    u8 dirt_target_seen[2];
+    s16 dirt_target[2][2];
+    Vec3 dirt_target_at[2];
 } PortTrainingAreas;
 
 extern PortTrainingAreas g_port_training_areas;
@@ -259,10 +301,20 @@ extern void port_TrainingBoundary(void);
  * boundary looks, for which frames and for how many steps;
  * port_TrainingLooking is TRUE while it runs; port_TrainingLookedAt says
  * whether the blow reaches the dummy at a frame of the fight, or -1 where
- * nothing was looked for it. */
-extern s32 port_TrainingGuardDue(u32 *first, u32 *last, s32 *steps);
+ * nothing was looked for it.
+ *
+ * A thing the player threw is looked at the same way (`thrown` TRUE):
+ * where one is on its way that can still hurt, the fight is run on, the
+ * dummy standing, until it reaches the dummy's body (object_HitFighters,
+ * port_TrainingNoteThrownReached) or for a while of its flight;
+ * port_TrainingThrownLookedAt says for a frame whether it lands, and at
+ * which frame of the fight (`*lands_at`), and the guard meets it with an
+ * attack begun as it comes, which beats a thing thrown aside
+ * (fighter_TakeHit, the clash frames). */
+extern s32 port_TrainingGuardDue(s32 thrown, u32 *first, u32 *last, s32 *steps);
 extern s32 port_TrainingLooking(void);
 extern s32 port_TrainingLookedAt(u32 frame);
+extern s32 port_TrainingThrownLookedAt(u32 frame, u32 *lands_at);
 /* How many looks this run made, and what they saw, said at the end of
  * the run (main.c, port_Quit) where it made any. */
 extern void port_PrintTrainingReport(void);

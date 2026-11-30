@@ -174,6 +174,13 @@ port_training_sweep_shaft_p1 = "g_port_training_areas+509:u8"  # ... of a pole a
 port_training_sweep_off_p1 = "g_port_training_areas+510:u8"    # ... of the off hand's blade
 port_training_sweep_blade_p2 = "g_port_training_areas+511:u8"  # the second's blade
 port_training_shots_p1 = "g_port_training_areas+1716:u8"     # shots the first's weapons were tested by
+port_training_thrown_p1 = "g_port_training_areas+1852:u8"    # things in flight the first threw, tested
+port_training_dirt_p1 = "g_port_training_areas+2648:u8"      # handfuls of dirt the first threw, tested
+port_training_thrown_guards = "g_port_training+180:u32"      # frames the guard met a thing thrown
+port_training_thrown_let_by = "g_port_training+184:u32"      # ... let one by that would not land
+object0_kind = "g_object_pool+0x02:s16"     # the first loose object's kind (object.h), -1 free
+object0_can_hit = "g_object_pool+0x04:u8"   # ... thrown and has touched nothing yet
+object0_stuck = "g_object_pool+0x08:u8"     # ... stuck in a fighter
 # -- the native port's two on two (port_duo.h): fighter 1 and 3 the first team, 2 and 4 the second --
 port_duo_on = "g_port_duo+0:u8"               # this fight is two on two
 port_duo_decided = "g_port_duo+2:u8"          # a team is out
