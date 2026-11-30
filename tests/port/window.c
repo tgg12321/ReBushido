@@ -273,8 +273,8 @@ static void test_QueueLength(void) {
     }
     CHECK_EQ(target, 4800);
     /* a minute less a blank with none: as long */
-    CHECK_EQ(port_QueueLengthAfter(&queue, target, 5006 + 3599, FALSE, FALSE),
-             4800);
+    CHECK_EQ(
+        port_QueueLengthAfter(&queue, target, 5006 + 3599, FALSE, FALSE), 4800);
     /* the minute: a step shorter, and the next only a minute later */
     target = port_QueueLengthAfter(&queue, target, 5006 + 3600, FALSE, FALSE);
     CHECK_EQ(target, 4800 - 256);
