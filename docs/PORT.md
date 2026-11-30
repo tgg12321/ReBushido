@@ -5818,6 +5818,88 @@ the same blank in every run: the card waited on something the renderer
 sent (a texture or a program used the first time). Both are the
 renderer's to find.
 
+### The music under the pages, and a PC behind
+
+The owner, 2026-11-30: "Making changes on custom menus like when
+selecting the battle type causes the music to cut in and out
+periodically. Even just sitting on the custom menus causes audio
+stuttering", and the same in two-on-two fights. The game's sound is
+made by its blanks, so a window's thread that keeps a blank over its
+16.7 ms makes the game, and the sound, fall behind. The 81 ms queue
+holds a hitch, not a steady overrun. Behind by a tenth of a second the
+time is let go and the queue runs dry. It then stayed silent until the
+whole 81 ms had come in again. Measured with the window build, hidden,
+in real time at 2560 by 1440 on the card (this PC's RTX 3090, the
+owner's), there were three causes and one weakness:
+
+- **The pages' pixels were given to the card at every picture.** The
+  battle type's page (`match_page.c`), the stage pages, the main menu's
+  captions, the renamed rows and the settings menu and online pages are
+  canvases the size of the window's 4:3 area. Each was handed to the
+  card with `glTexSubImage2D` at every picture, 85 a second at the
+  display's rate, though it changes only at a press. That took 4 to
+  7 ms a picture for the battle type's page. Now each maker counts its
+  drawings (`g_port_match_page_drawn` and the others, `window.h`), and
+  each overlay keeps its own texture (`port_GlShowKept`, `PortGlKept`),
+  given the pixels only when the count or the size changed. SDL's
+  renderer does the same with its streaming texture. The log's end
+  says `pages: N pictures showed a page kept between pictures; its
+  pixels given to the card M times`. `tools/port_menus_test.py rule`
+  holds M to a quarter of N or less, sitting on the battle type's page
+  and turning its rows (the music without a gap from the main menu on).
+- **A page drawn again took 30 to 40 ms.** `port_FillRect` mixed every
+  pixel of a rectangle on its own, and the pages darken the whole area
+  twice. It now keeps the last pixel it mixed and what that became, so
+  a run of one colour is mixed once. The pixels are the same. The
+  settings menu and the online pages, the size of the window, are
+  drawn again for their glow and fade every second blank
+  (`PULSE_BLANKS`, `sdl_menu.c`), not every blank, and at once at a
+  press. A test's run (`--fast`) still draws them every blank.
+- **Pictures between frames came before the step.** At 85 Hz, a
+  two-on-two fight's blank needed about 18.5 ms of the window's thread:
+  the step's record, the pictures between frames, and the swaps that
+  wait for the display. A blank that begins late now has its first
+  picture and no more (`port_WantsAnotherPicture`). A blank more than
+  half a refresh late shows nothing, up to `UNSHOWN_MOST` (3) such
+  blanks one after another, where it was one late by a whole refresh
+  and never two together. The picture gives way and the game, with its
+  sound, keeps its pace.
+- **The queue ran dry into a long silence.** The window's ring
+  (`ring.c`) is now *stretched*. With fewer than half the queue's
+  length waiting it is played slower, between the pairs, at most one
+  part in sixteen slower with none waiting. A game a few milliseconds
+  behind is then not heard at all. Having run out, it begins again with
+  1,024 pairs waiting (`AUDIO_RESUME_FRAMES`, 23 ms), not the whole
+  queue, so a stall's silence is no longer than the stall. The log's
+  end says how many ms were silent and how many were played slower.
+  The `beat` lines say how many ms were silent so far.
+  `tests/port/window.c` (`test_RingStretched`) holds that it is the
+  ring as before at half the length and more, rising and never
+  stepping more than the sound does below it, and that it comes back
+  at `resume`.
+
+What `--wav` keeps, a film's sound and the game's own are unchanged:
+only what the sound card is handed, and when pictures are shown,
+changed.
+
+Measured in pairs on one build, the four changes off and on by turns,
+on a PC loaded by other agents' work (ms silent for running out; 60 s
+idle then 60 s of presses on each page; 2,400 blanks of each fight, at
+`--fight castle-rooftop utsusemi kannuki`, with `--teams cpu` for two
+on two):
+
+| | before | after |
+|---|---|---|
+| the battle type's page | 8,160 ms, ran out 55 times | 0 |
+| the settings menu beside the main menu | 202 (at the start) | 12 |
+| a fight, one on one | 677 | 204 (201 of it the first load) |
+| a fight, two on two | 8,923, the game at 20 to 25 frames a second | 111, the game at 30 |
+
+A game slower than the console's pace by more than a few parts in a
+hundred (training's look-ahead, 2026-11-30, at 10 frames a second) still
+runs out: the sound is the game's, made by its blanks, and no queue
+makes up for a game that is not there.
+
 ### A report (F9)
 
 The parts' times are now counted always (two reads of the clock a

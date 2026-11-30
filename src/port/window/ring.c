@@ -7,7 +7,14 @@
  * hole: the last pair played fades to silence over PORT_RING_FADE
  * samples, silence follows, and play begins again, fading in, only when
  * the usual number of samples is waiting. So a stall is heard as a
- * short silence with soft edges, not as a crackle. */
+ * short silence with soft edges, not as a crackle.
+ *
+ * The window's ring is also stretched and quick to come back (window.h):
+ * with the queue low, it is played a little slower, a few parts in a
+ * hundred, so that a game a few milliseconds behind is not heard at
+ * all; and having run out it begins again with a quarter of the queue's
+ * length waiting, not the whole of it, so that a stall's silence is as
+ * short as the stall. */
 #include "common.h"
 #include "window.h"
 
@@ -23,6 +30,11 @@ void port_InitRing(PortRing *ring, s16 *samples, u32 capacity, u32 target) {
     ring->last[1] = 0;
     ring->underruns = 0;
     ring->dropped = 0;
+    ring->phase = 0;
+    ring->is_stretched = 0;
+    ring->resume = 0;
+    ring->silent = 0;
+    ring->stretched = 0;
 }
 
 /* The newest are kept (window.h). */
@@ -63,28 +75,84 @@ u32 port_TakeBackRing(PortRing *ring, u32 frames) {
     return frames;
 }
 
+/* How far the pairs waiting are read for each pair played, in parts of
+ * PORT_RING_STEP_ONE: a whole pair, or less where `is_stretched` and
+ * fewer than half the queue's length are waiting -- the less the fewer,
+ * down to PORT_RING_STRETCH_MOST parts less with none (window.h). */
+static u32 port_RingStep(const PortRing *ring) {
+    u32 half = ring->target / 2;
+
+    if (!ring->is_stretched || half == 0 || ring->count >= half) {
+        return PORT_RING_STEP_ONE;
+    }
+    return PORT_RING_STEP_ONE -
+           PORT_RING_STRETCH_MOST * (half - ring->count) / half;
+}
+
+/* The pair at the reading place: between the first waiting and the one
+ * after it where the reading is part of the way there. */
+static void port_RingPair(const PortRing *ring, s16 *pair) {
+    u32 at = ring->start;
+    s32 side;
+
+    for (side = 0; side < 2; side++) {
+        s32 here = ring->samples[at * 2 + side];
+
+        if (ring->phase != 0 && ring->count >= 2) {
+            s32 next = ring->samples[((at + 1) % ring->capacity) * 2 + side];
+
+            /* in halves of the step, so that the product stays within 31
+             * bits (no 64-bit division in the 32-bit port's tests) */
+            here += (next - here) * (s32)(ring->phase >> 1) /
+                    (s32)(PORT_RING_STEP_ONE >> 1);
+        }
+        pair[side] = (s16)here;
+    }
+}
+
 /* Every pair asked for, whatever is waiting (window.h). */
 void port_ReadRing(PortRing *ring, s16 *out, u32 frames) {
     u32 i;
 
     for (i = 0; i < frames; i++) {
-        if (ring->is_waiting && ring->count != 0 &&
-            ring->count >= ring->target) {
+        /* after running out, play begins again with `resume` waiting
+         * where that is set, the first time with `target` */
+        u32 begin = ring->underruns != 0 && ring->resume != 0 &&
+                            ring->resume < ring->target
+                        ? ring->resume
+                        : ring->target;
+
+        if (ring->is_waiting && ring->count != 0 && ring->count >= begin) {
             ring->is_waiting = 0;
         } else if (!ring->is_waiting && ring->count == 0) {
             ring->is_waiting = 1;
             ring->underruns++;
+            ring->phase = 0;
         }
         if (ring->is_waiting) {
             /* the way down from the last pair played, then silence */
             if (ring->fade > 0) {
                 ring->fade--;
             }
+            if (ring->underruns != 0) {
+                ring->silent++;
+            }
         } else {
-            ring->last[0] = ring->samples[ring->start * 2];
-            ring->last[1] = ring->samples[ring->start * 2 + 1];
-            ring->start = (ring->start + 1) % ring->capacity;
-            ring->count--;
+            u32 step = port_RingStep(ring);
+
+            port_RingPair(ring, ring->last);
+            if (step != PORT_RING_STEP_ONE) {
+                ring->stretched++;
+            }
+            ring->phase += step;
+            while (ring->phase >= PORT_RING_STEP_ONE && ring->count != 0) {
+                ring->phase -= PORT_RING_STEP_ONE;
+                ring->start = (ring->start + 1) % ring->capacity;
+                ring->count--;
+            }
+            if (ring->count == 0) {
+                ring->phase = 0;
+            }
             if (ring->fade < PORT_RING_FADE) {
                 ring->fade++;
             }

@@ -739,6 +739,8 @@ static s32 port_PageMatchKey(void) {
            g_port_match.page_count | g_port_match.page_crew << 4;
 }
 
+u32 g_port_stage_page_drawn;
+
 s32 port_StagePagePixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
     const PortStageChoice *choice = &g_port_stage_choice;
@@ -800,6 +802,7 @@ s32 port_StagePagePixels(
             port_PageStrip(choice, count);
         }
         g_page.drawn = TRUE;
+        g_port_stage_page_drawn++;
     }
     *pixels = g_page.pixels;
     *box = g_page.box;

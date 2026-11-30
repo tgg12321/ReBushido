@@ -70,6 +70,8 @@ typedef ptrdiff_t GLintptr;
  * card is a picture or two behind; writing one it still reads waits) */
 #define HOST_TEXTURES 32
 #define HOST_IN_FLIGHT 3
+/* the card's starts (port_GlShowKept: a kept texture is of one of them) */
+static u32 g_port_gl_starts;
 
 #define GL_FALSE 0
 #define GL_TRUE 1
@@ -4279,6 +4281,8 @@ const char *port_GlStart(
     glEnable(GL_SCISSOR_TEST);
     glScissor(0, 0, g_gl.target_w, g_gl.target_h);
     g_gl.is_started = TRUE;
+    /* a kept texture of a start before is not this one's (port_GlShowKept) */
+    g_port_gl_starts++;
     /* video memory as it is now, all of it */
     g_gl.mirror_rects = 0;
     port_ClearDirtyRect(&g_gl.mirror);
@@ -4678,6 +4682,50 @@ s32 port_GlShowPixels(
         window_w, window_h, x, y, w, h, is_linear, is_over);
     port_GlLeaveWindow();
     return TRUE;
+}
+
+s32 port_GlShowKept(
+    PortGlKept *kept, const u32 *pixels, u32 drawn, s32 pixels_w, s32 pixels_h,
+    s32 window_w, s32 window_h, s32 x, s32 y, s32 w, s32 h, s32 is_over) {
+    GLuint texture;
+    s32 is_new;
+    s32 shown = TRUE;
+
+    if (!g_gl.is_started || pixels_w <= 0 || pixels_h <= 0 || w <= 0 ||
+        h <= 0) {
+        return FALSE;
+    }
+    is_new = kept->texture == 0 || kept->starts != g_port_gl_starts;
+    if (is_new) {
+        glGenTextures(1, &texture);
+        kept->texture = texture;
+        kept->starts = g_port_gl_starts;
+        kept->w = 0;
+        kept->h = 0;
+    }
+    texture = kept->texture;
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    if (kept->w != pixels_w || kept->h != pixels_h) {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, pixels_w, pixels_h, 0, GL_BGRA,
+                     GL_UNSIGNED_BYTE, pixels);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        kept->w = pixels_w;
+        kept->h = pixels_h;
+        kept->drawn = drawn;
+        shown = PORT_GL_KEPT_GIVEN;
+    } else if (kept->drawn != drawn) {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, pixels_w, pixels_h, GL_BGRA,
+                        GL_UNSIGNED_BYTE, pixels);
+        kept->drawn = drawn;
+        shown = PORT_GL_KEPT_GIVEN;
+    }
+    port_GlTakeWindow(window_w, window_h);
+    port_GlPresent(texture, pixels_w, pixels_h, 0, 0, pixels_w, pixels_h,
+                   window_w, window_h, x, y, w, h, FALSE, is_over);
+    port_GlLeaveWindow();
+    return shown;
 }
 
 s32 port_GlShowMovie(

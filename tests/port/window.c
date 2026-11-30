@@ -317,6 +317,66 @@ static void test_Ring(void) {
     CHECK_EQ(ring.dropped, 14);
 }
 
+/* The window's ring, stretched and quick to come back (ring.c): with half
+ * the queue's length or more waiting it is the ring above, pair for pair;
+ * with less it is read slower, between the pairs, never with a step
+ * larger than the sound's own; run out, it begins again with `resume`
+ * waiting. */
+static void test_RingStretched(void) {
+    PortRing ring;
+    u32 i;
+    s32 wrong;
+    s32 largest;
+
+    port_InitRing(
+        &ring, g_test_ring_samples, TEST_RING_FRAMES, TEST_RING_TARGET);
+    ring.is_stretched = 1;
+    ring.resume = TEST_RING_TARGET / 4;
+    /* a ramp, each pair 10 above the last */
+    for (i = 0; i < 600; i++) {
+        g_test_sound[i * 2] = (s16)(i * 10);
+        g_test_sound[i * 2 + 1] = (s16) - (s32)(i * 10);
+    }
+    port_WriteRing(&ring, g_test_sound, 600);
+    ring.fade = PORT_RING_FADE; /* as after the fade in */
+    ring.is_waiting = 0;
+    /* 600 waiting, the half 150: the first 450 pairs, each itself */
+    port_ReadRing(&ring, g_test_heard, 450);
+    wrong = 0;
+    for (i = 0; i < 450; i++) {
+        wrong += g_test_heard[i * 2] != (s16)(i * 10) ||
+                 g_test_heard[i * 2 + 1] != (s16) - (s32)(i * 10);
+    }
+    CHECK_EQ(wrong, 0);
+    CHECK_EQ(ring.count, 150);
+    CHECK_EQ(ring.phase, 0);
+    /* below the half: more pairs played than are taken, rising all the
+     * way, each step at most the ramp's */
+    port_ReadRing(&ring, g_test_heard, 150);
+    CHECK(ring.count > 0);
+    CHECK_EQ(ring.underruns, 0);
+    largest = 0;
+    wrong = 0;
+    for (i = 1; i < 150; i++) {
+        s32 step = g_test_heard[i * 2] - g_test_heard[(i - 1) * 2];
+
+        wrong += step < 0;
+        largest = step > largest ? step : largest;
+    }
+    CHECK_EQ(wrong, 0);
+    CHECK(largest <= 10);
+    /* it runs out all the same, and comes back with `resume` waiting,
+     * not `target` */
+    port_ReadRing(&ring, g_test_heard, 400);
+    CHECK_EQ(ring.underruns, 1);
+    port_WriteRing(&ring, g_test_sound, TEST_RING_TARGET / 4 - 1);
+    port_ReadRing(&ring, g_test_heard, 1);
+    CHECK_EQ(ring.is_waiting, 1);
+    port_WriteRing(&ring, g_test_sound, 1);
+    port_ReadRing(&ring, g_test_heard, 1);
+    CHECK_EQ(ring.is_waiting, 0);
+}
+
 /* ---- the clock ---- */
 
 /* A blank's samples, as sound.c counts them: 737 and 341/2500. */
@@ -1619,6 +1679,7 @@ void test_Main(void) {
     test_Graphics();
     test_Pixels();
     test_Ring();
+    test_RingStretched();
     test_Pace();
     test_Refresh();
     test_Keys();

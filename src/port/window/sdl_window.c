@@ -100,6 +100,10 @@
  * and the log says why the first few times. */
 #define AUDIO_QUEUE_STEP 256
 #define AUDIO_QUEUE_MOST 4800
+/* Run out, play begins again with this much waiting (23 ms), not the
+ * queue's whole length: the silence of a stall no longer than the stall
+ * and a blank or so (ring.c). */
+#define AUDIO_RESUME_FRAMES 1024
 #define UNDERRUNS_TOLD 20
 #define LOST_NEAR 8
 /* A frame of the game is a blank in a menu and two in a fight; one that
@@ -333,10 +337,13 @@ static u32 g_port_waited_all;
 static Uint64 g_port_picture_began;
 static u32 g_port_pictures;
 static u32 g_port_pictures_between;
-/* Blanks that showed nothing for being more than a refresh late
- * (port_ShowPictures), in all, and whether the last one did. */
+/* Blanks that showed nothing for being more than half a refresh late
+ * (port_ShowPictures), in all, and how many of the last did one after
+ * another: at most UNSHOWN_MOST, so that a PC behind still shows a
+ * picture every few blanks while the game, and its sound, catch up. */
 static u32 g_port_pictures_unshown;
 static s32 g_port_unshown;
+#define UNSHOWN_MOST 3
 /* The game as the log last saw it, and what the log has counted. */
 static PortGameState g_port_seen;
 static s32 g_port_has_seen;
@@ -790,6 +797,10 @@ static void port_OpenAudio(void) {
     want.callback = port_FillAudio;
     port_InitRing(&g_port_ring, g_port_ring_samples, AUDIO_RING_FRAMES,
                   AUDIO_QUEUE_FRAMES);
+    /* a game a little behind is played a little slower, not a silence,
+     * and a silence after a stall is no longer than it (ring.c) */
+    g_port_ring.is_stretched = TRUE;
+    g_port_ring.resume = AUDIO_RESUME_FRAMES;
     /* nothing may be changed: SDL converts if the card wants another
      * rate or form */
     g_port_audio = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
@@ -2380,6 +2391,14 @@ typedef struct {
     SDL_Texture *texture;
     s32 w;
     s32 h;
+    /* where the maker counts its drawings (window.h, g_port_..._drawn),
+     * the pixels are given to the card or to SDL's texture only when the
+     * count or their size changed: a page laid over the whole area, given
+     * at every picture, cost the window's thread 4 to 7 ms each at
+     * 2560 by 1440, and the music ran out under it */
+    PortGlKept kept;
+    u32 given;
+    s32 is_given;
 } PortOverlay;
 
 static PortOverlay g_port_stage_page;
@@ -2433,7 +2452,16 @@ void port_MouseToPixels(s32 *x, s32 *y) {
     }
 }
 
-static void port_DrawOverlay(PortOverlay *overlay, PortOverlayPixels make) {
+/* The pictures that showed a page whose pixels are kept between them, and
+ * the times those pixels were given to the card or to SDL (the log's end:
+ * tools/port_menus_test.py holds them to the page's changes). */
+static u32 g_port_kept_shown;
+static u32 g_port_kept_given;
+
+/* `drawn`: the maker's count of its drawings, or NULL where it keeps none
+ * (a small canvas, given at every picture). */
+static void port_DrawOverlay(
+    PortOverlay *overlay, PortOverlayPixels make, const u32 *drawn) {
     const u32 *pixels;
     PortRect area;
     PortRect box;
@@ -2442,6 +2470,7 @@ static void port_DrawOverlay(PortOverlay *overlay, PortOverlayPixels make) {
     s32 window_h = 0;
     s32 pixels_w;
     s32 pixels_h;
+    s32 is_same;
 
     port_WindowSize(&window_w, &window_h);
     port_GetLookArea(&area);
@@ -2459,13 +2488,24 @@ static void port_DrawOverlay(PortOverlay *overlay, PortOverlayPixels make) {
         port_TrainingPixelsSize(&pixels_w, &pixels_h);
     }
     if (g_port_has_gl) {
-        port_GlShowPixels(
-            pixels, pixels_w, pixels_h, window_w, window_h, where.x, where.y,
-            where.w, where.h, pixels_w != box.w || pixels_h != box.h, TRUE);
+        if (drawn != NULL) {
+            g_port_kept_shown++;
+            if (port_GlShowKept(&overlay->kept, pixels, *drawn, pixels_w,
+                                pixels_h, window_w, window_h, where.x, where.y,
+                                where.w, where.h, TRUE) == PORT_GL_KEPT_GIVEN) {
+                g_port_kept_given++;
+            }
+        } else {
+            port_GlShowPixels(
+                pixels, pixels_w, pixels_h, window_w, window_h, where.x,
+                where.y, where.w, where.h,
+                pixels_w != box.w || pixels_h != box.h, TRUE);
+        }
         return;
     }
     box.w = pixels_w;
     box.h = pixels_h;
+    is_same = drawn != NULL && overlay->is_given && overlay->given == *drawn;
     if (overlay->texture == NULL || overlay->w != box.w ||
         overlay->h != box.h) {
         if (overlay->texture != NULL) {
@@ -2480,28 +2520,41 @@ static void port_DrawOverlay(PortOverlay *overlay, PortOverlayPixels make) {
         SDL_SetTextureBlendMode(overlay->texture, SDL_BLENDMODE_BLEND);
         overlay->w = box.w;
         overlay->h = box.h;
+        is_same = FALSE;
     }
-    SDL_UpdateTexture(overlay->texture, NULL, pixels, box.w * BYTES_PER_PIXEL);
+    if (drawn != NULL) {
+        g_port_kept_shown++;
+        g_port_kept_given += !is_same;
+    }
+    if (!is_same) {
+        SDL_UpdateTexture(
+            overlay->texture, NULL, pixels, box.w * BYTES_PER_PIXEL);
+        overlay->is_given = drawn != NULL;
+        overlay->given = drawn != NULL ? *drawn : 0;
+    }
     SDL_RenderCopy(g_port_renderer, overlay->texture, NULL, &where);
 }
 
 static void port_DrawStagePage(void) {
-    port_DrawOverlay(&g_port_stage_page, port_StagePagePixels);
+    port_DrawOverlay(
+        &g_port_stage_page, port_StagePagePixels, &g_port_stage_page_drawn);
 }
 
 static void port_DrawMatchPage(void) {
     s32 who;
 
-    port_DrawOverlay(&g_port_match_page, port_MatchPixels);
-    port_DrawOverlay(&g_port_duo_band, port_DuoBandPixels);
+    port_DrawOverlay(
+        &g_port_match_page, port_MatchPixels, &g_port_match_page_drawn);
+    port_DrawOverlay(&g_port_duo_band, port_DuoBandPixels, NULL);
     for (who = 0; who < PORT_DUO_FIGHTERS; who++) {
         port_DuoTagChoose(who);
-        port_DrawOverlay(&g_port_duo_tags[who], port_DuoTagPixels);
+        port_DrawOverlay(&g_port_duo_tags[who], port_DuoTagPixels, NULL);
     }
     /* the mods' weapons on the weapon select (port_weapons.h) */
     for (who = 0; who < PORT_WEAPON_SIDES; who++) {
         port_WeaponPickChoose(who);
-        port_DrawOverlay(&g_port_weapon_picks[who], port_WeaponPickPixels);
+        port_DrawOverlay(
+            &g_port_weapon_picks[who], port_WeaponPickPixels, NULL);
     }
     /* training's line, and its input display where it is on
      * (port_training.h) */
@@ -2513,7 +2566,8 @@ static void port_DrawMatchPage(void) {
             continue;
         }
         port_TrainingCanvasChoose(who);
-        port_DrawOverlay(&g_port_training_pages[who], port_TrainingPixels);
+        port_DrawOverlay(
+            &g_port_training_pages[who], port_TrainingPixels, NULL);
     }
 }
 
@@ -2521,8 +2575,10 @@ static void port_DrawWindowPage(void) {
     /* the game's renamed rows are of the picture under a page: left out
      * while one is up over them, as the game's own lettering is darkened */
     if (!port_MenuIsOpen() && !port_OnlinePagesAreOpen()) {
-        port_DrawOverlay(&g_port_panel_rows, port_PanelRowsPixels);
-        port_DrawOverlay(&g_port_page_lines, port_PageLinesPixels);
+        port_DrawOverlay(
+            &g_port_panel_rows, port_PanelRowsPixels, &g_port_panel_rows_drawn);
+        port_DrawOverlay(
+            &g_port_page_lines, port_PageLinesPixels, &g_port_page_lines_drawn);
         return;
     }
     if (port_PageHasOwnBackdrop()) {
@@ -2543,7 +2599,7 @@ static void port_DrawWindowPage(void) {
             SDL_RenderFillRect(g_port_renderer, NULL);
         }
     }
-    port_DrawOverlay(&g_port_page, port_PagePixels);
+    port_DrawOverlay(&g_port_page, port_PagePixels, &g_port_page_drawn);
 }
 
 /* The counter in the port's typeface (font.c), at the window's own
@@ -2646,8 +2702,11 @@ static void port_DrawTopPage(void) {
     where.w = box.w;
     where.h = box.h;
     if (g_port_has_gl) {
-        port_GlShowPixels(pixels, box.w, box.h, window_w, window_h, where.x,
-                          where.y, where.w, where.h, FALSE, TRUE);
+        static PortGlKept g_kept;
+
+        port_GlShowKept(
+            &g_kept, pixels, g_port_top_page_drawn, box.w, box.h, window_w,
+            window_h, where.x, where.y, where.w, where.h, TRUE);
         return;
     }
     if (g_port_top_page == NULL || g_port_top_page_w != box.w ||
@@ -2834,11 +2893,15 @@ static void port_WatchGame(u32 blank) {
     if (blank % BEAT_BLANKS == 0) {
         port_Note(
             "beat: blank %u, frame %d, screen %s; %u.%u shown and %u.%u "
-            "of the game's frames a second; %u samples queued",
+            "of the game's frames a second; %u samples queued; %u ms "
+            "silent for running out so far",
             blank, now.frames, port_NameScreen(now.screen),
             g_port_shown_meter.tenths / 10, g_port_shown_meter.tenths % 10,
             g_port_game_meter.tenths / 10, g_port_game_meter.tenths % 10,
-            g_port_audio != 0 ? g_port_ring.count : 0);
+            g_port_audio != 0 ? g_port_ring.count : 0,
+            g_port_audio != 0
+                ? (u32)((u64)g_port_ring.silent * MILLISECONDS / PORT_SPU_RATE)
+                : 0);
     }
     if (blank % MINUTE_BLANKS == 0 &&
         g_port_ring.underruns != g_port_underruns_noted) {
@@ -4019,6 +4082,12 @@ static s32 port_WantsAnotherPicture(u32 due, s32 slot, s32 pictures) {
     if (port_WantsLaterShot(pictures - 1)) {
         return TRUE;
     }
+    if (g_port_pace.late != 0 && !g_port_window_options.is_fast) {
+        /* a blank begun late has its first picture and no more: the
+         * game's step, and with it the sound, comes before the pictures
+         * between frames (a 2v2 fight at 85 Hz ran out of sound) */
+        return FALSE;
+    }
     if (g_port_vsync && g_port_refresh.period != 0) {
         u32 next = port_NextRefresh(&g_port_refresh, now, g_port_draw_cost);
         /* never more than a refresh past the blank's own moment, and
@@ -4054,16 +4123,18 @@ static void port_ShowPictures(u32 due) {
     g_port_refresh.period = g_port_vsync && g_port_display_rate > 0
                                 ? (u32)(PORT_SPU_RATE / g_port_display_rate)
                                 : 0;
-    /* A blank more than a refresh late shows nothing, where the one before
-     * showed something: its swap would wait for the display's next
-     * refresh and make the game later still, and the display shows the
-     * picture before for that refresh either way. So with the display
-     * waited for, a step that ran long costs a refresh of the picture and
-     * not the game's pace, which is what `vsync = off` was for. */
+    /* A blank more than half a refresh late shows nothing, unless the
+     * UNSHOWN_MOST before it showed nothing either: its swap would wait
+     * for the display's next refresh and make the game later still, and
+     * the display shows the picture before for that refresh either way.
+     * So with the display waited for, a step that ran long costs a
+     * refresh or two of the picture and not the game's pace -- nor its
+     * sound, which the game's blanks make -- which is what `vsync = off`
+     * was for. */
     if (g_port_refresh.period != 0 && !g_port_wants_shot &&
-        !g_port_window_options.is_fast && !g_port_unshown &&
-        g_port_pace.late > g_port_refresh.period) {
-        g_port_unshown = TRUE;
+        !g_port_window_options.is_fast && g_port_unshown < UNSHOWN_MOST &&
+        g_port_pace.late > g_port_refresh.period / 2) {
+        g_port_unshown++;
         g_port_pictures_unshown++;
         if (g_port_profile_file != NULL) {
             /* a blank too late to show, and by how much, in microseconds
@@ -4083,7 +4154,7 @@ static void port_ShowPictures(u32 due) {
         port_TapShown();
         return;
     }
-    g_port_unshown = FALSE;
+    g_port_unshown = 0;
     /* The first picture: the game's own frame as the blank began, and,
      * where pictures between frames are drawn, the picture of the moment
      * it will be shown at instead -- unless a test asked for the game's
@@ -5346,6 +5417,11 @@ static void port_CloseWindowWith(s32 code) {
                  g_port_pace.lost, g_port_pace.nudged, g_port_pictures_unshown,
                  g_port_ring.underruns, g_port_ring.target);
     }
+    if (g_port_kept_shown != 0) {
+        port_Say("pages: %u pictures showed a page kept between pictures; "
+                 "its pixels given to the card %u times",
+                 g_port_kept_shown, g_port_kept_given);
+    }
     if (g_port_loads != 0) {
         port_Say("loads: %u, of %u blanks in %u.%03u seconds; %u hurried "
                  "through (quick_loading %s)",
@@ -5365,8 +5441,14 @@ static void port_CloseWindowWith(s32 code) {
     if (g_port_audio != 0) {
         SDL_CloseAudioDevice(g_port_audio);
         g_port_audio = 0;
-        port_Say("sound: ran out %u times, %u samples thrown away",
-                 g_port_ring.underruns, g_port_ring.dropped);
+        port_Say(
+            "sound: ran out %u times, %u ms silent for it; %u ms "
+            "played slower to keep from running out; %u samples thrown "
+            "away",
+            g_port_ring.underruns,
+            (u32)((u64)g_port_ring.silent * MILLISECONDS / PORT_SPU_RATE),
+            (u32)((u64)g_port_ring.stretched * MILLISECONDS / PORT_SPU_RATE),
+            g_port_ring.dropped);
     }
     if (g_port_rerun_taken + g_port_rerun_lost != 0) {
         port_Say("sound: netplay's rollbacks took back %u samples not yet "

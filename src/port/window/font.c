@@ -399,11 +399,21 @@ void port_FillRect(
     u32 *pixels, s32 w, s32 h, s32 x, s32 y, s32 rw, s32 rh, u32 color) {
     s32 i;
     s32 j;
+    /* the last pixel mixed and what it became: a rectangle is laid mostly
+     * over runs of one colour (a page's darkening over the whole window
+     * was 30 ms and more at 2560 by 1440, mixed pixel by pixel) */
+    u32 last_under = 0;
+    u32 last_out = port_FontMix(0, color, CHANNEL_MAX);
 
     for (j = y < 0 ? 0 : y; j < y + rh && j < h; j++) {
         for (i = x < 0 ? 0 : x; i < x + rw && i < w; i++) {
-            pixels[j * w + i] =
-                port_FontMix(pixels[j * w + i], color, CHANNEL_MAX);
+            u32 under = pixels[j * w + i];
+
+            if (under != last_under) {
+                last_under = under;
+                last_out = port_FontMix(under, color, CHANNEL_MAX);
+            }
+            pixels[j * w + i] = last_out;
         }
     }
 }

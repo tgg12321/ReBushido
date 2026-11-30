@@ -456,6 +456,29 @@ extern s32 port_GlShowPixels(
     const u32 *pixels, s32 pixels_w, s32 pixels_h, s32 window_w, s32 window_h,
     s32 x, s32 y, s32 w, s32 h, s32 is_linear, s32 is_over);
 
+/* A texture of the card's that keeps a host's pixels between pictures:
+ * the window's pages laid over the game, which change at a press and not
+ * at each of the display's refreshes. All zero to begin with. */
+typedef struct {
+    u32 texture;
+    s32 w;
+    s32 h;
+    u32 drawn;  /* the pixels' count of drawings, as last given */
+    u32 starts; /* the card's start it was made in */
+} PortGlKept;
+
+/* As port_GlShowPixels, the pixels kept in `kept`'s texture: given to
+ * the card only where `drawn` (the count of the times the host drew
+ * them) or their size changed since. A page the size of the window
+ * given at every picture took the window's thread several milliseconds
+ * each, the music's time (docs/PORT.md, "The music under the pages,
+ * and a PC behind"). TRUE where shown as kept, PORT_GL_KEPT_GIVEN where
+ * the pixels were given now, FALSE where nothing could be shown. */
+#define PORT_GL_KEPT_GIVEN 2
+extern s32 port_GlShowKept(
+    PortGlKept *kept, const u32 *pixels, u32 drawn, s32 pixels_w, s32 pixels_h,
+    s32 window_w, s32 window_h, s32 x, s32 y, s32 w, s32 h, s32 is_over);
+
 /* A movie's frame into the same kind of rectangle, made better on the
  * card (gl_movie.h; the window's `movies = enhanced`): `pixels` as above,
  * the software GPU's picture of it, and the frame's number in the stream

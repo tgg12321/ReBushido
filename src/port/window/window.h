@@ -89,7 +89,28 @@ typedef struct {
     s16 last[2];    /* the last pair played, for the way down */
     u32 underruns;  /* times the sound ran out */
     u32 dropped;    /* pairs thrown away because the ring was full */
+    /* how far past the first waiting pair the reading is, in parts of
+     * PORT_RING_STEP_ONE (port_ReadRing, where stretched) */
+    u32 phase;
+    /* the caller's: played slower while fewer than half of `target` are
+     * waiting; and once run out, played again with `resume` waiting (0:
+     * `target`). Both 0 as port_InitRing leaves them. */
+    s32 is_stretched;
+    u32 resume;
+    /* pairs played as silence (or the fade to it) because the sound had
+     * run out, after it first began: what a player hears as a gap */
+    u32 silent;
+    /* pairs played slower than one a pair (is_stretched) */
+    u32 stretched;
 } PortRing;
+
+/* The reading's step a pair played: a whole pair waiting. */
+#define PORT_RING_STEP_ONE 65536U
+/* Where stretched, with nothing waiting, this much less of a pair is
+ * read: one part in sixteen, the music a semitone low for the moment the
+ * game is behind, which is heard far less than a silence. Half the
+ * queue's length waiting, none. */
+#define PORT_RING_STRETCH_MOST (PORT_RING_STEP_ONE / 16)
 
 extern void port_InitRing(
     PortRing *ring, s16 *samples, u32 capacity, u32 target);
@@ -551,6 +572,10 @@ extern s32 port_IsOnStagePages(void);
  * shows has changed. */
 extern s32 port_StagePagePixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box);
+/* The times its pixels were drawn (again): the window gives them to the
+ * card only when this changed (port_GlShowKept); likewise the others
+ * below. */
+extern u32 g_port_stage_page_drawn;
 
 /* What of the match rules is over the picture (include/port_match.h):
  * nothing, the lives or the score over a fight of a match, the card
@@ -575,6 +600,7 @@ extern s32 port_MatchCrewMarks(s32 row, s32 col);
  * port_StagePagePixels does for the stage pages. */
 extern s32 port_MatchPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box);
+extern u32 g_port_match_page_drawn;
 /* Two on two over its fight (include/port_duo.h; match_page.c): the band
  * of the teams, who stands; and a fighter's tag over his head, the one
  * port_DuoTagChoose chose (0 to 3), with the players who target him. */
@@ -651,9 +677,11 @@ extern void port_ReadPageLines(PortPageLinesView *view);
 /* What the window lays over them (top_page.c), as port_TopPagePixels. */
 extern s32 port_PageLinesPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box);
+extern u32 g_port_page_lines_drawn;
 /* What the window lays over them (top_page.c), as port_TopPagePixels. */
 extern s32 port_PanelRowsPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box);
+extern u32 g_port_panel_rows_drawn;
 /* A page of the window's (the settings menu, the online pages) is up over
  * ReBushido's top menu, or is no longer: the game draws its backdrop and
  * panel alone under it (port_top_menu.h). The one other thing the window
@@ -664,6 +692,7 @@ extern void port_SetTopMenuCovered(s32 on);
  * is up (port_top_menu.h). */
 extern s32 port_TopPagePixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box);
+extern u32 g_port_top_page_drawn;
 /* Whether the game is waiting for the disc now (g_port_load_wait), and
  * what it shows meanwhile: PORT_LOAD_NONE, PORT_LOAD_PICTURE where its
  * loading picture, a black screen or what was on it last is up, which

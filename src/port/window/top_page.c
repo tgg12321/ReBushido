@@ -245,6 +245,10 @@ static s32 port_TopViewsDiffer(const PortTopView *a, const PortTopView *b) {
     return FALSE;
 }
 
+u32 g_port_top_page_drawn;
+u32 g_port_panel_rows_drawn;
+u32 g_port_page_lines_drawn;
+
 s32 port_TopPagePixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
     PortTopView view;
@@ -288,6 +292,7 @@ s32 port_TopPagePixels(
         memset(g_top.pixels, 0, (size_t)need * sizeof(u32));
         port_TopPageDraw(&view);
         g_top.drawn = TRUE;
+        g_port_top_page_drawn++;
     }
     *pixels = g_top.pixels;
     *box = g_top.box;
@@ -382,6 +387,7 @@ s32 port_PanelRowsPixels(
         port_PanelRowText(view.y[1] + PANEL_BASELINE, "Return to Main Menu",
                           view.cursor == 2);
         g_rows.drawn = TRUE;
+        g_port_panel_rows_drawn++;
     }
     *pixels = g_rows.pixels;
     *box = g_rows.box;
@@ -511,6 +517,7 @@ s32 port_PageLinesPixels(
             }
         }
         g_lines.drawn = TRUE;
+        g_port_page_lines_drawn++;
     }
     *pixels = g_lines.pixels;
     *box = g_lines.box;

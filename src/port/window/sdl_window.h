@@ -162,6 +162,7 @@ extern s32 port_PageHasOwnBackdrop(void);
  * port_StagePagePixels: FALSE where none is. */
 extern s32 port_PagePixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box);
+extern u32 g_port_page_drawn;
 /* A test's picture of the window with the page on it: at the next blank
  * shown, where the page is beside the game; the path, once, to the window
  * as it shows it (sdl_window.c). */

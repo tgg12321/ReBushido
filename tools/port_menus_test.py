@@ -36,6 +36,10 @@ reads what it did from its log, its output and the WAV:
            input (port_TakeInput); the fight was kept as a replay with the
            sounds in it (SOND), and `--replay-check` plays it back with
            every hash the same.
+  rule     ReBushido's main menu, Versus: the battle type's page sat on and
+           its rows and values turned. Held: the page's pixels were given
+           to the card (here SDL's texture) at its changes and not at every
+           picture (the log's `pages:` line), and the music never stopped.
 
 The disc image: --image, REBUSHIDO_RETAIL, or the .cue at the repository's
 root. Exits 1 if a case fails. The emulator is not used.
@@ -63,7 +67,7 @@ GAP_SECONDS = 0.1
 NO_CONTROLLERS = {'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_RAWINPUT': '0', 'SDL_XINPUT_ENABLED': '0',
                   'SDL_JOYSTICK_WGI': '0', 'SDL_DIRECTINPUT_ENABLED': '0', 'SDL_JOYSTICK_LINUX_CLASSIC': '0',
                   'SDL_JOYSTICK_DEVICE': ''}
-CASES = ['menu', 'pause']
+CASES = ['menu', 'pause', 'rule']
 
 TOP = '''
 [[checkpoint]]
@@ -131,6 +135,14 @@ MENU_SOUNDS = {'cursor': 3, 'confirm': 1, 'cancel': 2}
 # fight; docs/PORT.md, "Match rules")
 VERSUS = ["menu+60 DOWN", "menu+100 CROSS", "rule+30 CROSS", "grid+60 CROSS", "grid+70 P2 CROSS",
           "grid+260 CROSS", "grid+300 P2 CROSS", "grid+860 CROSS"]
+# the battle type's page (ReBushido's main menu, Versus): sat on, and its
+# rows and values turned, the page's pixels drawn again at each press and
+# given to the card then, not at every picture (the owner, 2026-11-30:
+# the music cut in and out on it)
+RULE_PRESSES = ["menu+60 DOWN", "menu+100 CROSS"] + \
+    ["rule+%d %s" % (300 + 20 * i, word)
+     for i, word in enumerate(['RIGHT', 'RIGHT', 'LEFT', 'DOWN', 'RIGHT', 'LEFT', 'UP', 'LEFT'])]
+RULE_STAY = 900
 STRIKES = ["fight+50f RIGHT hold 20f", "fight+50f P2 LEFT hold 10f"] + \
     ["fight+%df %s" % (72 + 30 * i, 'CIRCLE' if i % 2 == 0 else 'CROSS') for i in range(28)] + \
     ["fight+%df P2 CIRCLE" % (65 + 35 * i) for i in range(24)]
@@ -346,6 +358,42 @@ def case_menu(program, image, folder):
     return problems, said
 
 
+def case_rule(program, image, folder):
+    problems = []
+    said = []
+    plan = write_plan(program, folder, BOOT + RULE_PRESSES, TOP + FIGHT.split('[[checkpoint]]\nname = "grid"')[0],
+                      RULE_STAY)
+    code, log, output = run_window(program, image, folder, plan, [])
+    if code != 0:
+        problems.append('the program ended %s' % code)
+    cps = checkpoints(output)
+    if 'rule' not in cps:
+        return problems + ['the battle type\'s page was not reached'], said
+    m = re.search(r'pages: (\d+) pictures showed a page kept between pictures; its pixels given to the card (\d+) '
+                  r'times', log)
+    if m is None:
+        return problems + ['the log does not say how often the pages\' pixels were given'], said
+    shown, given = int(m.group(1)), int(m.group(2))
+    if shown < RULE_STAY:
+        problems.append('a kept page was shown in %d pictures only: wanted the page\'s %d blanks' % (shown, RULE_STAY))
+    elif given > shown // 4:
+        problems.append('the pages\' pixels were given to the card %d times in %d pictures: at a change, wanted, '
+                        'not at every picture' % (given, shown))
+    else:
+        said.append('the pages\' pixels given %d times in %d pictures (the main menu\'s changes and the battle '
+                    'type\'s %d presses)' % (given, shown, len(RULE_PRESSES) - 2))
+    left, right = read_wav(os.path.join(folder, 'sound.wav'))
+    # (the select screen's own music begins after its load, as the page
+    # comes up)
+    start = int((cps['rule'] + 60) * PER_BLANK)
+    gap = longest_quiet(left, right, start, len(left))
+    if gap >= GAP_SECONDS * RATE:
+        problems.append('the music stopped: %.2f s of silence on the battle type\'s page' % (gap / RATE))
+    else:
+        said.append('the longest silence on the battle type\'s page, sat on and turned: %.3f s' % (gap / RATE))
+    return problems, said
+
+
 def case_pause(program, image, folder):
     problems = []
     said = []
@@ -459,7 +507,7 @@ def main():
     for name in names:
         folder = os.path.join(WORK, name)
         os.makedirs(folder, exist_ok=True)
-        problems, said = {'menu': case_menu, 'pause': case_pause}[name](args.program, args.image, folder)
+        problems, said = {'menu': case_menu, 'pause': case_pause, 'rule': case_rule}[name](args.program, args.image, folder)
         for line in said:
             print('port_menus: %s: %s' % (name, line), flush=True)
         if problems:

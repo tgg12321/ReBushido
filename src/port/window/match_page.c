@@ -896,6 +896,8 @@ static void port_MatchArea(
     }
 }
 
+u32 g_port_match_page_drawn;
+
 s32 port_MatchPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
     const PortMatch *match = &g_port_match;
@@ -950,6 +952,7 @@ s32 port_MatchPixels(
             port_MatchCard(match);
         }
         g_canvas->drawn = TRUE;
+        g_port_match_page_drawn++;
     }
     *pixels = g_canvas->pixels;
     *box = g_canvas->box;

@@ -103,6 +103,8 @@ static void port_MenuEvent(const SDL_Event *event);
  * stopped game's sound is made at this pace. */
 #define BLANKS_A_SECOND 60
 #define SOUND_BLANKS_MOST 12
+/* A page's glow and fade are drawn again this often, in blanks. */
+#define PULSE_BLANKS 2
 
 s32 port_PageCanBeBeside(void) {
     PortGameState now;
@@ -168,6 +170,8 @@ s32 port_PageHasOwnBackdrop(void) {
            !g_port_page.covered;
 }
 
+u32 g_port_page_drawn;
+
 s32 port_PagePixels(s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
     s32 is_menu = port_MenuIsOpen();
 
@@ -189,6 +193,7 @@ s32 port_PagePixels(s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
             port_OnlinePagesDraw(&g_port_page.look, port_PageHasOwnBackdrop());
         }
         g_port_page.drawn_changes = g_port_page.changes;
+        g_port_page_drawn++;
         g_port_page.drawn_w = area_w;
         g_port_page.drawn_h = area_h;
         g_port_page.drawn_menu = is_menu;
@@ -750,8 +755,15 @@ void port_MenuFollowAsks(void) {
 void port_MaybeRunMenu(u32 blank) {
     PortGameState now;
 
-    /* a blank's turn: the glow and the fade move on */
-    port_PageChanged();
+    /* a blank's turn: the glow and the fade move on, drawn every
+     * PULSE_BLANKS blanks in real time. A page is the window's size, and
+     * drawn and given to the card at every blank it cost the window's
+     * thread its time and the game its sound (docs/PORT.md, "The music
+     * under the pages, and a PC behind"); a press draws it at once
+     * (port_PageTakesEvent). A test's run draws every blank, as before. */
+    if (g_port_window_options.is_fast || blank % PULSE_BLANKS == 0) {
+        port_PageChanged();
+    }
     if (port_MenuIsOpen() && g_port_menu.is_beside) {
         port_MenuBesideTurn(blank);
         return;
