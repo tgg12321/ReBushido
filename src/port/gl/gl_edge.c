@@ -11,8 +11,10 @@
  * so that the top of a wall or a cliff's foot beside it does not count --
  * and the face of that floor nearest it, which the skirt there is textured
  * and lit as. Each node outside takes the floor of the nearest node of the
- * outline, smoothed among its neighbours, and running into the one floor
- * of the whole outline (the middle of theirs) as it nears the grid's
+ * outline, running into the one floor of the whole outline (the middle of
+ * theirs) -- a higher floor than that kept level beside the ground and then
+ * going down to it in a long slope, a lower one rising to it farther out --
+ * and smoothed among its neighbours, reaching the one floor at the grid's
  * border, where the flat ring begins and carries that floor to the
  * distance.
  *
@@ -22,7 +24,10 @@
  * overlap and it carries on where the ground stops. Its texture points are
  * its source face's own, carried on across the world as that face lays its
  * texture, and are wrapped into the face's texels as they are read
- * (gl_stage.c). */
+ * (gl_stage.c). Where the cells beside one take another face, a seam's
+ * quad over it mixes that face's texture in by how much of the land about
+ * each corner is that face's, so the land's texture changes across two
+ * cells and not along a line. */
 #include "gl_edge.h"
 
 /* The grid's spacing and how far past the ground it reaches, in the
@@ -41,6 +46,15 @@
  * into the outline's one floor */
 #define FLAT_FROM 0.25f
 #define FLAT_TO 0.8f
+/* ... and where a floor of the outline higher than that one goes down to
+ * it, from this far out to this far, in the world's units */
+#define BANK_FROM 1000.0f
+#define BANK_TO 8000.0f
+/* past this many steps from the outline the skirt takes the one floor's
+ * face, as the flat ring about it does */
+#define FAR_SOURCE_STEPS 10
+/* the most other faces a cell of the skirt is mixed with at its seams */
+#define SEAM_OTHERS 3
 /* how far under the floor the skirt lies, so that the ground's own faces
  * cover it where the two overlap */
 #define SINK 24.0f
@@ -73,6 +87,11 @@ static struct {
     s32 steps[NODES_MOST];
     s32 queue[NODES_MOST];
     float sorting[NODES_MOST];
+    /* each cell of the grid (by its first corner): the face its quad of the
+     * skirt takes, or -1 where it has none */
+    s32 cell_source[NODES_MOST];
+    /* whether the grid is of the skirt last built */
+    s32 is_built;
 } g_edge;
 
 /* ---- the stages ---- */
@@ -477,6 +496,27 @@ static void port_GlEdgeHeights(void) {
             g_edge.steps[i] = NODES_SIDE_MOST;
         }
     }
+    /* Each runs from its outline's floor into the one floor (the world's y
+     * runs down). A floor of the outline higher than the one floor -- a
+     * terrace, a roof, the top of a bank -- is carried on level a little
+     * way and then goes down to it in a long slope: dropped at once, the
+     * floor stood over the land as a bank and its corners as teeth; carried
+     * out whole, it would stand across the view of a camera off the stage.
+     * A lower one, a shore, rises gently to it farther out. */
+    for (i = 0; i < w * h; i++) {
+        float off;
+        float mix;
+
+        if (!g_edge.outside[i]) {
+            continue;
+        }
+        off = (float)g_edge.steps[i] * CELL;
+        mix = g_edge.floor[i] < g_edge.far_floor
+                  ? port_GlEdgeSmoothstep(BANK_FROM, BANK_TO, off)
+                  : port_GlEdgeSmoothstep(
+                        FLAT_FROM * REACH, FLAT_TO * REACH, off);
+        g_edge.floor[i] += (g_edge.far_floor - g_edge.floor[i]) * mix;
+    }
     /* smoothed among the neighbours, the outline's own held */
     for (pass = 0; pass < SMOOTHING; pass++) {
         for (i = 0; i < w * h; i++) {
@@ -513,23 +553,10 @@ static void port_GlEdgeHeights(void) {
             }
         }
     }
-    /* ... and running into the one floor towards the border */
+    /* ... and the one floor reached where the flat ring begins */
     for (i = 0; i < w * h; i++) {
-        float mix;
-
-        if (!g_edge.outside[i]) {
-            continue;
-        }
-        mix = port_GlEdgeSmoothstep(
-            FLAT_FROM * REACH, FLAT_TO * REACH, (float)g_edge.steps[i] * CELL);
-        g_edge.floor[i] += (g_edge.far_floor - g_edge.floor[i]) * mix;
-        /* Never higher than the one floor (the world's y runs down): a
-         * floor of the outline higher than the rest -- a terrace, a roof,
-         * the top of a cliff -- carried out would stand as a slope across
-         * the view of a camera off the stage, so past it the land steps
-         * down to the one floor; a lower one, a shore, is kept and rises
-         * gently to it. */
-        if (g_edge.floor[i] < g_edge.far_floor) {
+        if (g_edge.outside[i] &&
+            (float)g_edge.steps[i] * CELL >= FLAT_TO * REACH) {
             g_edge.floor[i] = g_edge.far_floor;
         }
     }
@@ -544,6 +571,7 @@ static void port_GlEdgeCorner(const float *a, const float *b, float x, float y,
     out->z = z;
     out->u = a[0] + a[1] * x + a[2] * z;
     out->v = b[0] + b[1] * x + b[2] * z;
+    out->weight = 1.0f;
 }
 
 /* A level quad from (x0, z0) to (x1, z1) at the heights of its corners, in
@@ -558,6 +586,7 @@ static void port_GlEdgeQuad(
         a[0] = a[1] = a[2] = b[0] = b[1] = b[2] = 0.0f;
     }
     out->source = source;
+    out->is_seam = FALSE;
     port_GlEdgeCorner(a, b, x[0], y[0], z[0], &out->corner[0]);
     port_GlEdgeCorner(a, b, x[1], y[1], z[0], &out->corner[1]);
     port_GlEdgeCorner(a, b, x[1], y[2], z[1], &out->corner[2]);
@@ -571,6 +600,124 @@ static float port_GlEdgeHeightAt(s32 at) {
         return g_edge.floor[at];
     }
     return g_edge.covered[at] ? g_edge.top[at] : g_edge.far_floor;
+}
+
+/* Each cell of the grid with a corner outside: the face of the outline
+ * nearest its nearest corner outside, and far out the one floor's face, so
+ * that the land meets the flat ring in the ring's own texture. */
+static void port_GlEdgeSources(void) {
+    s32 w = g_edge.nodes_x;
+    s32 h = g_edge.nodes_z;
+    s32 i;
+    s32 j;
+
+    for (j = 0; j < h; j++) {
+        for (i = 0; i < w; i++) {
+            s32 source = -1;
+            s32 least = 0;
+            s32 k;
+
+            g_edge.cell_source[j * w + i] = -1;
+            if (i + 1 >= w || j + 1 >= h) {
+                continue;
+            }
+            for (k = 0; k < 4; k++) {
+                s32 at = (j + (k >= 2)) * w + i + (k == 1 || k == 2);
+                s32 near = g_edge.nearest[at];
+
+                if (!g_edge.outside[at]) {
+                    continue;
+                }
+                if (source < 0 || g_edge.steps[at] < least) {
+                    source =
+                        near >= 0 ? g_edge.floor_face[near] : g_edge.far_face;
+                    least = g_edge.steps[at];
+                }
+            }
+            if (source >= 0 && least > FAR_SOURCE_STEPS) {
+                source = g_edge.far_face;
+            }
+            g_edge.cell_source[j * w + i] = source;
+        }
+    }
+}
+
+/* A cell's corners, x0 x1, z0 z1, and the heights at its four corners in
+ * the order a quad takes them. */
+static void port_GlEdgeCell(s32 i, s32 j, float *x, float *z, float *y) {
+    s32 w = g_edge.nodes_x;
+    s32 k;
+
+    x[0] = g_edge.x0 + (float)i * CELL;
+    x[1] = x[0] + CELL;
+    z[0] = g_edge.z0 + (float)j * CELL;
+    z[1] = z[0] + CELL;
+    for (k = 0; k < 4; k++) {
+        y[k] = port_GlEdgeHeightAt((j + (k >= 2)) * w + i + (k == 1 || k == 2));
+    }
+}
+
+/* The face of the land in the cell (i, j): -1 where there is none, the
+ * flat ring's past the grid. */
+static s32 port_GlEdgeCellSource(s32 i, s32 j) {
+    if (i < 0 || j < 0 || i + 1 >= g_edge.nodes_x || j + 1 >= g_edge.nodes_z) {
+        return g_edge.far_face;
+    }
+    return g_edge.cell_source[j * g_edge.nodes_x + i];
+}
+
+/* How much of the land about the node (i, j) -- the four cells it is a
+ * corner of, those that have any -- is of the face `source`. */
+static float port_GlEdgeShare(s32 i, s32 j, s32 source) {
+    s32 of = 0;
+    s32 all = 0;
+    s32 k;
+
+    for (k = 0; k < 4; k++) {
+        s32 at = port_GlEdgeCellSource(i - 1 + (k & 1), j - 1 + (k >> 1));
+
+        if (at >= 0) {
+            all++;
+            of += at == source;
+        }
+    }
+    return all > 0 ? (float)of / (float)all : 0.0f;
+}
+
+/* The other faces of the land beside the cell (i, j), the cell's own being
+ * one of the land's, in the order of their numbers (so that where three
+ * meet each cell mixes them in the same order); returns how many. */
+static s32 port_GlEdgeOthers(s32 i, s32 j, s32 *others) {
+    s32 own = port_GlEdgeCellSource(i, j);
+    s32 count = 0;
+    s32 dx;
+    s32 dz;
+
+    if (own < 0 || i + 1 >= g_edge.nodes_x || j + 1 >= g_edge.nodes_z) {
+        return 0;
+    }
+    for (dz = -1; dz <= 1; dz++) {
+        for (dx = -1; dx <= 1; dx++) {
+            s32 at = port_GlEdgeCellSource(i + dx, j + dz);
+            s32 k;
+
+            if (at < 0 || at == own) {
+                continue;
+            }
+            for (k = 0; k < count && others[k] != at; k++) {
+            }
+            if (k < count || count >= SEAM_OTHERS) {
+                continue;
+            }
+            /* put in its place among those found */
+            for (k = count; k > 0 && others[k - 1] > at; k--) {
+                others[k] = others[k - 1];
+            }
+            others[k] = at;
+            count++;
+        }
+    }
+    return count;
 }
 
 s32 port_GlEdgeBuild(const float *place, const float *texture, s32 stride,
@@ -594,6 +741,7 @@ s32 port_GlEdgeBuild(const float *place, const float *texture, s32 stride,
     float middle_z;
 
     g_edge.far_floor = 0.0f;
+    g_edge.is_built = FALSE;
     if (faces <= 0 || most <= 0) {
         return 0;
     }
@@ -640,43 +788,20 @@ s32 port_GlEdgeBuild(const float *place, const float *texture, s32 stride,
         return 0;
     }
     port_GlEdgeHeights();
+    port_GlEdgeSources();
+    g_edge.is_built = TRUE;
     /* the grid's cells with a corner outside */
     for (j = 0; j + 1 < h; j++) {
         for (i = 0; i + 1 < w; i++) {
-            s32 at[4];
-            s32 source = -1;
-            s32 least = 0;
-            s32 k;
+            s32 source = g_edge.cell_source[j * w + i];
 
-            at[0] = j * w + i;
-            at[1] = j * w + i + 1;
-            at[2] = (j + 1) * w + i + 1;
-            at[3] = (j + 1) * w + i;
-            for (k = 0; k < 4; k++) {
-                s32 near = g_edge.nearest[at[k]];
-
-                if (!g_edge.outside[at[k]]) {
-                    continue;
-                }
-                if (source < 0 || g_edge.steps[at[k]] < least) {
-                    source =
-                        near >= 0 ? g_edge.floor_face[near] : g_edge.far_face;
-                    least = g_edge.steps[at[k]];
-                }
-            }
             if (source < 0) {
                 continue;
             }
             if (made >= most) {
                 return made;
             }
-            x[0] = g_edge.x0 + (float)i * CELL;
-            x[1] = x[0] + CELL;
-            z[0] = g_edge.z0 + (float)j * CELL;
-            z[1] = z[0] + CELL;
-            for (k = 0; k < 4; k++) {
-                y[k] = port_GlEdgeHeightAt(at[k]);
-            }
+            port_GlEdgeCell(i, j, x, z, y);
             port_GlEdgeQuad(
                 place, texture, stride, source, x, z, y, &out[made++]);
         }
@@ -723,7 +848,91 @@ s32 port_GlEdgeBuild(const float *place, const float *texture, s32 stride,
         port_GlEdgeQuad(
             place, texture, stride, g_edge.far_face, x, z, y, &out[made++]);
     }
+    /* the seams: over each cell beside another face's, that face's
+     * texture mixed in by how much of the land about each corner is its */
+    for (j = 0; j + 1 < h; j++) {
+        for (i = 0; i + 1 < w; i++) {
+            s32 others[SEAM_OTHERS];
+            s32 count = port_GlEdgeOthers(i, j, others);
+            s32 o;
+
+            for (o = 0; o < count; o++) {
+                PortGlEdgeQuad *quad;
+                s32 k;
+
+                if (made >= most) {
+                    return made;
+                }
+                quad = &out[made++];
+                port_GlEdgeCell(i, j, x, z, y);
+                port_GlEdgeQuad(
+                    place, texture, stride, others[o], x, z, y, quad);
+                quad->is_seam = TRUE;
+                for (k = 0; k < 4; k++) {
+                    quad->corner[k].weight = port_GlEdgeShare(
+                        i + (k == 1 || k == 2), j + (k >= 2), others[o]);
+                }
+            }
+        }
+    }
     return made;
 }
 
 float port_GlEdgeFloor(void) { return g_edge.far_floor; }
+
+void port_GlEdgeForget(void) { g_edge.is_built = FALSE; }
+
+s32 port_GlEdgeGroundAt(float x, float z, PortGlEdgeGround *out) {
+    s32 w = g_edge.nodes_x;
+    s32 i;
+    s32 j;
+    s32 k;
+    s32 near = -1;
+    s32 at;
+    float best = 0.0f;
+    float s;
+    float t;
+    float cx[2];
+    float cz[2];
+    float y[4];
+
+    if (!g_edge.is_built) {
+        return FALSE;
+    }
+    i = port_GlEdgeFloorDiv(x - g_edge.x0, CELL);
+    j = port_GlEdgeFloorDiv(z - g_edge.z0, CELL);
+    if (i < 0 || j < 0 || i + 1 >= w || j + 1 >= g_edge.nodes_z ||
+        g_edge.cell_source[j * w + i] < 0) {
+        return FALSE;
+    }
+    port_GlEdgeCell(i, j, cx, cz, y);
+    s = (x - cx[0]) / CELL;
+    t = (z - cz[0]) / CELL;
+    /* as the quad's two triangles lie, split from its first corner to its
+     * third */
+    out->y = SINK + (s >= t ? y[0] + s * (y[1] - y[0]) + t * (y[2] - y[1])
+                            : y[0] + t * (y[3] - y[0]) + s * (y[2] - y[3]));
+    /* the nearest of its corners outside, and the outline's node nearest
+     * that */
+    for (k = 0; k < 4; k++) {
+        float dx = (k == 1 || k == 2) ? 1.0f - s : s;
+        float dz = k >= 2 ? 1.0f - t : t;
+        float d = dx * dx + dz * dz;
+
+        at = (j + (k >= 2)) * w + i + (k == 1 || k == 2);
+        if (g_edge.outside[at] && g_edge.nearest[at] >= 0 &&
+            (near < 0 || d < best)) {
+            near = g_edge.nearest[at];
+            best = d;
+        }
+    }
+    if (near < 0) {
+        return FALSE;
+    }
+    out->outline_x = g_edge.x0 + (float)(near % w) * CELL;
+    out->outline_z = g_edge.z0 + (float)(near / w) * CELL;
+    out->outline_y = g_edge.floor[near];
+    out->off_squared = (x - out->outline_x) * (x - out->outline_x) +
+                       (z - out->outline_z) * (z - out->outline_z);
+    return TRUE;
+}

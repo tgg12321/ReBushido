@@ -70,6 +70,96 @@ static s32 test_Covered(s32 count, float x, float z) {
     return FALSE;
 }
 
+/* A floor of two faces, a terrace higher than the rest along its +x side
+ * with a texture of its own: the land beside the terrace at the terrace's
+ * height, going down to the one floor with no step, and where the land's
+ * texture changes, seams that mix the two. */
+#define TERRACE_TOP (-1000.0f)
+#define TERRACE_FROM 3000.0f
+
+static void test_Banks(void) {
+    s32 count;
+    s32 i;
+    s32 k;
+    s32 seams = 0;
+    s32 bad_weights = 0;
+    s32 steps = 0;
+    s32 beside = 0;
+    s32 far_off = 0;
+
+    g_count = 0;
+    test_Square(-FLOOR_HALF, -FLOOR_HALF, TERRACE_FROM, FLOOR_HALF, 0.0f);
+    test_Square(TERRACE_FROM, -FLOOR_HALF, FLOOR_HALF, FLOOR_HALF, TERRACE_TOP);
+    /* the terrace's texture laid another way */
+    for (i = 6; i < 12; i++) {
+        g_ground[i].u += 17.0f;
+    }
+    count = port_GlEdgeBuild(&g_ground[0].x, &g_ground[0].u, 5, g_count,
+                             g_quads, PORT_GL_EDGE_QUADS_MOST);
+    CHECK(count > 0);
+    CHECK(port_GlEdgeFloor() == 0.0f);
+    for (i = 0; i < count; i++) {
+        const PortGlEdgeQuad *q = &g_quads[i];
+        float most = 0.0f;
+
+        if (q->is_seam) {
+            seams++;
+            for (k = 0; k < 4; k++) {
+                if (q->corner[k].weight < 0.0f || q->corner[k].weight > 1.0f) {
+                    bad_weights++;
+                }
+                most = q->corner[k].weight > most ? q->corner[k].weight : most;
+            }
+            if (most <= 0.0f) {
+                bad_weights++;
+            }
+            continue;
+        }
+        for (k = 0; k < 4; k++) {
+            if (q->corner[k].weight != 1.0f) {
+                bad_weights++;
+            }
+        }
+        /* out from the terrace's side, within the grid, no step steeper
+         * than the land's slope down (along the outline, the floor's own
+         * step from the terrace to the rest stays) */
+        if (q->corner[2].x - q->corner[0].x <= 1000.0f &&
+            q->corner[0].x >= FLOOR_HALF && q->corner[0].z >= -4000.0f &&
+            q->corner[2].z <= 4000.0f) {
+            for (k = 0; k < 4; k++) {
+                float d = q->corner[k].y - q->corner[(k + 1) & 3].y;
+
+                if (d > 300.0f || d < -300.0f) {
+                    steps++;
+                }
+            }
+        }
+    }
+    CHECK(seams > 0);
+    CHECK_EQ(bad_weights, 0);
+    CHECK_EQ(steps, 0);
+    {
+        PortGlEdgeGround land;
+
+        /* beside the terrace, at its height */
+        for (i = 0; i < 8; i++) {
+            float z = -FLOOR_HALF + 500.0f + (float)i * 1200.0f;
+
+            if (port_GlEdgeGroundAt(FLOOR_HALF + 500.0f, z, &land) &&
+                land.y < TERRACE_TOP + SINK_AT + 100.0f) {
+                beside++;
+            }
+            /* ... and far out at the one floor */
+            if (port_GlEdgeGroundAt(FLOOR_HALF + 13500.0f, z, &land) &&
+                land.y == SINK_AT) {
+                far_off++;
+            }
+        }
+    }
+    CHECK_EQ(beside, 8);
+    CHECK_EQ(far_off, 8);
+}
+
 void test_Main(void) {
     s32 count;
     s32 i;
@@ -162,4 +252,19 @@ void test_Main(void) {
         }
     }
     CHECK_EQ(uncovered, 0);
+    /* what grows on it finds it: land past the edge, none on the floor */
+    {
+        PortGlEdgeGround land;
+
+        CHECK(port_GlEdgeGroundAt(FLOOR_HALF + 2500.0f, 0.0f, &land));
+        CHECK(land.y == SINK_AT);
+        CHECK(land.outline_x >= FLOOR_HALF - 1000.0f &&
+              land.outline_x <= FLOOR_HALF);
+        CHECK(land.off_squared >= 2500.0f * 2500.0f &&
+              land.off_squared <= 3500.0f * 3500.0f);
+        CHECK(!port_GlEdgeGroundAt(0.0f, 0.0f, &land));
+        port_GlEdgeForget();
+        CHECK(!port_GlEdgeGroundAt(FLOOR_HALF + 2500.0f, 0.0f, &land));
+    }
+    test_Banks();
 }

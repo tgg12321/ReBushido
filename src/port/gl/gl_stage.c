@@ -302,7 +302,9 @@ typedef struct {
     u16 reflect;
     /* The normal it is lit from with `smooth_light` (gl_light.h): the
      * mean of the faces' about this corner that do not turn by more than
-     * a crease from its own, 4096 long; and nought. */
+     * a crease from its own, 4096 long; and nought, or on the skirt past
+     * the ground's edge how much of a seam's texture is laid there
+     * (a_weight, 32767 being all of it; gl_edge.h). */
     s16 normal[4];
     /* the rectangle of texels the face reads, its texture points' least
      * and most: a mod's picture of the page is read inside it, so that
@@ -376,6 +378,8 @@ static struct {
     GLint at_edge_fade;
     s32 edge_first;
     s32 edge_count;
+    /* ... of which these last are its seams' (gl_edge.h) */
+    s32 edge_seams;
     /* the mesh as it stands */
     s32 version; /* which stage's data it was built from */
     PortAddress tiles;
@@ -494,6 +498,9 @@ static const char g_stage_vertex_text[] =
     "layout(location = 10) in uvec4 a_box;\n"
     "layout(location = 11) in vec3 a_normal;\n"
     "layout(location = 12) in uint a_reflect;\n" /* hundredths */
+    /* the skirt's seams: how much of the quad's texture is laid there
+     * (gl_edge.h) */
+    "layout(location = 13) in float a_weight;\n"
     /* the view the renderer drew the stage's tiles with: its rotation
      * already scaled as the tiles' own projection scales it, where the
      * camera is, the distance to the projection plane, and where the
@@ -533,6 +540,7 @@ static const char g_stage_vertex_text[] =
     "out vec3 v_smooth_normal;\n"
     "flat out vec4 v_box;\n"
     "flat out float v_reflect;\n"
+    "out float v_weight;\n"
     /* where the pixel is in the world, and which way its face looks, for
      * the walls seen through (gl_see.h) */
     "out vec3 v_place;\n"
@@ -642,6 +650,7 @@ static const char g_stage_vertex_text[] =
     "    v_tile = a_tile;\n"
     "    v_smooth_normal = a_normal;\n"
     "    v_reflect = float(a_reflect) / 100.0;\n"
+    "    v_weight = a_weight;\n"
     /* to the far edges of the last texels */
     "    v_box = vec4(vec2(a_box.xy), vec2(a_box.zw) + vec2(1.0));\n"
     "    v_place = a_place;\n"
@@ -706,6 +715,7 @@ static const char g_stage_fragment_text[] =
     "flat in float v_slot;\n"
     "flat in vec4 v_box;\n"
     "flat in float v_reflect;\n"
+    "in float v_weight;\n"
     "in vec3 v_place;\n"
     "flat in vec3 v_normal;\n"
     /* the walls seen through (gl_see.h): where the camera is in the
@@ -1070,6 +1080,8 @@ static const char g_stage_fragment_text[] =
     "        }\n"
     "        kept = min(kept, 1.0 - smoothstep(u_edge_fade.x, u_edge_fade.y,\n"
     "                                          length(v_place.xz - u_eye.xz)));\n"
+    /* a seam's quad, over the land's at the same depth, by its weight */
+    "        if (u_edge == 2) { kept *= clamp(v_weight, 0.0, 1.0); }\n"
     "        if (kept < 0.004) { discard; }\n"
     "    }\n"
     /* the alpha says the ground painted this pixel, and how much it
@@ -1234,6 +1246,9 @@ static void port_GlStageFormat(void) {
      * every vertex read nought, and neither ever reached the ground */
     glEnableVertexAttribArray(11);
     glEnableVertexAttribArray(12);
+    glVertexAttribPointer(
+        13, 1, GL_SHORT, GL_TRUE, (GLsizei)sizeof(*one), &one->normal[3]);
+    glEnableVertexAttribArray(13);
 }
 
 const char *port_GlStageStart(void *(*getproc)(const char *name)) {
@@ -2601,6 +2616,8 @@ static void port_GlStageEdgeBuild(void) {
 
     g_stage.edge_first = g_stage.built;
     g_stage.edge_count = 0;
+    g_stage.edge_seams = 0;
+    port_GlEdgeForget();
     if (port_GlEdgeKind(stage) == PORT_GL_EDGE_NONE ||
         port_GlStageArena(stage) != NULL || g_stage.piece_first <= 0) {
         return;
@@ -2649,6 +2666,8 @@ static void port_GlStageEdgeBuild(void) {
             to[k].info[2] = 0xFF;
             to[k].info[3] = 0;
             to[k].reflect = 0;
+            /* a seam's share of the land there (a_weight) */
+            to[k].normal[3] = (s16)(corner->weight * 32767.0f + 0.5f);
             for (c = 0; c < 4; c++) {
                 const PortGlEdgeCorner *at =
                     &quad->corner[order[c < 3 ? c : 5]];
@@ -2659,6 +2678,7 @@ static void port_GlStageEdgeBuild(void) {
             }
         }
         g_stage.edge_count += 6;
+        g_stage.edge_seams += quad->is_seam ? 6 : 0;
     }
 }
 
@@ -2674,6 +2694,7 @@ static void port_GlStageBuild(const PortStageView *view) {
     g_stage.missed = 0;
     g_stage.vertex_count = 0;
     g_stage.edge_count = 0;
+    g_stage.edge_seams = 0;
     g_stage.built = 0;
     if (tiles == NULL || count <= 0 || count > TILES_MAX) {
         return;
@@ -3040,7 +3061,7 @@ static void port_GlStageDressingView(
 /* The skirt past the ground's edge (gl_edge.h) shows where the setting
  * is on, on a Remastered Classic stage (a feature of the stage's dressing,
  * as its sky is), never on an arena. */
-static s32 port_GlStageEdgeIsShown(void) {
+s32 port_GlStageEdgeIsShown(void) {
     s32 stage = port_RemasterStageNumber();
 
     return g_stage.is_edge_on && g_stage.edge_count > 0 &&
@@ -3052,8 +3073,11 @@ static s32 port_GlStageEdgeIsShown(void) {
  * sides the floor drops away by -- the skirt hides them. Its colour is
  * mixed over the sky by how much of it is kept (the shader's `kept`), and
  * the alpha the sky left is kept for the passes after the scene; its slots
- * and its depth are written whole, as the ground's. */
+ * and its depth are written whole, as the ground's. Then its seams, over
+ * the land at the land's own depth, each mixed in by its weight. */
 static void port_GlStageDrawEdge(void) {
+    s32 land = g_stage.edge_count - g_stage.edge_seams;
+
     if (!port_GlStageEdgeIsShown()) {
         return;
     }
@@ -3062,7 +3086,14 @@ static void port_GlStageDrawEdge(void) {
     glEnablei(GL_BLEND, 0);
     glBlendFuncSeparatei(
         0, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
-    glDrawArrays(GL_TRIANGLES, g_stage.edge_first, g_stage.edge_count);
+    glDrawArrays(GL_TRIANGLES, g_stage.edge_first, land);
+    if (g_stage.edge_seams > 0) {
+        glUniform1i(g_stage.at_edge, 2);
+        glDepthFunc(GL_LEQUAL);
+        glDrawArrays(
+            GL_TRIANGLES, g_stage.edge_first + land, g_stage.edge_seams);
+        glDepthFunc(GL_LESS);
+    }
     glDisablei(GL_BLEND, 0);
     glUniform1i(g_stage.at_edge, 0);
     g_stage.drawn_vertices += (u32)g_stage.edge_count;
