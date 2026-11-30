@@ -2111,7 +2111,7 @@ def check_inprocess(label, program, args, base):
         ports = (base + 8, base + 9)
         leave_plans = [write_leave_plan(program, side, folder) for side in (0, 1)]
         results['leave'] = inprocess_pair(program, folder, 'leave', leave_plans, args, ports,
-                                          ['--session-at', '60'], ['--session-at', '60'])
+                                          ['--session-at', '60'], ['--session-at', '60', '--match', 'stock:3'])
 
     threads = [threading.Thread(target=run_leave), threading.Thread(target=run, args=('restart', 0, [], [])),
                threading.Thread(target=run, args=('inprocess', 1, ['--session-at', '240'],
@@ -2183,6 +2183,12 @@ def check_inprocess(label, program, args, base):
     if codes != [0, 0] or not all(said):
         problems.append('inprocess: %s: leave: the way back to the top menu from the select screen did not end the '
                         'session on both and send each back to its own game (exits %s; %s)' % (label, codes, folder))
+    # the guest's own match rule (--match stock:3) is the host's while the
+    # session holds it, and its own again after: before 2026-11-30 the
+    # host's stayed, held, and the settings menu changed it no more
+    elif "the player's own match rule put back: stock 3, one on one" not in errs[1]:
+        problems.append("inprocess: %s: leave: the guest's own match rule was not put back after the session (%s)"
+                        % (label, os.path.join(folder, 'leave-guest.err')))
     elif not problems:
         print('port_net: inprocess: %s: Triangle on the select screen took both back to the top menu: the session '
               'ended on both at the same frame, each back to its own game' % label, flush=True)

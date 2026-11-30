@@ -474,6 +474,9 @@ static void port_OnlineRun(void) {
     port_OnlineLetGo();
     port_RestorePlaySwitches();
     port_RestoreStageDefaults();
+    /* the stages' own music, heard again where the session's two had
+     * other pieces (session.c) */
+    port_MusicHoldStagePieces(TRUE);
     port_RemasterFreeMargin();
 #if RB_REMASTER_VIEW
     port_RemasterSetView(&view);
@@ -481,6 +484,14 @@ static void port_OnlineRun(void) {
     port_StateLoad(g_online.own);
     port_Log("online: the player's own game put back, where it was; the "
              "program goes on\n");
+    port_Log(
+        "online: the player's own match rule put back: %s %d, %s\n",
+        port_GetMatchRule() == PORT_MATCH_STOCK      ? "stock"
+        : port_GetMatchRule() == PORT_MATCH_FIRST_TO ? "first_to"
+        : port_GetMatchRule() == PORT_MATCH_CREW     ? "crew"
+                                                     : "single",
+        port_GetMatchCount(),
+        port_GetTeamsDefault() == PORT_TEAMS_ONE ? "one on one" : "two on two");
     g_online.busy = 0;
     if (g_port_online_hook != NULL) {
         g_port_online_hook(PORT_ONLINE_ENDS, port_OnlineEndWords(end));
@@ -660,6 +671,9 @@ static void port_OnlineWatchRun(void) {
     port_ResetSession();
     port_RestorePlaySwitches();
     port_RestoreStageDefaults();
+    /* the stages' own music, heard again where the session's two had
+     * other pieces (session.c) */
+    port_MusicHoldStagePieces(TRUE);
     port_RemasterFreeMargin();
     port_StateLoad(g_online.own);
     port_RoomDone(next->match.number);

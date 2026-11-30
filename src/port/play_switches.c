@@ -202,18 +202,24 @@ static PortFightMusicAsked g_port_fight_music_asked = {
     .rule = PORT_FIGHT_MUSIC_ORIGINAL};
 
 /* The player's own, kept while a session begun in the running program
- * holds the host's (online.c). */
+ * holds the host's (online.c): the switches, the fight's music and the
+ * match rule (below). */
 static PortPlaySwitches g_port_play_switches_kept;
 static PortFightMusicAsked g_port_fight_music_kept;
+
+static void port_KeepSessionMatch(void);
+static void port_RestoreSessionMatch(void);
 
 void port_KeepPlaySwitches(void) {
     g_port_play_switches_kept = g_port_play_switches;
     g_port_fight_music_kept = g_port_fight_music_asked;
+    port_KeepSessionMatch();
 }
 
 void port_RestorePlaySwitches(void) {
     g_port_play_switches = g_port_play_switches_kept;
     g_port_fight_music_asked = g_port_fight_music_kept;
+    port_RestoreSessionMatch();
 }
 
 /* The rule, and the row it starts the page at: None for `none`, the
@@ -365,6 +371,20 @@ static PortMatchAsked g_port_match_kept;
 void port_KeepMatch(void) { g_port_match_kept = g_port_match_asked; }
 
 void port_RestoreMatch(void) { g_port_match_asked = g_port_match_kept; }
+
+/* ... and the player's own as a session begun in the running program
+ * found it (port_KeepPlaySwitches): the session holds the host's, and
+ * without this the player's rule and teams stayed the host's after it,
+ * held, so that the settings menu changed them no more. */
+static PortMatchAsked g_port_match_session_kept;
+
+static void port_KeepSessionMatch(void) {
+    g_port_match_session_kept = g_port_match_asked;
+}
+
+static void port_RestoreSessionMatch(void) {
+    g_port_match_asked = g_port_match_session_kept;
+}
 
 void port_HoldMatch(u32 bits) {
     g_port_match_asked.held = FALSE;
