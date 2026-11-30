@@ -1474,8 +1474,8 @@ Select. Only if the host's game cannot reach you (nothing of it for 15
 seconds) does the session end, as before. A spectator who falls out of
 step with the players waits for the same and watches on, in a fight of
 four as in one of two. The fight's replay keeps the resync and plays to
-its end. (A spectator who comes into a fight of four after its resync
-waits for its next fight to watch from.)
+its end. A spectator who comes into a fight of four after its resync
+watches it from the fight's start, through the resync.
 The settings menu cannot be opened during a session (the other
 player's game would have to stop too).
 

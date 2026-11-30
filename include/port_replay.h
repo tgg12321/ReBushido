@@ -177,9 +177,13 @@ extern void port_ReplayResynced(u32 agreed_frame);
 extern void port_ReplayKeepBase(u32 frame, u64 hash, const void *saved);
 extern void port_ReplayHoldBase(u32 frame);
 /* Whether a start served is such a difference from a state this program
- * has not kept (a spectator come in after the resync): TRUE, netplay's
- * frame it is of. */
+ * has not kept, nor is any earlier resync's of the fight it carries (a
+ * spectator come in after the resync): TRUE, netplay's frame it is of. */
 extern s32 port_ReplayServedNeedsBase(const u8 *blob, u32 size, u32 *frame);
+/* Whether a start served carries the fight's start whole beside such a
+ * difference, for a spectator who comes in after the resync: it is put in
+ * from there (port_ReplayLoadServed) and runs on to the resync's frame. */
+extern s32 port_ReplayServedHasFight(const u8 *blob, u32 size);
 
 /* ---- playing back ---- */
 

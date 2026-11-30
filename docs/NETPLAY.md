@@ -2844,13 +2844,34 @@ result to the host's hash as it holds a whole one; the pieces must be
 this build's, as a resync's are. In the case below the whole was
 1.06 MB and the difference 320 KB (900 KB before deflating), 248 frames
 after the agreed frame. The guests are sent the whole state, as before
-(the link has no such limit). A spectator who comes into the match after
-the resync, and so has not the base, is not given a way in by it
-(`port_ReplayServedNeedsBase`): it waits for the next fight's start, as
-one who comes between two fights does. A spectator who keeps replays
+(the link has no such limit). A spectator who keeps replays
 packs the state put in whole again for its fight's `RSYN` (a playback
 has no base of its own). The lobby is unchanged: what it keeps and
 sends is a start of a frame, of 1 MB at most, as before.
+
+**A spectator who comes in after the resync** has not the base. The
+start the host gives the lobby therefore carries, beside the difference,
+the fight's start whole as it was served (`FGHT`, a whole start of
+`SERV`, `PIEC`, `STRT`, `DISC` and `END` inside the chunk) and the
+differences of the fight's earlier resyncs (`PRIR`, each a whole
+difference), all in the lobby's 1 MB (`port_ReplayLateBlob`; in the case
+below 659 KB: the fight's start of 328 KB and the difference of 331 KB).
+A spectator puts in what it can (`port_ReplayServedPick`): the
+difference itself where it has the base; else an earlier one whose base
+it has; else, coming in (online.c, `port_ReplayServedHasFight`), the
+fight's start. From there it runs as any spectator who comes in the
+middle of a fight, quietly and with the lobby's inputs from the fight's
+start, which the lobby keeps from the match's first start on. Its hashes
+agree with the players' to the agreed frame, keeping its states as it
+goes; where the host's own state had parted, the next hash parts, and it
+asks for a later start as one who watched from the start does: the one
+it has is that, and the difference is from a state it now keeps. Where a
+guest's state had parted, it never parts at all. A resync whose start
+with the fight's would be more than 1 MB (one long after the parting, so
+the difference is large) is given as the difference alone, and one who
+comes in after it waits for the next fight's start, as one who comes
+between two fights does. Only spectators of the same build put either in,
+as before; the lobby and the session's protocol are unchanged.
 
 **Ranked.** A ranked match's digest (section 17) is made of each final
 hash; on a resync both machines leave out those after the last the same
@@ -2886,6 +2907,7 @@ as the lobby's are):
 | `port_net_lobby.py`: `relay-resync` (`-win` on Windows) | two headless, the lobby's relay | the guest parted at 1,450 | 693 KB at the relay's pace, had in 5.0 s; 26 hashes the same after |
 | `rooms-resync` (`-win`) | three headless, a room of several | Ayame hosts the match and parts at 1,550; Bunta plays; Chie watches from the fight's start | Bunta and Chie part from Ayame; the resync at 1,652 on Bunta, and on Chie by the lobby; Chie runs 12 hashes after it, 17 held to the players' in all |
 | `rooms-four-resync` (`-win`) | five headless, a room of several | Ayame hosts a match of four with Bunta, Chie and Dai, parts at 2,700 and resyncs by itself; Sora watches from the fight's start, keeping replays | the resync at 2,948, 1.06 MB whole to the three guests; the lobby given it as the difference from frame 2,700's, 320 KB (896 KB raw); Sora parts, puts it in, runs 49 hashes after it, 70 held in all; 49 hashes the same on the four after it; Sora's replay keeps the state whole and plays back through it |
+| `rooms-four-resync-late` (`-win`) | five headless, a room of several | the same match; Sora comes into the room only once the lobby has the resync's state | the lobby's start 659 KB (the difference, 331 KB, and the fight's start of frame 2,075, 328 KB); Sora puts the fight's start in, runs on, parts at 2,730 as the players had, puts the difference in over her state of 2,700 and watches to the end: 49 hashes after the resync, 70 held in all; her replay plays back through it |
 | `win-resync` | two Windows windows (dummy drivers) | the guest parted at 1,450, neither resyncs by itself, the guest holds Select (the plan's) | the hold asks at 1,697, the resync at 1,719; 25 hashes the same after; the window's replays the same on both |
 
 `port_net.py resync` is part of `make port-net` (`port_net.py all`) and
@@ -2895,8 +2917,9 @@ so of the gate.
 one (no desync has been found between two machines of one build since
 section 12's "Under load"; the resync is proved on desyncs made on
 purpose). A resync's three seconds and Select's one are guesses to try
-with players. A spectator who comes into a fight of four after its
-resync waits for the next fight.
+with players. A spectator who comes into a fight of four after a resync
+made long after the parting (its start with the fight's more than 1 MB)
+waits for the next fight.
 
 
 ## 22. A tournament in a room

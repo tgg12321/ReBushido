@@ -527,6 +527,23 @@ static struct {
     u32 blob_size;
 } g_base = {.held = -1};
 
+/* The same for a spectator who comes into the match after the resync and
+ * so has no base: one start the lobby keeps, of the difference above, the
+ * fight's start whole as it was served (FGHT), which such a spectator
+ * runs on from to the agreed frame, and the fight's earlier resyncs'
+ * differences (PRIR), for the frames where it parts on its way; and those
+ * earlier differences, of the fight whose start's input is `count`. */
+#define TAG_FIGHT TAG('F', 'G', 'H', 'T')
+#define TAG_PRIOR TAG('P', 'R', 'I', 'R')
+
+static struct {
+    u32 count;
+    u8 *prior;
+    u32 prior_size;
+    u8 *blob;
+    u32 size;
+} g_late = {.count = NONE};
+
 static struct {
     u32 index;
     ReplayFrame frame;
@@ -2963,9 +2980,11 @@ s32 port_ReplayServedStart(const u8 **blob, u32 *size, u32 *frame, u32 *made) {
          * where the whole is more than the lobby keeps */
         s32 told =
             g_resync.size > PORT_REPLAY_SERVED_MOST && g_base.blob_size != 0;
+        /* with the fight's start, for one who comes in after it */
+        s32 late = told && g_late.size != 0;
 
-        *blob = told ? g_base.blob : g_resync.blob;
-        *size = told ? g_base.blob_size : g_resync.size;
+        *blob = late ? g_late.blob : told ? g_base.blob : g_resync.blob;
+        *size = late ? g_late.size : told ? g_base.blob_size : g_resync.size;
         *frame = g_resync.frame;
         *made = g_serve.made;
         return TRUE;
@@ -2988,11 +3007,51 @@ static s32 port_ReplayUnpackDiff(
     const u8 *bytes, u32 size, const u8 *base, u32 base_size);
 static u32 port_GetVarint(const u8 *in, u32 size, u32 *at);
 static void port_ReplayKeep(s32 out);
+static s32 port_NextChunk(const u8 *bytes, u32 size, u32 tag, u32 *at,
+                          const u8 **found, u32 *found_size);
+static s32 port_ReplayLacksBase(const u8 *blob, u32 size);
 
-/* A match's start, as its host served it, put into the state, this run's
- * own kept (port_replay.h): netplay's frame it is at, and FALSE where it
- * is not whole or not the state its host had. */
-s32 port_ReplayLoadServed(const u8 *blob, u32 size, u32 *frame) {
+/* The start within a served one that this program can put in: the served
+ * one itself where it is whole or the difference from a state kept here;
+ * else one of the fight's earlier resyncs' differences from a state kept
+ * here (PRIR); else, where `fight`, the fight's start whole (FGHT). FALSE
+ * where there is none. */
+static s32 port_ReplayServedPick(
+    const u8 *blob, u32 size, s32 fight, const u8 **pick, u32 *pick_size) {
+    const u8 *found;
+    u32 found_size;
+    const u8 *base;
+    u32 base_size;
+    u32 at = HEAD_BYTES;
+
+    *pick = blob;
+    *pick_size = size;
+    if (!port_ReplayLacksBase(blob, size)) {
+        return TRUE;
+    }
+    while (port_NextChunk(blob, size, TAG_PRIOR, &at, &found, &found_size)) {
+        if (port_FindChunk(found, found_size, TAG_BASE, &base, &base_size) &&
+            !port_ReplayLacksBase(found, found_size)) {
+            *pick = found;
+            *pick_size = found_size;
+            return TRUE;
+        }
+    }
+    if (fight && port_FindChunk(blob, size, TAG_FIGHT, &found, &found_size) &&
+        !port_FindChunk(found, found_size, TAG_BASE, &base, &base_size)) {
+        *pick = found;
+        *pick_size = found_size;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+/* port_ReplayLoadServed's, where `fight`: a start told as the difference
+ * from a state not kept here put in from the fight's start it carries. */
+static s32 port_ReplayLoadServedHow(
+    const u8 *served, u32 served_size, u32 *frame, s32 fight) {
+    const u8 *blob;
+    u32 size;
     const u8 *serve;
     u32 serve_size;
     u64 hash;
@@ -3001,6 +3060,7 @@ s32 port_ReplayLoadServed(const u8 *blob, u32 size, u32 *frame) {
     u32 base_size;
 
     if (!port_ReplayPlayRoom() ||
+        !port_ReplayServedPick(served, served_size, fight, &blob, &size) ||
         !port_FindChunk(blob, size, TAG_SERVE, &serve, &serve_size) ||
         serve_size < SERVE_HEAD_WORDS * WORD_BYTES) {
         return FALSE;
@@ -3025,7 +3085,22 @@ s32 port_ReplayLoadServed(const u8 *blob, u32 size, u32 *frame) {
                  (u32)(hash >> WORD_BITS), (u32)hash);
         return FALSE;
     }
+    if (blob != served) {
+        s32 prior = port_FindChunk(blob, size, TAG_BASE, &base, &base_size);
+
+        port_Log("replay: the start served is a resync's told from a state "
+                 "this program has not kept: put in from the %s of frame %u "
+                 "it carries\n",
+                 prior ? "fight's earlier resync" : "fight's start", *frame);
+    }
     return TRUE;
+}
+
+/* A match's start, as its host served it, put into the state, this run's
+ * own kept (port_replay.h): netplay's frame it is at, and FALSE where it
+ * is not whole or not the state its host had. */
+s32 port_ReplayLoadServed(const u8 *blob, u32 size, u32 *frame) {
+    return port_ReplayLoadServedHow(blob, size, frame, TRUE);
 }
 
 /* ---- a resync (docs/NETPLAY.md, section 21) ----
@@ -3095,6 +3170,7 @@ s32 port_ReplayResyncPack(u32 frame, u32 agreed, const u8 **blob, u32 *size) {
      * is too large for the lobby */
     g_base.raw_size = 0;
     g_base.blob_size = 0;
+    g_late.size = 0;
     g_base.frame_of = agreed;
     for (i = 0; i < BASES_KEPT && g_serve.on && agreed != NONE; i++) {
         if (g_base.had[i] && g_base.frame[i] == agreed) {
@@ -3172,7 +3248,7 @@ s32 port_ReplayResyncLoad(const u8 *blob, u32 size, u32 *frame) {
         port_CopyBytes(g_resync.blob, blob, size);
         g_resync.size = size;
     }
-    if (!port_ReplayLoadServed(g_resync.blob, size, frame)) {
+    if (!port_ReplayLoadServedHow(g_resync.blob, size, frame, FALSE)) {
         return FALSE;
     }
     g_resync.frame = *frame;
@@ -3262,25 +3338,44 @@ static s32 port_ReplayFindBase(u32 frame, u64 hash) {
     return -1;
 }
 
-/* Whether a start served is a difference whose base is not kept here
- * (port_replay.h). */
-s32 port_ReplayServedNeedsBase(const u8 *blob, u32 size, u32 *frame) {
-    const u8 *serve;
-    u32 serve_size;
+/* Whether a start is a difference whose base is not kept here. */
+static s32 port_ReplayLacksBase(const u8 *blob, u32 size) {
     const u8 *base;
     u32 base_size;
 
     if (!port_FindChunk(blob, size, TAG_BASE, &base, &base_size) ||
-        base_size < BASE_HEAD_WORDS * WORD_BYTES ||
-        !port_FindChunk(blob, size, TAG_SERVE, &serve, &serve_size) ||
-        serve_size < SERVE_HEAD_WORDS * WORD_BYTES) {
+        base_size < BASE_HEAD_WORDS * WORD_BYTES) {
         return FALSE;
     }
-    *frame = port_GetWord(serve + WORD_BYTES);
     return port_ReplayFindBase(
                port_GetWord(base),
                port_GetWord(base + WORD_BYTES) |
                    ((u64)port_GetWord(base + 2 * WORD_BYTES) << WORD_BITS)) < 0;
+}
+
+/* Whether a start served is a difference whose base is not kept here,
+ * nor any earlier resync's of its fight it carries (port_replay.h). */
+s32 port_ReplayServedNeedsBase(const u8 *blob, u32 size, u32 *frame) {
+    const u8 *serve;
+    u32 serve_size;
+    const u8 *pick;
+    u32 pick_size;
+
+    if (!port_FindChunk(blob, size, TAG_SERVE, &serve, &serve_size) ||
+        serve_size < SERVE_HEAD_WORDS * WORD_BYTES) {
+        return FALSE;
+    }
+    *frame = port_GetWord(serve + WORD_BYTES);
+    return !port_ReplayServedPick(blob, size, FALSE, &pick, &pick_size);
+}
+
+/* Whether a start served carries its fight's start whole, for one who
+ * comes in with no base (port_replay.h). */
+s32 port_ReplayServedHasFight(const u8 *blob, u32 size) {
+    const u8 *pick;
+    u32 pick_size;
+
+    return port_ReplayServedPick(blob, size, TRUE, &pick, &pick_size);
 }
 
 /* The difference from `base` to `now` (`size` bytes, each a snapshot)
@@ -3330,6 +3425,72 @@ static u32 port_ReplayDiffMake(const u8 *base, const u8 *now, u32 size) {
         at = end;
     }
     return out;
+}
+
+/* A chunk at `out`: its tag, its size and its bytes. The bytes written. */
+static u32 port_PutChunk(u8 *out, u32 tag, const u8 *bytes, u32 size) {
+    port_PutWord(out, tag);
+    port_PutWord(out + WORD_BYTES, size);
+    port_CopyBytes(out + CHUNK_HEAD_BYTES, bytes, size);
+    return CHUNK_HEAD_BYTES + size;
+}
+
+/* The host's difference just made, for a spectator who comes in after the
+ * resync too (g_late): with the fight's start whole as it was served and
+ * the fight's earlier differences, where all fit in what the lobby keeps;
+ * and kept among the earlier for the fight's next resync. */
+static void port_ReplayLateBlob(void) {
+    u32 own = g_base.blob_size - CHUNK_HEAD_BYTES; /* all but its END */
+    u32 total;
+    u32 at;
+
+    if (g_late.blob == NULL) {
+        g_late.blob = port_HostAllocate(PORT_REPLAY_SERVED_MOST);
+        g_late.prior = port_HostAllocate(PORT_REPLAY_SERVED_MOST);
+        if (g_late.blob == NULL || g_late.prior == NULL) {
+            g_late.blob = NULL;
+            return;
+        }
+    }
+    if (g_serve.state != SERVE_READY || g_serve.frame > g_base.frame_of) {
+        port_Log("replay: a resync's state for the spectators: no fight's "
+                 "start before frame %u served, for one who comes in after "
+                 "it\n",
+                 g_base.frame_of);
+        return;
+    }
+    if (g_late.count != g_serve.count) {
+        /* another fight's start: its earlier differences are not this one's */
+        g_late.count = g_serve.count;
+        g_late.prior_size = 0;
+    }
+    total = own + CHUNK_HEAD_BYTES + g_serve.size + g_late.prior_size +
+            CHUNK_HEAD_BYTES;
+    if (total <= PORT_REPLAY_SERVED_MOST) {
+        port_CopyBytes(g_late.blob, g_base.blob, own);
+        at = own;
+        at += port_PutChunk(
+            g_late.blob + at, TAG_FIGHT, g_serve.blob, g_serve.size);
+        port_CopyBytes(g_late.blob + at, g_late.prior, g_late.prior_size);
+        at += g_late.prior_size;
+        at += port_PutChunk(g_late.blob + at, TAG_END, NULL, 0);
+        g_late.size = at;
+        port_Log("replay: a resync's state for the spectators who come in "
+                 "after it: with the fight's start of frame %u whole and %u "
+                 "bytes of the fight's earlier resyncs, %u bytes\n",
+                 g_serve.frame, g_late.prior_size, g_late.size);
+    } else {
+        port_Log("replay: a resync's state for the spectators who come in "
+                 "after it: with the fight's start it would be %u bytes, more "
+                 "than the lobby keeps; they wait for the next fight\n",
+                 total);
+    }
+    if (g_late.prior_size + CHUNK_HEAD_BYTES + g_base.blob_size <=
+        PORT_REPLAY_SERVED_MOST) {
+        g_late.prior_size +=
+            port_PutChunk(g_late.prior + g_late.prior_size, TAG_PRIOR,
+                          g_base.blob, g_base.blob_size);
+    }
 }
 
 /* The host's difference deflated into a replay's chunks for the
@@ -3386,6 +3547,7 @@ static void port_ReplayDiffBlob(u32 count, u32 frame, u64 hash) {
              "lobby keeps whole: told as the difference from frame %u's, "
              "%u bytes (%u raw)\n",
              g_base.frame_of, g_base.blob_size, g_base.raw_size);
+    port_ReplayLateBlob();
 }
 
 /* A difference served (BASE) put into the playback's start: the base this
@@ -3600,19 +3762,26 @@ static s32 port_FindChunk(
     const u8 *bytes, u32 size, u32 tag, const u8 **found, u32 *found_size) {
     u32 at = HEAD_BYTES;
 
-    while (at + CHUNK_HEAD_BYTES <= size) {
-        u32 this_tag = port_GetWord(bytes + at);
-        u32 this_size = port_GetWord(bytes + at + WORD_BYTES);
+    return port_NextChunk(bytes, size, tag, &at, found, found_size);
+}
 
-        if (this_size > size - at - CHUNK_HEAD_BYTES) {
+/* The next chunk of the tag from the chunk at `*at` on (HEAD_BYTES for the
+ * first), `*at` moved past it: a tag a file has several of. */
+static s32 port_NextChunk(const u8 *bytes, u32 size, u32 tag, u32 *at,
+                          const u8 **found, u32 *found_size) {
+    while (*at + CHUNK_HEAD_BYTES <= size) {
+        u32 this_tag = port_GetWord(bytes + *at);
+        u32 this_size = port_GetWord(bytes + *at + WORD_BYTES);
+
+        if (this_size > size - *at - CHUNK_HEAD_BYTES) {
             return FALSE;
         }
+        *at += CHUNK_HEAD_BYTES + this_size;
         if (this_tag == tag) {
-            *found = bytes + at + CHUNK_HEAD_BYTES;
+            *found = bytes + *at - this_size;
             *found_size = this_size;
             return TRUE;
         }
-        at += CHUNK_HEAD_BYTES + this_size;
     }
     return FALSE;
 }

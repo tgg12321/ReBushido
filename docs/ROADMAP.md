@@ -863,7 +863,9 @@ the stage").
     spectator is given it by the lobby as the match's newest start; a
     ranked digest leaves the parted hashes out; a fight of four's state,
     over the lobby's 1 MB, is given its spectators as the difference from
-    the state of the frame all last held the same (320 KB of 1.06 MB).
+    the state of the frame all last held the same (320 KB of 1.06 MB),
+    with the fight's start whole beside it for a spectator who comes in
+    after the resync and so watches from there through it.
     Proved on desyncs made on purpose (`--net-part-at`): two and four
     players, a press, Select held and by itself, the relay, a room's
     spectator of two and of four, Windows' windows (NETPLAY.md, "How it

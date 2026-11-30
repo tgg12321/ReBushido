@@ -134,9 +134,13 @@ lessons still holds unless this section says otherwise.
   a second while parted (2026-11-28); a fight of four's state, over the
   lobby's 1 MB, goes to its spectators as the difference from the agreed
   frame's state, which they keep (320 KB of 1.06 MB). Left: Select's
-  second and the three seconds tried with players; a spectator who comes
-  into a fight of four after its resync waits for the next fight. Session
-  protocol 21, lobby 4, both unchanged.
+  second and the three seconds tried with players. A spectator who comes
+  into a fight of four after its resync (2026-11-29) is given, beside the
+  difference, the fight's start whole and the fight's earlier
+  differences in the lobby's 1 MB (659 KB), watches from the fight's
+  start and through the resync (`rooms-four-resync-late`); only a resync
+  whose start with the fight's would pass 1 MB leaves him waiting for
+  the next fight. Session protocol and lobby 4 unchanged.
 - ROADMAP 30, stats (2026-11-27, PORT.md and PLAYING.md, "Stats"): the
   record (`rebushido-stats.txt`) and the settings menu's Stats page are
   in, held by `tests/port/stats.c`, `tools/port_stats.py` and
