@@ -549,10 +549,19 @@ static s32 port_OnlineWatchWaits(char *why, u32 room) {
             if (!port_ReplayServedNeedsBase(blob, size, &frame)) {
                 return 1;
             }
-            /* a resync's state told as the difference from a state the
-             * match's spectators had (a fight of four's): no way in for
-             * one who comes now; the next fight's start is (docs/NETPLAY.md,
-             * section 21) */
+            if (port_ReplayServedHasFight(blob, size)) {
+                /* a resync's state told as the difference from a state the
+                 * match's spectators had (a fight of four's), with the
+                 * fight's start whole: watched from there, through the
+                 * resync (docs/NETPLAY.md, section 21) */
+                port_Log("room: match %d's newest start is a resync's, told "
+                         "from a state this spectator has not: it is watched "
+                         "from the fight's start it carries\n",
+                         next->match.number);
+                return 1;
+            }
+            /* no way in for one who comes now (the fight's start would not
+             * fit beside it); the next fight's start is */
             port_Log("room: match %d's newest start is a resync's, told from "
                      "a state this spectator has not: its next fight's start "
                      "is waited for\n",

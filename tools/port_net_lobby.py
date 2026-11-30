@@ -76,6 +76,14 @@ or build/port-sdl/windows/rebushido-headless.exe on Windows):
              fight, watched: the players resynced, and the spectator, who
              parts too, given the host's state by the lobby as the match's
              newest start (-win in the Windows half)
+    rooms-four-resync  a room's match of four whose host parts on purpose,
+             watched from the fight's start: the lobby given the
+             resync's state as the difference from the frame all last
+             held the same (-win in the Windows half)
+    rooms-four-resync-late  the same, its spectator come in after the
+             resync: watched from the fight's start the lobby's start
+             carries beside it, through the resync (-win in the Windows
+             half)
     rooms-tournament  a room's tournament (docs/NETPLAY.md, section 22):
              Ayame, Bunta, Chie and Dai in a single elimination Ayame
              runs, Sora watching; every match the board's two, watched by
@@ -1771,6 +1779,23 @@ def case_rooms_four_resync(case):
     her state of the frame all last held the same, which Sora kept; Sora
     puts it in and watches on to the match's end, every hash after it the
     same on all five."""
+    rooms_four_resync(case, False)
+
+
+def case_rooms_four_resync_late(case):
+    """rooms-four-resync's match, Sora coming into the room only once the
+    lobby has the resync's state (docs/NETPLAY.md, section 21): she has
+    no base for its difference, and the start the lobby keeps carries the
+    fight's start whole beside it; she watches from there, runs on
+    quietly to the frame all last held the same, parts with the players
+    there as one who watched from the start does, puts the difference in
+    over the state she kept and watches on to the match's end, every hash
+    of hers the same as the players' but where they had parted."""
+    rooms_four_resync(case, True)
+
+
+def rooms_four_resync(case, late):
+    """rooms-four-resync, and with `late` rooms-four-resync-late."""
     lobby = case.server(*ROOM_SERVER)
     with PLAN_LOCK:
         plan = port_net.write_room_plan(HEADLESS, case.folder, four=True)
@@ -1798,6 +1823,9 @@ def case_rooms_four_resync(case):
     if os.path.isdir(replays):
         shutil.rmtree(replays)
     os.makedirs(replays)
+    if late and case.wait_for('ayame', r"netplay: resync 1: every machine has[\s\S]*watch: the lobby has the "
+                              r"fight's start of frame \d+", SECONDS) is None:
+        case.fail('the lobby was never given the resync\'s state')
     procs.append(member('sora', '--room-enter', code, '--room-watcher', '--room-matches', '1', '--replays',
                         replays))
     labels = ['ayame', 'bunta', 'chie', 'dai', 'sora']
@@ -1825,7 +1853,22 @@ def case_rooms_four_resync(case):
     whole = re.search(r"replay: a resync's state, netplay's frame \d+: (\d+) bytes", host)
     if 'too large for the lobby' in host or not told or int(told.group(2)) > 1024 * 1024:
         case.fail('Ayame did not give the lobby her resync\'s state as a difference that fits')
+    carried = re.search(r"replay: a resync's state for the spectators who come in after it: with the fight's start "
+                        r"of frame (\d+) whole and \d+ bytes of the fight's earlier resyncs, (\d+) bytes", host)
+    if not carried or int(carried.group(2)) > 1024 * 1024:
+        case.fail('Ayame did not give the lobby the fight\'s start beside the difference')
     sora = '\n'.join(who['sora']['text'])
+    came = re.search(r"replay: the start served is a resync's told from a state this program has not kept: put in "
+                     r"from the fight's start of frame (\d+)", sora)
+    if late and (not came or not carried or came.group(1) != carried.group(1) or
+                 "it is watched from the fight's start it carries" not in sora):
+        case.fail('Sora, come in after the resync, was not given a way in by the fight\'s start it carries')
+    elif late:
+        case.said.append('Sora came into the room after the lobby had the resync\'s state (%s bytes, with the '
+                         'fight\'s start of frame %s whole) and watched from that start' % (carried.group(2),
+                                                                                          came.group(1)))
+    elif came:
+        case.fail('Sora, watching from the fight\'s start, put the resync in from the fight\'s start')
     watched = re.search(r"watch: resync 1: the host's state of frame (\d+) put in", sora)
     if 'watch: parted from the players\' game after frame' not in sora or not watched:
         case.fail('Sora did not part from the players and put the resync\'s state in')
@@ -2299,6 +2342,9 @@ FOUR_LATER_CASES = [('rooms-four-win' if IS_WINDOWS else 'rooms-four', case_room
 # ... and a resync in a room's match of four, watched (docs/NETPLAY.md,
 # section 21; alone: five programs)
 FOUR_RESYNC_CASES = [('rooms-four-resync-win' if IS_WINDOWS else 'rooms-four-resync', case_rooms_four_resync)]
+# ... and its spectator come in after the resync (alone: five programs)
+FOUR_LATE_RESYNC_CASES = [('rooms-four-resync-late-win' if IS_WINDOWS else 'rooms-four-resync-late',
+                           case_rooms_four_resync_late)]
 # ... and a room's matches of several fights, a leave in one (alone: five
 # programs, as rooms-four)
 FOUR_ROOM_CASES = [('rooms-four-stock-win' if IS_WINDOWS else 'rooms-four-stock', case_rooms_four_stock)]
@@ -3094,7 +3140,7 @@ def main():
         cases = HEADLESS_CASES
     later = LATER_CASES if args.what == 'headless' else WINDOWS_LATER_CASES if args.what == 'windows' else []
     fours = [FOUR_CASES, FOUR_LATER_CASES, FOUR_LEAVE_CASES, FOUR_ROOM_CASES, FOUR_RESYNC_CASES,
-             TOURNAMENT_CASES, TEAMS_TOURNAMENT_CASES] if args.what != 'internet' else []
+             FOUR_LATE_RESYNC_CASES, TOURNAMENT_CASES, TEAMS_TOURNAMENT_CASES] if args.what != 'internet' else []
     if args.only:
         cases = [c for c in cases if c[0] in args.only]
         later = [c for c in later if c[0] in args.only]
