@@ -2578,8 +2578,9 @@ is set well above that speckle on purpose.
   `draw_distance max` the ground reaches its own far edge, and on some
   stages that edge is a straight cut with nothing behind it. It is the
   stage's data and not a fault of the drawing: the cells simply end.
-  What would hide it is a backdrop at the far edge, which only the
-  castle rooftop has (`BACKDROP_DISTANCE`, `stage_hooks.c`).
+  On a Remastered Classic stage the ground and the sea are now carried
+  on past it ("The far edge of the ground"); with `stage_edge off`, on a
+  Classic stage and in the Original picture it shows as it did.
 - **The level of detail still steps.** A tile within three cells of the
   camera is cut into sixteen, within six into four, and beyond that not
   at all (`stage_ResetCellFlags`, `g_stage_detail_pattern`). On ground
@@ -3451,6 +3452,109 @@ place of the stage's, which this path is ready for (the faces are built
 in one place from the piece's matrix). A fence's cut-out texture is cut
 at its texels' edges as the game's own faces were; with `antialiasing`
 the edges are smoothed as every other edge is.
+
+### The far edge of the ground
+
+**What showed.** A stage's ground is an island: a floor of a few dozen
+cells, ten to twenty-five per cent of the 64,000 units the grid spans,
+its sides dropping away into the dark (the console's fog hid them, 26,000
+units out). With the whole stage drawn (`draw_distance max`), the wide
+picture, the sky and the free camera, the line where the floor stops is
+in view: from the fight's camera beyond a fence or a beach (the bus stop,
+the coast), and from the replay theatre's or photo mode's camera drawn
+back, as the island it is, floating over the sky's lands. Found stage by
+stage over pictures of the fight's camera and of photo mode's camera
+drawn back two and a half times and swung round
+(`tmp/stage-edge/`, below).
+
+**The land carried on** (`stage_edge`, on with nothing said;
+`src/port/gl/gl_edge.c`, `gl_stage.c`). When the ground's mesh is built,
+its faces that look up are laid on a grid of 1,000 units reaching 16,000
+past the ground: each node a face covers keeps the highest such face's
+height and which face it is, and what is not covered and is reached from
+the grid's border without crossing the ground is outside. A covered node
+beside one is on the outline, and takes the floor about it -- the middle
+of the heights within four nodes, so that the top of a wall or a cliff's
+foot does not count -- and the face of that floor nearest it. Each node
+outside takes the floor of the nearest node of the outline, smoothed
+among its neighbours, running into the outline's one floor (the middle
+of theirs) towards the grid's border and never higher than it: a terrace
+or a roof carried out would stand across the view of a camera off the
+stage, so past it the land steps down. A cell of the grid with a corner
+outside is a level quad of the skirt, 24 units under the floor so that
+the ground's own faces cover it where the two overlap; beyond the grid a
+flat ring carries the one floor out to 150,000 units from the middle.
+Its texture is its source face's, carried on across the world as that
+face lays it, folded back into the face's texels mirrored each time (no
+seam where one repeat meets the next), and far off, where a pixel spans
+more than two texels, the mean of the face's texels (a repeated texture
+is a grid to the horizon, and its texels crawl); its colour and light
+are the face's. It is three to six thousand quads a stage, after the
+ground's and the pieces' vertices in the mesh's one buffer.
+
+**How it is drawn.** With the ground's own program, after the ground and
+the pieces and before the dressing, held against their depth: where the
+ground is nearer it hides the skirt, and where the skirt is nearer --
+over the sides the floor drops away by -- the skirt hides them. It is
+mixed into what is behind it, the sky: kept whole until the stage's fog
+over it is past half, gone where the fog is whole, and gone in any case
+from 30,000 to 80,000 units from the camera on the level, so the land
+fades into the sky's own distance instead of stopping in a line of its
+own. Its colour is blended on the first of the picture's buffers alone;
+the alpha the sky left is kept (it is no floor that reflects), and its
+slots and depth are written whole, as the ground's. The ground's test of
+a face nearer than the ordering table's cutoff is not made of it (that
+is the game's ground between the camera and the fight; the skirt is
+outside the stage, and from a camera drawn back it was a hole in front of
+the island).
+
+**The sea carried on.** A stage by the water is no land: the ship, the
+ferry dock, the shipyard, the lighthouse on its cliff, the coast, and the
+lost bridge over its river have no skirt, and their dressing files have
+a water of their own carried out to the distance (`[water open_sea]`,
+`[water open_river]`, no foam: its map is a texel of a kilometre), at
+the stage's own water's height or below its cliff or hull. A water's
+rectangles may reach 150,000 units from the middle for it
+(`src/port/dressing.c`, `SEA_MOST`; [`MODS.md`](MODS.md), "Dressing");
+every other kind keeps 40,000. The lost bridge's river is a lake under
+the bridge. That water is the dressing's, so `dressing` turns it off and
+`stage_edge` does not.
+
+**Which stages** (`g_edge_kind`, `gl_edge.c`): land on the 20 open
+stages that are not by the water or high over the ground (the railway's
+bridge, the building's rooftop, whose town is the sky's own below);
+none on the halls, the dojos, the garage, the cavern, the castle rooftop
+(its own backdrop) and stage 37; the sea on the six above.
+
+**What it costs.** Three to six thousand quads, 18,000 to 38,000
+vertices, built once as the stage loads. On the RTX 3090 at 2,560 by
+1,440 (`port_bench.py --case ra1 --against main`, the Tatara shrine, which
+has land), the card's median went from 2.09 to 2.40 ms a picture and its
+95th centile from 3.38 to 3.47 -- both runs on a machine other agents'
+emulators loaded, so a bound and not a measurement.
+
+**What it is held to.** `tests/port/edge.c` builds a made-up floor with
+a wall dropping from one side and a block on it: the skirt all round it
+with no gap out to 60,000 units, never over the floor, at the floor's
+height and not the block's, its texture the floor's own carried on, and
+none of a ground with nothing that looks up. `port_stage_prove.py
+--against main` on the card and on llvmpipe: the pictures and the traces
+as main's (the provers draw no skirt).
+
+**What it is not held to.** It is the picture's alone: nothing of the
+game's state, the console's picture (F2) or a Classic stage changes. It
+needs Graphics Remastered, the ground as one mesh, and a Remastered
+Classic stage (it is the stage's dressing, as its sky is); never an
+arena. The provers do not draw it (`--stage-edge off` with nothing
+said, `on` to see it), so what they measure is what they measured.
+
+**What is left.** The skirt is plain: no grass grows on it, nothing
+stands on it, and the stage's own drop beside it is still the stage's
+(on the bamboo thicket and the orange tree fields the floor stands as a
+bank over the land). Its texture is the nearest floor face's, so where
+two faces meet along the outline it changes in a straight line. The
+owner's eye on a real card is what is left to judge it by.
+
 ### The sky
 
 **What the console has.** No sky. A fight's frame begins with a fill of
@@ -3621,9 +3725,10 @@ where that edge is in view it is a line against what is beyond it. The
 sky does not move the edge, and keeps what is just beyond it the colour
 the ground's fog fades to (the stage's own colour of the distance, or the
 time's fog) -- the ranges below the horizon run down into it -- so the
-stage's fog, which is pushed out with the distance, is what hides it; a
-stage whose ground ends nearer than its fog does still shows the line, as
-it did.
+stage's fog, which is pushed out with the distance, is what hides it.
+Every stage's ground ends nearer than its fog, so the ground is carried
+on past it ("The far edge of the ground"), mixed into the sky as
+it goes.
 
 **What it is not held to.** The provers hold the picture to the
 console's own: with nothing said `rebushido-gl` draws the game's fill

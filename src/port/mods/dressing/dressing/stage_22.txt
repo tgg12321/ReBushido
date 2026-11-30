@@ -37,3 +37,19 @@ piece = 2
 [mesh bollard_5]
 file = bollard
 piece = 5
+
+# The sea carried on past the stage's edge to the distance (docs/PORT.md,
+# "The far edge of the ground"): the ground's own skirt is land, so a stage
+# by the water has this instead. No foam: its map is a texel of a
+# kilometre, and its shores are the near water's.
+[water open_sea]
+area = -150000 -150000 -7000 150000
+area = 7000 -150000 150000 150000
+area = -7000 -150000 7000 -12000
+area = -7000 15500 7000 150000
+y = 1500
+color = #10283A
+clarity = 0.2
+waves = 1.6
+foam = 0
+reflect = 0.7

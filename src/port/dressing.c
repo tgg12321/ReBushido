@@ -26,6 +26,10 @@
 /* how far from the world's middle anything may be: the collision grid's
  * half (COLLISION_GRID_HALF) and some */
 #define WORLD_MOST 40000
+/* ... but a water may be the sea, carried out past the stage's edge to the
+ * distance (docs/PORT.md, "The far edge of the ground"): as far as the
+ * ground's own skirt reaches (PORT_GL_EDGE_FAR) */
+#define SEA_MOST 150000
 #define DEGREES_TURN 360
 /* the tallest a block's things, and how high above the ground particles
  * begin, at most */
@@ -434,7 +438,7 @@ static const char *port_DressingTimes(
 
 /* A rectangle `X0 Z0 X1 Z1` onto a block's list of them. */
 static const char *port_DressingRectangle(
-    const char *value, const char *end, s32 (*list)[4], s32 *count) {
+    const char *value, const char *end, s32 (*list)[4], s32 *count, s32 most) {
     s32 numbers[4];
     s32 i;
 
@@ -443,8 +447,12 @@ static const char *port_DressingRectangle(
         return "a rectangle is four numbers, X0 Z0 X1 Z1, the least first";
     }
     for (i = 0; i < 4; i++) {
-        if (numbers[i] < -WORLD_MOST || numbers[i] > WORLD_MOST) {
-            return "a rectangle lies within 40,000 of the world's middle";
+        if (numbers[i] < -most || numbers[i] > most) {
+            return most == SEA_MOST
+                       ? "a water's rectangle lies within 150,000 of the "
+                         "world's middle"
+                       : "a rectangle lies within 40,000 of the world's "
+                         "middle";
         }
     }
     if (*count >= PORT_DRESSING_AREAS) {
@@ -492,11 +500,13 @@ static const char *port_DressingSetShared(
 
     if (port_DressingWordIs(name, name_length, "area")) {
         return port_DressingRectangle(
-            value, end, block->area, &block->area_count);
+            value, end, block->area, &block->area_count,
+            block->kind == PORT_DRESS_WATER ? SEA_MOST : WORLD_MOST);
     }
     if (port_DressingWordIs(name, name_length, "avoid")) {
         return port_DressingRectangle(
-            value, end, block->avoid, &block->avoid_count);
+            value, end, block->avoid, &block->avoid_count,
+            block->kind == PORT_DRESS_WATER ? SEA_MOST : WORLD_MOST);
     }
     if (port_DressingWordIs(name, name_length, "count")) {
         return port_DressingWholeIn(

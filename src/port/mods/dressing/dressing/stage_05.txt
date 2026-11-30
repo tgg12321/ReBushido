@@ -33,3 +33,19 @@ top = 1100
 glow = 1.2
 color = #C8D2DC
 times = dawn night
+
+# The river's water carried out under the bridge to the distance, a
+# lake where the stage's own gorge ended in the dark (docs/PORT.md,
+# "The far edge of the ground"). No foam: its map is a texel of a
+# kilometre.
+[water open_river]
+area = -150000 -150000 -4000 150000
+area = 4040 -150000 150000 150000
+area = -4000 -150000 4040 -12000
+area = -4000 16040 4040 150000
+y = 5700
+color = #18303A
+clarity = 0.2
+waves = 1.6
+foam = 0
+reflect = 0.7

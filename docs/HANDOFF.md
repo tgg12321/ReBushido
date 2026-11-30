@@ -73,7 +73,12 @@ lessons still holds unless this section says otherwise.
    the sea, the river, the floors and puddles), the foliage's shadows,
    gulls over the ship, the dock's bollards and the orange trees' trunks
    as meshes, the shafts held by the fighters. The skies, when their
-   agent is merged: `tmp/skies/`.
+   agent is merged: `tmp/skies/`. The far edge of the ground (ROADMAP
+   3's leftover, `stage_edge`; PORT.md, "The far edge of the ground"):
+   the land carried on past the floor on 20 stages, the sea or the river
+   carried out on six, before | after in `tmp/stage-edge/` (photo mode's
+   camera drawn back, and the fight's own); which stages have land and
+   which none (`g_edge_kind`) is a judgement on those pictures.
 3. **Fighters from the disc for all**, which the blended joints need
    but which changes their shading.
 4. **The release zip** with the upscaler (62 MB) or without (29 MB, the

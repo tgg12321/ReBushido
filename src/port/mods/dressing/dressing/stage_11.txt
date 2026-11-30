@@ -50,3 +50,19 @@ at = -5900 0 9500
 sit = yes
 turn = 300
 scale = 1.8
+
+# The sea carried on past the stage's edge to the distance (docs/PORT.md,
+# "The far edge of the ground"): the ground's own skirt is land, so a stage
+# by the water has this instead. No foam: its map is a texel of a
+# kilometre, and its shores are the near water's.
+[water open_sea]
+area = -150000 -150000 150000 -16000
+area = -150000 16500 150000 150000
+area = -150000 -16000 -20000 16500
+area = 18500 -16000 150000 16500
+y = 1990
+color = #0B3448
+clarity = 0.2
+waves = 1.6
+foam = 0
+reflect = 0.7

@@ -3877,6 +3877,7 @@ void port_GlSetOptions(const PortGlOptions *options) {
      * black polygons */
     port_GlStageSetOn(options->is_exact ? 0 : options->is_stage_mesh);
     port_GlStageSetPropsOn(options->is_exact ? 0 : options->is_stage_props);
+    port_GlStageSetEdgeOn(options->is_exact ? 0 : options->is_stage_edge);
     port_GlShadowSetStrength(options->is_exact ? 0 : options->shadows);
     port_GlFighterSetOn(options->is_exact ? 0 : options->is_fighter_models);
     port_RemasterSetEffects(
@@ -4209,6 +4210,7 @@ const char *port_GlStart(
      * tiles as the game emitted them, and the shadows as it drew them */
     port_GlStageSetOn(options->is_exact ? 0 : options->is_stage_mesh);
     port_GlStageSetPropsOn(options->is_exact ? 0 : options->is_stage_props);
+    port_GlStageSetEdgeOn(options->is_exact ? 0 : options->is_stage_edge);
     port_GlShadowSetStrength(options->is_exact ? 0 : options->shadows);
     /* the fighters' own models (gl_fighter.h): a card that cannot have
      * them draws the game's own fighters */

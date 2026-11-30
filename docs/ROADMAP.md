@@ -100,9 +100,13 @@ No dates.
       console's own tiles ("The ground as one mesh"). What stands on
       the ground -- railings, fences, walls, roofs -- is drawn from the
       same mesh (`stage_props_mesh`, on with nothing said), so it stands
-      still between frames ("The stage's pieces as meshes"). Left of it: a
-      stage's geometry was never meant to be seen whole, so its far edge
-      shows where the ground stops.
+      still between frames ("The stage's pieces as meshes"). A stage's
+      geometry was never meant to be seen whole, and its far edge showed
+      where the ground stops: on a Remastered Classic stage the ground is
+      now carried on past it as level land in the floor's own texture,
+      fading into the sky as the fog closes, and the stages by the water
+      have their sea carried out to the distance (`stage_edge`, "The far
+      edge of the ground").
    4. **The wide picture.** Done (`aspect`, and `16:9` is what the
       window shows with nothing said): the game never culls to the right
       or the bottom, so a wider view needs nothing of the projection to

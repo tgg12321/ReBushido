@@ -99,6 +99,9 @@ typedef struct {
     /* A Remastered Classic stage's dressing: its grass, bushes, reeds,
      * water, particles and meshes (gl_dressing.h): 0 off. */
     s32 is_dressing;
+    /* The ground carried on past its edge, on such a stage (gl_edge.h):
+     * 0 off. */
+    s32 is_stage_edge;
     /* The three things that make the hardware's picture the console's,
      * for the proof at scale 1 (docs/PORT.md, "Remastered"): the
      * corners where the PlayStation held them, the texture flat across
