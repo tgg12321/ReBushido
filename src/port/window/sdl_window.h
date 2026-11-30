@@ -110,6 +110,10 @@ extern PortWindowOptions g_port_window_options;
 /* SDL's number for a key's name, or a controller's button's or axis's
  * (window.h, PortNameLookup). */
 extern s32 port_LookUpName(s32 source, const char *name);
+/* A key's name as the settings file writes it: SDL's, but `Hash` and
+ * `Keypad Hash` for SDL's `#` and `Keypad #`, which the file would read
+ * as a comment. */
+extern const char *port_KeyName(s32 code);
 /* The pads' keys and buttons as they are now, to the error output. */
 extern void port_DescribeControls(void);
 /* Hangs the window on the port (port_platform.h, "the window"): it

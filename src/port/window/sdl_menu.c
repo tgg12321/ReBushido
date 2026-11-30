@@ -367,7 +367,7 @@ static void port_MenuKey(const SDL_KeyboardEvent *key) {
             port_MenuCaptured(TRUE, NULL);
             return;
         }
-        snprintf(value, sizeof(value), "key %s", SDL_GetScancodeName(code));
+        snprintf(value, sizeof(value), "key %s", port_KeyName((s32)code));
         port_MenuCaptured(TRUE, value);
         return;
     }
@@ -542,7 +542,7 @@ void port_DescribeBinding(const PortBinding *binding, char *out, u32 room) {
     const char *name;
 
     if (binding->source == PORT_SOURCE_KEY) {
-        name = SDL_GetScancodeName((SDL_Scancode)binding->code);
+        name = port_KeyName(binding->code);
         snprintf(out, room, "key %s", name != NULL ? name : "?");
     } else if (binding->source == PORT_SOURCE_BUTTON) {
         name = SDL_GameControllerGetStringForButton(

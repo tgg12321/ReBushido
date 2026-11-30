@@ -74,6 +74,10 @@
 #include "update.h"
 
 #define WINDOW_TITLE "ReBushido"
+/* the names the settings file gives the two keys SDL calls `#` and
+ * `Keypad #` (port_KeyName) */
+#define KEY_NAME_HASH "Hash"
+#define KEY_NAME_KEYPAD_HASH "Keypad Hash"
 /* The window as it opens: the picture three times. */
 #define WINDOW_WIDTH (3 * PORT_PICTURE_UNIT_W)
 #define WINDOW_HEIGHT (3 * PORT_PICTURE_UNIT_H)
@@ -460,10 +464,27 @@ static void port_CountTimes(void);
 
 /* ---- names ---- */
 
+/* A key's name as the settings file writes it (sdl_window.h): SDL's,
+ * but for the two whose names are or end in `#`, which the file would
+ * read as the start of a comment. */
+const char *port_KeyName(s32 code) {
+    if (code == SDL_SCANCODE_NONUSHASH) {
+        return KEY_NAME_HASH;
+    }
+    if (code == SDL_SCANCODE_KP_HASH) {
+        return KEY_NAME_KEYPAD_HASH;
+    }
+    return SDL_GetScancodeName((SDL_Scancode)code);
+}
+
 s32 port_LookUpName(s32 source, const char *name) {
     switch (source) {
     case PORT_SOURCE_KEY: {
-        SDL_Scancode code = SDL_GetScancodeFromName(name);
+        SDL_Scancode code =
+            SDL_strcasecmp(name, KEY_NAME_HASH) == 0 ? SDL_SCANCODE_NONUSHASH
+            : SDL_strcasecmp(name, KEY_NAME_KEYPAD_HASH) == 0
+                ? SDL_SCANCODE_KP_HASH
+                : SDL_GetScancodeFromName(name);
 
         if (code == SDL_SCANCODE_ESCAPE || code == SDL_SCANCODE_F1 ||
             code == SDL_SCANCODE_F2 || code == SDL_SCANCODE_F3 ||
@@ -519,7 +540,7 @@ void port_DescribeControls(void) {
                     continue;
                 }
                 if (binding->source == PORT_SOURCE_KEY) {
-                    name = SDL_GetScancodeName((SDL_Scancode)binding->code);
+                    name = port_KeyName(binding->code);
                 } else if (binding->source == PORT_SOURCE_BUTTON) {
                     kind = "pad ";
                     name = SDL_GameControllerGetStringForButton(

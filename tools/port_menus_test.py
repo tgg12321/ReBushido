@@ -506,8 +506,9 @@ def case_settings(program, image, folder):
         if SETTINGS_GROUPS[group] == 'CONTROLS':
             # the rows of the choices done, Player 1's buttons: its first
             # button bound to F2, which is the window's own and refused,
-            # then to Space
-            keys += ['accept', 'accept', 'key:F2', 'accept', 'key:Space', 'back']
+            # then to Space; its second to the key SDL calls `#`, which
+            # the file keeps as Hash (a # would begin a comment)
+            keys += ['accept', 'accept', 'key:F2', 'accept', 'key:Space', 'down', 'accept', 'key:#', 'back']
         keys += ['back', 'down']
     cfg = os.path.join(folder, 'rebushido.cfg')
     with open(cfg, 'w', encoding='utf-8', newline='\n') as f:
@@ -540,9 +541,9 @@ def case_settings(program, image, folder):
         problems.append('after F11 in the menu, Fullscreen stepped to "%s", not off: the row did not show the '
                         'window as it was' % written.get('fullscreen'))
     bound = [key for key, value in written.items() if key.startswith('p1.')]
-    if [written[key] for key in bound] != ['key Space']:
-        problems.append('player 1\'s first button: the file says %s; wanted key Space alone (F2 refused)'
-                        % ['%s = %s' % (key, written[key]) for key in bound])
+    if [written[key] for key in bound] != ['key Space', 'key Hash']:
+        problems.append('player 1\'s first two buttons: the file says %s; wanted key Space (F2 refused) and '
+                        'key Hash' % ['%s = %s' % (key, written[key]) for key in bound])
     if 'F2 is the window\'s own key' not in errors:
         problems.append('F2 was not refused as a button\'s key')
     stepped = [name for names in groups for name in names if name not in SETTINGS_LEFT_ALONE]

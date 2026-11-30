@@ -1138,6 +1138,18 @@ void port_MenuCaptured(s32 keys, const char *value) {
                  value + 4, name);
         return;
     }
+    if (keys && strncmp(value, "key ", 4) == 0 &&
+        port_LookUpName(PORT_SOURCE_KEY, value + 4) < 0) {
+        /* a key SDL gives no name it reads back: the file could not */
+        snprintf(g_menu.note, sizeof(g_menu.note),
+                 "That key has no name the settings file can keep: %s is as "
+                 "it was",
+                 name);
+        port_Say("settings menu: a key with no name (\"%s\"); %s is not bound "
+                 "to it",
+                 value + 4, name);
+        return;
+    }
     if (!port_SetBindingText(g_menu.text, TEXT_ROOM, name, keys, value)) {
         snprintf(g_menu.note, sizeof(g_menu.note),
                  "The settings file is full: %s is not kept", name);
@@ -1244,6 +1256,13 @@ s32 port_MenuWord(const char *word) {
             if (value[at] == '_') {
                 value[at] = ' ';
             }
+        }
+        if (word[0] == 'k' &&
+            port_LookUpName(PORT_SOURCE_KEY, value + 4) >= 0) {
+            /* the key's name as the window gives it (port_KeyName):
+             * `key:#` is `key Hash` */
+            snprintf(value, sizeof(value), "key %s",
+                     port_KeyName(port_LookUpName(PORT_SOURCE_KEY, value + 4)));
         }
         port_MenuCaptured(word[0] == 'k', value);
         return TRUE;
