@@ -1,4 +1,4 @@
-# Handoff, 2026-11-25
+# Handoff, 2026-11-25 (state updated 2026-11-30)
 
 Where ReBushido stands after the session of 2026-11-20 to 25. The
 handoff of 2026-11-20 follows; what it says of the VPS, releases and
@@ -6,20 +6,22 @@ lessons still holds unless this section says otherwise.
 
 ## The state
 
-- `main` holds every finished agent branch of the session, pushed; the
-  gate passed on it (the bench once alone on a quiet machine) and
-  baselines are stored for `cf2896ad5`. One agent runs: the skies
-  (ROADMAP 17, the owner's note of 2026-11-25), in its own worktree.
-  Four empty folders in `.claude/worktrees/` (a4d5f58d..., a5f830d5...,
-  a847cf0c..., aa448d47...) are held open by the session; remove them
-  when nothing holds them.
+- 2026-11-30: `main` holds every finished agent branch, pushed through
+  `4e0f75fe3` with the whole gate passed and baselines stored; the skies
+  (ROADMAP 17) are merged. Since then the CPU's walled stages measured
+  (CPU.md, "Walls and heights"). One agent runs: the menus' brushed
+  titles and the kill count's digits (ROADMAP 11), with the art mod
+  rebuilt with Gengoro's tour. Empty folders left in
+  `.claude/worktrees/` are harmless; remove them when nothing holds
+  them. The owner asked (2026-11-29) for no performance tuning for now,
+  only large regressions caught.
 - **The gate builds the provers' programs** (`port-gl`,
   `port-gl-windows`) since `cf2896ad5`: the replays' code sum had broken
   their link unseen, and the baseline store found it.
 - **The lobby on the VPS is version 4** (four PCs, 2026-11-25), session
-  protocol now 20 (16 the CPU for a leaver, 17 the arenas' sum, 18 the
-  partners' picks, 20 the partners' voices; 19 unused; none needed a
-  lobby change). The ladder's store is schema 2 (the `settled` table),
+  protocol now 23 (16 the CPU for a leaver, 17 the arenas' sum, 18 the
+  partners' picks, 20 the partners' voices; 19 unused; 21 to 23 in
+  NETPLAY.md; none needed a lobby change). The ladder's store is schema 2 (the `settled` table),
   migrated on the VPS on 2026-11-26 with a copy kept beside it, and
   `tools/relay/disputes.py` is deployed (0 disputes open); the version 4
   source before it is `/root/rebushido-relay-src.v4-backup`. Versions 1 to 3 are kept on the VPS as
