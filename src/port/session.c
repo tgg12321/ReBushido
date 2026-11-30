@@ -2338,7 +2338,7 @@ static u16 port_SessionPress(u32 frame) {
     return PADRdown;
 }
 
-/* Every pad of input let go but the first's irst: the session's own
+/* Every pad of input let go but the first's `first`: the session's own
  * press, or none. */
 static void port_SessionPadsQuiet(PortInput *input, u16 first) {
     s32 pad;

@@ -206,7 +206,7 @@ s32 port_SetSettingText(
     u32 wanted;
     u32 i;
 
-    /* (given a value only for the compiler, which cannot see that ound`n     *
+    /* (given a value only for the compiler, which cannot see that `found`
      * guards it) */
     port_CutLine(text, 0, &last);
     while (text[at] != TEXT_END) {
