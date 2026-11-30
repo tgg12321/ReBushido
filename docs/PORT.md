@@ -3476,21 +3476,44 @@ the grid's border without crossing the ground is outside. A covered node
 beside one is on the outline, and takes the floor about it -- the middle
 of the heights within four nodes, so that the top of a wall or a cliff's
 foot does not count -- and the face of that floor nearest it. Each node
-outside takes the floor of the nearest node of the outline, smoothed
-among its neighbours, running into the outline's one floor (the middle
-of theirs) towards the grid's border and never higher than it: a terrace
-or a roof carried out would stand across the view of a camera off the
-stage, so past it the land steps down. A cell of the grid with a corner
-outside is a level quad of the skirt, 24 units under the floor so that
+outside takes the floor of the nearest node of the outline, running into
+the outline's one floor (the middle of theirs), smoothed among its
+neighbours, and is the one floor at the grid's border. A floor of the
+outline higher than the one floor -- a terrace, the top of a bank -- is
+kept level for 1,000 units beside the ground and then goes down to the
+one floor in a slope that ends 8,000 out (dropped at once, as the first
+pass did, the floor stood over the land as a bank, and the cells along a
+slanting outline as a row of teeth; carried out whole, a roof would stand
+across the view of a camera off the stage); a lower one, a shore, rises
+to it between 4,000 and 12,800 out. A cell of the grid with a corner
+outside is a quad of the skirt, 24 units under the floor so that
 the ground's own faces cover it where the two overlap; beyond the grid a
 flat ring carries the one floor out to 150,000 units from the middle.
-Its texture is its source face's, carried on across the world as that
+Its texture is its source face's -- the face of the outline nearest the
+cell, or the one floor's face past ten cells out, as the ring's --
+carried on across the world as that
 face lays it, folded back into the face's texels mirrored each time (no
 seam where one repeat meets the next), and far off, where a pixel spans
 more than two texels, the mean of the face's texels (a repeated texture
 is a grid to the horizon, and its texels crawl); its colour and light
-are the face's. It is three to six thousand quads a stage, after the
-ground's and the pieces' vertices in the mesh's one buffer.
+are the face's. Where a cell's neighbours take another face, a seam's
+quad lies over it at its own depth with that face's texture, mixed in at
+each corner by the share of the four cells about that corner that are
+that face's (half along a straight seam, so the two sides meet in the
+same mixture): the land's texture changes across two cells and not along
+a straight line. It is three to six thousand quads a stage and the
+seams' over them, after the ground's and the pieces' vertices in the
+mesh's one buffer.
+
+**Grass on the land** (`gl_dressing.c`, `port_DressGrowOnEdge`). A grass
+block of a stage's dressing grows on the land past the edge too, where it
+is drawn: beside a place of the outline whose floor has that block's
+grass (at least four of nine points about it, 400 units apart, inside the
+block's areas and of its kind, `on`), as thick as the block was tried on
+its own areas, thinning from 1,500 units out to none at 5,000, its colour
+the grass's of the floor there, never under the ground's own faces. It
+is grown again when `stage_edge` is turned on or off, so with the land
+off there is none.
 
 **How it is drawn.** With the ground's own program, after the ground and
 the pieces and before the dressing, held against their depth: where the
@@ -3537,7 +3560,12 @@ emulators loaded, so a bound and not a measurement.
 a wall dropping from one side and a block on it: the skirt all round it
 with no gap out to 60,000 units, never over the floor, at the floor's
 height and not the block's, its texture the floor's own carried on, and
-none of a ground with nothing that looks up. `port_stage_prove.py
+none of a ground with nothing that looks up; and a floor with a terrace
+along one side textured another way: the land beside the terrace at its
+height, going down to the one floor with no step steeper than 300 units
+a cell, seams where the two textures meet with weights between nought
+and one, and the land found where grass is placed (`port_GlEdgeGroundAt`)
+past the edge and not on the floor. `port_stage_prove.py
 --against main` on the card and on llvmpipe: the pictures and the traces
 as main's (the provers draw no skirt).
 
@@ -3548,12 +3576,15 @@ Classic stage (it is the stage's dressing, as its sky is); never an
 arena. The provers do not draw it (`--stage-edge off` with nothing
 said, `on` to see it), so what they measure is what they measured.
 
-**What is left.** The skirt is plain: no grass grows on it, nothing
-stands on it, and the stage's own drop beside it is still the stage's
-(on the bamboo thicket and the orange tree fields the floor stands as a
-bank over the land). Its texture is the nearest floor face's, so where
-two faces meet along the outline it changes in a straight line. The
-owner's eye on a real card is what is left to judge it by.
+**What is left.** Nothing but grass stands on the land: no bushes,
+reeds or flowers, no trees. Where the floor itself steps along its
+outline (a terrace beside lower ground) the land beside it steps with
+it. A floor face that is not ground's -- a road running off the stage --
+is carried on as land like any other, its markings with it. A stage's
+own pieces below the floor's height beside it (the drain pipe under the
+railway) are now under the land kept level with the floor. The owner's
+eye on a real card is what is left to judge it by: before | after in
+`tmp/stage-edge2/`.
 
 ### The sky
 

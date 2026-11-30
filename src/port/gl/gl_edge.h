@@ -33,8 +33,8 @@
  * buffer keeps (PORT_GL_DEPTH_RANGE) at its corners. */
 #define PORT_GL_EDGE_FAR 150000
 
-/* The most quads a skirt has: the grid's cells and the ring's. */
-#define PORT_GL_EDGE_QUADS_MOST 20000
+/* The most quads a skirt has: the grid's cells, the ring's and the seams'. */
+#define PORT_GL_EDGE_QUADS_MOST 32000
 
 /* A corner of the skirt: where it is in the world (y running down, as the
  * game's), and its texture point, which runs on past the source face's
@@ -45,15 +45,35 @@ typedef struct {
     float z;
     float u;
     float v;
+    /* how much of the quad's texture is laid there: 1 on a quad of the
+     * land, a share on a seam's */
+    float weight;
 } PortGlEdgeCorner;
 
 /* A level quad of the skirt, its corners in order about it, and which of
  * the ground's triangles it takes its texture, its colour and its light
- * from (the first vertex of that triangle is `source * 3`). */
+ * from (the first vertex of that triangle is `source * 3`). A seam's quad
+ * lies over a quad of the land beside land of another face, and mixes that
+ * face's texture into it by its corners' weights, so that where the land's
+ * texture changes it changes across two cells and not along a line. The
+ * seams' quads come after all the land's. */
 typedef struct {
     PortGlEdgeCorner corner[4];
     s32 source;
+    s32 is_seam;
 } PortGlEdgeQuad;
+
+/* The skirt at a place, as port_GlEdgeGroundAt finds it: its height there
+ * (on the land, the quad's own), and the node of the floor's outline it was
+ * carried on from -- where it is, its floor, and how far the place is from
+ * it, squared. */
+typedef struct {
+    float y;
+    float outline_x;
+    float outline_z;
+    float outline_y;
+    float off_squared;
+} PortGlEdgeGround;
 
 /* What a stage's edge is (PORT_GL_EDGE_...), by its number. */
 extern s32 port_GlEdgeKind(s32 stage);
@@ -69,5 +89,13 @@ extern s32 port_GlEdgeBuild(
 /* The height the skirt was laid at far off, after port_GlEdgeBuild: the
  * floor's own, for the log. */
 extern float port_GlEdgeFloor(void);
+
+/* The skirt last built at (x, z) of the world: FALSE where it has no land
+ * there (the floor, or past the grid of land into the flat ring), or none
+ * was built. What grows on the land (gl_dressing.c) is placed by it. */
+extern s32 port_GlEdgeGroundAt(float x, float z, PortGlEdgeGround *out);
+
+/* That none is built: a stage with no land forgets the last one's. */
+extern void port_GlEdgeForget(void);
 
 #endif

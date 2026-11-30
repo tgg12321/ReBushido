@@ -41,6 +41,9 @@ extern void port_GlStageSetPropsOn(s32 on);
 /* The ground carried on past its edge (`stage_edge`; gl_edge.h): drawn
  * with the mesh on the stages that have it. */
 extern void port_GlStageSetEdgeOn(s32 on);
+/* Whether it is drawn now: what grows on it (gl_dressing.c) grows only
+ * then. */
+extern s32 port_GlStageEdgeIsShown(void);
 /* For the prover alone: the pieces taken from the game and drawn not at
  * all, the picture of the stage without them, which says which pixels
  * are theirs (tools/port_props_prove.py). */

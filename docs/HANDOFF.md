@@ -78,7 +78,11 @@ lessons still holds unless this section says otherwise.
    the land carried on past the floor on 20 stages, the sea or the river
    carried out on six, before | after in `tmp/stage-edge/` (photo mode's
    camera drawn back, and the fight's own); which stages have land and
-   which none (`g_edge_kind`) is a judgement on those pictures.
+   which none (`g_edge_kind`) is a judgement on those pictures. Its
+   second pass, `tmp/stage-edge2/`: the land kept level with a higher
+   floor beside it before it slopes down (no bank, no teeth), its texture
+   mixed across seams instead of changing in straight lines, and the
+   stages' grass carried out onto it.
 3. **Fighters from the disc for all**, which the blended joints need
    but which changes their shading.
 4. **The release zip** with the upscaler (62 MB) or without (29 MB, the

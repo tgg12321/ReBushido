@@ -24,9 +24,11 @@
 #include "gl.h"
 #include "gl_bench.h"
 #include "gl_dressing.h"
+#include "gl_edge.h"
 #include "gl_lights.h"
 #include "gl_post.h"
 #include "gl_see.h"
+#include "gl_stage.h"
 #include "gl_sun.h"
 #include "gl_time.h"
 #include "port_dressing.h"
@@ -219,6 +221,31 @@ PORT_GL_DRESSING_FUNCTIONS
 #define FOLIAGE_LIGHT_THIN 1500.0f
 /* the squares a block's foliage is kept in, for the lights' maps */
 #define SPAN_SIZE 1024.0f
+/* ... counted from this many squares before the ground's least corner,
+ * past what grows on the land beyond the ground's edge */
+#define SPANS_BEFORE 8
+/* The grass carried out onto the land past the ground's edge (gl_edge.h),
+ * where the floor at the edge has it: as thick as on the floor out to
+ * EDGE_GRASS_FULL from the floor's outline, thinning to none at
+ * EDGE_GRASS_REACH; at most EDGE_GRASS_MOST tufts a block. The floor about
+ * a place of the outline is looked at EDGE_LOOKS_SIDE by EDGE_LOOKS_SIDE
+ * times, EDGE_LOOK_STEP apart, and has grass where at least
+ * EDGE_LOOKS_GRASS of them are of the block's kind; a tuft of the land is
+ * never where the ground's own faces lie over it, nor within EDGE_COVER
+ * under them. */
+#define EDGE_GRASS_FULL 1500.0f
+#define EDGE_GRASS_REACH 5000.0f
+#define EDGE_GRASS_MOST 16000
+#define EDGE_LOOKS_SIDE 3
+#define EDGE_LOOK_STEP 400.0f
+#define EDGE_LOOKS_GRASS 4
+#define EDGE_LOOKS_ALL ((float)(EDGE_LOOKS_SIDE * EDGE_LOOKS_SIDE))
+#define EDGE_COVER 50.0f
+/* the places of the outline looked at, kept by where they are: a node of
+ * the outline's grid (CELL 1000 of gl_edge.c) from EDGE_KEEP_FROM */
+#define EDGE_KEEP_SIDE 160
+#define EDGE_KEEP_FROM (-80000.0f)
+#define EDGE_KEEP_CELL 1000.0f
 /* ... and the ways each square's things are put in order along, nearest
  * first, a copy of the buffer each (port_DressMakeOrders) */
 #define ORDERS 8
@@ -622,6 +649,9 @@ static struct {
     s32 grown_serial;
     s32 grown_stage;
     const PortDressSet *grown_set;
+    /* whether the land past the ground's edge was shown, and grown on */
+    s32 grown_edge;
+    s32 edge_grown; /* how many tufts grew there */
     s32 run_count;
     DressRun runs[PORT_DRESSING_MOST];
     DressThing *things;
@@ -3327,12 +3357,175 @@ static s32 port_DressAroundIs(float x, float z, float y, s32 on) {
     return misses <= 1;
 }
 
+/* A thing of a block's foliage at (x, y, z), on ground of the colour `rgb`. */
+static void port_DressAddThing(const PortDressDef *def, u32 *state, float x,
+                               float y, float z, const float *rgb) {
+    DressThing *thing = &g_dress.things[g_dress.thing_count++];
+    float shade;
+    s32 k;
+
+    thing->root[0] = x;
+    thing->root[1] = y;
+    thing->root[2] = z;
+    thing->root[3] = port_DressRandom(state) * 2.0f * PI_F;
+    thing->shape[0] =
+        (float)def->height[0] +
+        port_DressRandom(state) * (float)(def->height[1] - def->height[0]);
+    thing->shape[1] = (float)def->width / PORT_DRESSING_ONE;
+    thing->shape[2] = (float)(u32)(port_DressRandom(state) * 16777215.0f);
+    thing->shape[3] = 0.7f + 0.6f * port_DressRandom(state);
+    /* its colour: the block's, or the ground's under it made a little
+     * richer, as the grass is to the earth it grows from */
+    shade = 0.9f + 0.2f * port_DressRandom(state);
+    for (k = 0; k < 3; k++) {
+        float c = def->has_color ? (float)def->color[k] / CHANNEL_MOST
+                                 : rgb[k] * 1.1f;
+
+        c *= shade * (float)def->tint[k] / PORT_DRESSING_ONE;
+        thing->color[k] = port_DressByte(c);
+    }
+    thing->color[3] = 255;
+}
+
+/* How many of the points looked at about a place of the floor's outline
+ * (x, z, at the height y) are ground the block's grass grows on, 0 where
+ * fewer than EDGE_LOOKS_GRASS, and the colour of that ground there. */
+static s32 port_DressEdgeHasGrass(
+    const PortDressDef *def, float x, float z, float y, float *rgb) {
+    s32 found = 0;
+    s32 i;
+    s32 j;
+
+    rgb[0] = rgb[1] = rgb[2] = 0.0f;
+    for (j = 0; j < EDGE_LOOKS_SIDE; j++) {
+        for (i = 0; i < EDGE_LOOKS_SIDE; i++) {
+            float at_x =
+                x + ((float)i - 0.5f * (EDGE_LOOKS_SIDE - 1)) * EDGE_LOOK_STEP;
+            float at_z =
+                z + ((float)j - 0.5f * (EDGE_LOOKS_SIDE - 1)) * EDGE_LOOK_STEP;
+            float at_y;
+            float level;
+            float one[3];
+            s32 is_piece;
+
+            if (!port_DressInside(def->area, def->area_count, at_x, at_z) ||
+                port_DressInside(def->avoid, def->avoid_count, at_x, at_z) ||
+                !port_DressGroundAt(
+                    at_x, at_z, &at_y, &level, one, &is_piece) ||
+                is_piece || level * PORT_DRESSING_ONE < (float)def->level ||
+                !port_DressGroundIs(one, def->on) ||
+                at_y - y > EDGE_LOOK_STEP || y - at_y > EDGE_LOOK_STEP) {
+                continue;
+            }
+            if (def->has_heights && (at_y < (float)def->heights[0] ||
+                                     at_y > (float)def->heights[1])) {
+                continue;
+            }
+            rgb[0] += one[0];
+            rgb[1] += one[1];
+            rgb[2] += one[2];
+            found++;
+        }
+    }
+    if (found < EDGE_LOOKS_GRASS) {
+        return 0;
+    }
+    rgb[0] /= (float)found;
+    rgb[1] /= (float)found;
+    rgb[2] /= (float)found;
+    return found;
+}
+
+/* A grass block carried out onto the land past the ground's edge
+ * (gl_edge.h), `density` places tried a unit of area as on the floor:
+ * beside the floor's outline where the floor there has the block's grass,
+ * thinning out to none EDGE_GRASS_REACH from it. Returns how many tufts. */
+static s32 port_DressGrowOnEdge(
+    const PortDressDef *def, u32 *state, float density) {
+    /* each place of the outline looked at: 0 not yet, else one more than
+     * port_DressEdgeHasGrass said, and the grass's colour there */
+    static u8 looked[EDGE_KEEP_SIDE * EDGE_KEEP_SIDE];
+    static float color[EDGE_KEEP_SIDE * EDGE_KEEP_SIDE][3];
+    float lo_x = g_dress.lo[0] - EDGE_GRASS_REACH;
+    float lo_z = g_dress.lo[1] - EDGE_GRASS_REACH;
+    float wide = (float)g_dress.bins_x * BIN_SIZE + 2.0f * EDGE_GRASS_REACH;
+    float deep = (float)g_dress.bins_z * BIN_SIZE + 2.0f * EDGE_GRASS_REACH;
+    float want = density * wide * deep;
+    s32 tries =
+        want > (float)(EDGE_GRASS_MOST * 8) ? EDGE_GRASS_MOST * 8 : (s32)want;
+    s32 grown = 0;
+    s32 t;
+
+    memset(looked, 0, sizeof(looked));
+    for (t = 0; t < tries && grown < EDGE_GRASS_MOST &&
+                g_dress.thing_count < THINGS_MOST;
+         t++) {
+        float x = lo_x + port_DressRandom(state) * wide;
+        float z = lo_z + port_DressRandom(state) * deep;
+        float keep = port_DressRandom(state);
+        float share = port_DressRandom(state);
+        PortGlEdgeGround land;
+        float off;
+        float ground_y;
+        float level;
+        float rgb[3];
+        s32 is_piece;
+        s32 kx;
+        s32 kz;
+        s32 key;
+
+        if (!port_GlEdgeGroundAt(x, z, &land) ||
+            land.off_squared > EDGE_GRASS_REACH * EDGE_GRASS_REACH ||
+            port_DressInside(def->avoid, def->avoid_count, x, z)) {
+            continue;
+        }
+        off = port_DressRoot(land.off_squared);
+        if (off > EDGE_GRASS_FULL &&
+            keep > 1.0f - (off - EDGE_GRASS_FULL) /
+                              (EDGE_GRASS_REACH - EDGE_GRASS_FULL)) {
+            continue;
+        }
+        /* never under the ground's own faces, which lie over the land
+         * where the two meet (the world's y runs down) */
+        if (port_DressGroundAt(x, z, &ground_y, &level, rgb, &is_piece) &&
+            ground_y < land.y + EDGE_COVER) {
+            continue;
+        }
+        if (def->has_heights && (land.y < (float)def->heights[0] ||
+                                 land.y > (float)def->heights[1])) {
+            continue;
+        }
+        kx = (s32)((land.outline_x - EDGE_KEEP_FROM) / EDGE_KEEP_CELL);
+        kz = (s32)((land.outline_z - EDGE_KEEP_FROM) / EDGE_KEEP_CELL);
+        if (kx < 0 || kz < 0 || kx >= EDGE_KEEP_SIDE || kz >= EDGE_KEEP_SIDE) {
+            continue;
+        }
+        key = kz * EDGE_KEEP_SIDE + kx;
+        if (looked[key] == 0) {
+            looked[key] = (u8)(1 + port_DressEdgeHasGrass(
+                                       def, land.outline_x, land.outline_z,
+                                       land.outline_y, color[key]));
+        }
+        /* as much of the land as of the floor there */
+        if (looked[key] == 1 ||
+            share > (float)(looked[key] - 1) / EDGE_LOOKS_ALL) {
+            continue;
+        }
+        port_DressAddThing(def, state, x, land.y, z, color[key]);
+        g_dress.edge_grown++;
+        grown++;
+    }
+    return grown;
+}
+
 /* The foliage of a block: places on the ground of its kind. */
 static void port_DressGrowFoliage(
     const PortDressDef *def, DressRun *run, s32 stage) {
     u32 state = port_DressSeedOf(def->name, stage, def->kind);
     s32 tries = def->count * TRIES_EACH;
     double ground_sum = 0.0;
+    /* the places tried that were ground of the block's kind */
+    s32 kind_tries = 0;
     s32 t;
 
     run->first = g_dress.thing_count;
@@ -3349,9 +3542,6 @@ static void port_DressGrowFoliage(
         float level;
         float rgb[3];
         s32 is_piece;
-        DressThing *thing;
-        float shade;
-        s32 k;
 
         port_DressPlace(def, &state, &x, &z);
         if (port_DressInside(def->avoid, def->avoid_count, x, z) ||
@@ -3364,38 +3554,35 @@ static void port_DressGrowFoliage(
             (y < (float)def->heights[0] || y > (float)def->heights[1])) {
             continue;
         }
+        kind_tries++;
         /* a tuft's blades spread about its root: the ground there must be
          * of its kind too, or it grows over a path's stones */
         if (def->kind != PORT_DRESS_BUSH && def->on != PORT_DRESS_ON_ANY &&
             !port_DressAroundIs(x, z, y, def->on)) {
             continue;
         }
-        thing = &g_dress.things[g_dress.thing_count++];
-        thing->root[0] = x;
-        thing->root[1] = y;
-        thing->root[2] = z;
-        thing->root[3] = port_DressRandom(&state) * 2.0f * PI_F;
-        thing->shape[0] =
-            (float)def->height[0] +
-            port_DressRandom(&state) * (float)(def->height[1] - def->height[0]);
-        thing->shape[1] = (float)def->width / PORT_DRESSING_ONE;
-        thing->shape[2] = (float)(u32)(port_DressRandom(&state) * 16777215.0f);
-        thing->shape[3] = 0.7f + 0.6f * port_DressRandom(&state);
-        /* its colour: the block's, or the ground's under it made a little
-         * richer, as the grass is to the earth it grows from */
-        shade = 0.9f + 0.2f * port_DressRandom(&state);
-        for (k = 0; k < 3; k++) {
-            float c = def->has_color ? (float)def->color[k] / CHANNEL_MOST
-                                     : rgb[k] * 1.1f;
-
-            c *= shade * (float)def->tint[k] / PORT_DRESSING_ONE;
-            thing->color[k] = port_DressByte(c);
-        }
-        thing->color[3] = 255;
+        port_DressAddThing(def, &state, x, y, z, rgb);
         ground_sum += y;
         run->count++;
     }
     run->ground_y = run->count > 0 ? (float)(ground_sum / run->count) : 0.0f;
+    /* the land past the ground's edge, where it is drawn: as thick as it
+     * grew on the ground of its kind -- its tufts over that ground's share
+     * of its areas, the share of the places tried that were of it */
+    if (def->kind == PORT_DRESS_GRASS && g_dress.grown_edge && kind_tries > 0) {
+        float area = 0.0f;
+        s32 i;
+
+        for (i = 0; i < def->area_count; i++) {
+            area += (float)(def->area[i][2] - def->area[i][0]) *
+                    (float)(def->area[i][3] - def->area[i][1]);
+        }
+        if (area > 0.0f) {
+            run->count += port_DressGrowOnEdge(
+                def, &state,
+                (float)run->count / (area * (float)kind_tries / (float)t));
+        }
+    }
 }
 
 /* A thing's square, as a number to sort by, its thinning's number
@@ -3463,6 +3650,18 @@ static s32 port_DressCountSort(DressSquareOf *order, s32 count, s32 which) {
 /* A block's foliage put in the order of its squares, and a span made of
  * each square (DressSpan), the box it reaches into grown by the tallest
  * thing's height (a blade leans by less than its height). */
+/* The square a place `along` past the ground's least corner is in, along
+ * one way: before it, less than nought. */
+static s32 port_DressSquareOf(float along) {
+    float before = -along / SPAN_SIZE;
+    s32 whole = (s32)before;
+
+    if (along >= 0.0f) {
+        return (s32)(along / SPAN_SIZE);
+    }
+    return (float)whole == before ? -whole : -whole - 1;
+}
+
 static void port_DressSpanRun(const PortDressDef *def, s32 run_at) {
     DressRun *run = &g_dress.runs[run_at];
     DressSquareOf *order;
@@ -3482,8 +3681,10 @@ static void port_DressSpanRun(const PortDressDef *def, s32 run_at) {
     }
     for (i = 0; i < run->count; i++) {
         const DressThing *t = &g_dress.things[run->first + i];
-        s32 sx = (s32)((t->root[0] - g_dress.lo[0]) / SPAN_SIZE);
-        s32 sz = (s32)((t->root[2] - g_dress.lo[1]) / SPAN_SIZE);
+        /* (from a few squares before the ground, for the land past its
+         * edge) */
+        s32 sx = port_DressSquareOf(t->root[0] - g_dress.lo[0]) + SPANS_BEFORE;
+        s32 sz = port_DressSquareOf(t->root[2] - g_dress.lo[1]) + SPANS_BEFORE;
 
         sx = sx < 0 ? 0 : sx > 255 ? 255 : sx;
         sz = sz < 0 ? 0 : sz > 255 ? 255 : sz;
@@ -4685,6 +4886,8 @@ static void port_DressGrow(const PortDressSet *set, s32 stage) {
     g_dress.grown_serial = g_dress.ground_serial;
     g_dress.grown_stage = stage;
     g_dress.grown_set = set;
+    g_dress.grown_edge = port_GlStageEdgeIsShown();
+    g_dress.edge_grown = 0;
     g_dress.water_plane_count = 0;
     g_dress.run_count = 0;
     g_dress.thing_count = 0;
@@ -4764,10 +4967,10 @@ static void port_DressGrow(const PortDressSet *set, s32 stage) {
                  g_dress.mesh_vertices, GL_STATIC_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     snprintf(g_dress.news, sizeof(g_dress.news),
-             "dressing: stage %d grown from %d blocks: %d tufts of grass, %d "
-             "bushes, %d reeds, %d flowers, %d vertices of water and meshes, "
-             "%d particles, %d shafts of light",
-             stage, set->count, counts[PORT_DRESS_GRASS],
+             "dressing: stage %d grown from %d blocks: %d tufts of grass (%d "
+             "past the edge), %d bushes, %d reeds, %d flowers, %d vertices of "
+             "water and meshes, %d particles, %d shafts of light",
+             stage, set->count, counts[PORT_DRESS_GRASS], g_dress.edge_grown,
              counts[PORT_DRESS_BUSH], counts[PORT_DRESS_REEDS],
              counts[PORT_DRESS_FLOWERS], g_dress.mesh_vertex_count,
              counts[PORT_DRESS_PARTICLES], counts[PORT_DRESS_SHAFTS]);
@@ -4788,7 +4991,8 @@ static const PortDressSet *port_DressNow(void) {
         return NULL;
     }
     if (g_dress.grown_serial != g_dress.ground_serial ||
-        g_dress.grown_stage != stage || g_dress.grown_set != set) {
+        g_dress.grown_stage != stage || g_dress.grown_set != set ||
+        g_dress.grown_edge != port_GlStageEdgeIsShown()) {
         port_DressGrow(set, stage);
     }
     return set;
