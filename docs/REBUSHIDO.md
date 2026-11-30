@@ -11,7 +11,7 @@ written and how it is tested. What is planned, in order, is in
 [`ROADMAP.md`](ROADMAP.md). As it stands the branch is the foundation, the
 options page at boot with the settings' own file on the memory card, the
 tools for trying a change (a build that boots straight into a fight, and
-play tests in an emulator), and fifteen fixes of the original's bugs,
+play tests in an emulator), and sixteen fixes of the original's bugs,
 which the "Bugfixes" setting turns on ("The fixes"), and the tool that
 makes a release's patch ("Making a release"). Nothing reads the
 "Graphics" setting yet.
@@ -84,12 +84,12 @@ The build ends with a report:
 ```
 build/rebushido/rebushido.exe: ReBushido 0.1-dev (1a2b3c4d5)
   file     614400 bytes; loaded at 0x80010000 to 0x800A5800
-  program  ends at 0x801095D0, its zeroed variables included
-           0x1CF0 bytes more than the matching build (build/bb2.elf)
-  room     0x4530 bytes below the first fixed buffer (0x8010DB00, SYS_SOUND_VAB_ADDR)
-           0xCF230 below the movie overlay and the primitive buffers (0x801D8800)
-           0xF6A20 below the stack's top (0x801FFFF0)
-  gp       the small data ends 0x8B8 from gp, which reaches 0x7FFF
+  program  ends at 0x801096A0, its zeroed variables included
+           0x1DC0 bytes more than the matching build (build/bb2.elf)
+  room     0x4460 bytes below the first fixed buffer (0x8010DB00, SYS_SOUND_VAB_ADDR)
+           0xCF160 below the movie overlay and the primitive buffers (0x801D8800)
+           0xF6950 below the stack's top (0x801FFFF0)
+  gp       the small data ends 0x8C4 from gp, which reaches 0x7FFF
 OK: rebushido fits
 ```
 
@@ -273,7 +273,7 @@ out during the write.
 
 ## The fixes
 
-"Bugfixes" on the options page turns on fifteen fixes of the original's
+"Bugfixes" on the options page turns on sixteen fixes of the original's
 bugs, all together. With it off the game does what the original does
 (`same_as_original` holds it to that). Each fix has a switch of its own
 in `include/rebushido.h` as well, so that a build can leave one out.
@@ -303,13 +303,68 @@ read, and compiles.
 | When the arena moves the castle rooftop's stage, the backdrop's meshes are moved without being told how far. Fixed: by as far as the stage. The original gets away with it: as it is compiled, the register still holds the distance from the call before | `resource_OnStageMoved` | `RB_FIX_ROOFTOP_REBASE` | read |
 | A splash's drops begin to fade a frame early, with a blue that does not fit its byte: one frame of the wrong colour. Fixed: that frame is at the full colour | `eff_DrawSplashes` | `RB_FIX_SPLASH_FADE` | read |
 | The dirt puff is drawn with 33 rows of a texture whose frame has 32. Fixed: 32 | `eff_SetUpParticles` | `RB_FIX_DIRT_PUFF_ROW` | read |
+| Closing up the sound chip's memory moves each bank down by way of a scratch in main RAM, in one piece, and where the scratch is near the top of the staging area the samples run into the frame's first buffer of primitives. In Gengoro's story with the katana, the weapon under the cursor, the opponent after the last henchman under the lost bridge is loaded in the fight and the stage's 108,000 bytes run 0x53C bytes over; a frame that draws from that buffer has its primitives written before the load, so on every other frame the GPU is given samples and the console freezes, there or a fight later. A player who kills that henchman meets it about every other time. Fixed: the samples go down in pieces that end short of the primitives, and the chip's memory is as the original leaves it ("The Gengoro freeze", below) | `snd_MoveVabSamples` | `RB_FIX_SAMPLES_OVER_PRIMS` | run: `gengoro_story_bugfixes`; host: `fix_samples_over_prims` |
 
 Every play test with the setting on runs the fixed code where the fight
 goes through it, and `bugfixes_fight` plays a whole versus fight that
 way, from the options page to the menu after the fight, with no crash.
 The two pools' host tests have only the fixed side because the original
 writes outside its tables there, which a test cannot ask a program to
-do. Together the fifteen take 0x320 bytes.
+do. Together the sixteen take 0x3F0 bytes.
+
+**The Gengoro freeze** (2026-11-29). Loading a fighter's weapons opens
+their sound banks, and opening a bank first closes up the holes in the
+sound chip's memory: each bank above a hole is read into main RAM and
+written back lower down (`snd_CompactSpuMemory`, `snd_MoveVabSamples`).
+The weapons' loader lends it the room after the weapons' file in the
+staging area (`SYS_STAGING_ADDR`, 0x80190800), which is 0x48000 bytes
+below the first buffer of primitives; where the file is long and the
+bank moved large, the move runs past it. That is harmless at a stage
+card or a fight's start (the scan below found moves 62 KB over there,
+and the stories play on), but not in a fight, where the frame's
+primitives are written before its loads (in a cutscene too, though none
+of the cutscenes' loads ran over): a story that loads its next opponent
+in the fight, after the last of a band of henchmen, does so after the
+frame was drawn into one of the two buffers, and when that is the first
+buffer the GPU is handed the samples.
+
+What makes it happen, measured on the port (each of the seventeen
+fighters' stories with each of the six weapons, every move's scratch and
+size written down, 102 runs of `tools/port_art.py`'s tours with the
+weapon written as the fighter is; Jo's with the broadsword stopped at
+its fight 15 on a crash of the port's own, in `snd_PlayAt` from
+`story_HenchmanShout`, left for another day: [`HANDOFF.md`](HANDOFF.md)):
+two loads in a fight in all of them run over, both in a story with a band's last henchman followed by an
+opponent on a stage with one of the largest banks.
+
+- Gengoro's story with the katana: under the lost bridge (stage 14, a
+  bank of 108,000 bytes), Utsusemi with his katana after the fourth
+  henchman. The pair's file (`WEP0102`) leaves 106,660 bytes of room:
+  0x53C over. The emulator froze with the retail disc and with the
+  ReBushido disc with the setting off when the load fell on a frame of
+  the first buffer, and went on to the ending one frame of the fight
+  later. The katana is under the weapon cursor when Gengoro is picked,
+  and which frame the last henchman's load falls on is the frame he fell
+  on, which a player does not choose: about every other player who takes
+  Gengoro's story with the katana that far has the console freeze. His
+  other five weapons leave 8,100 bytes and more to spare.
+- Matsumushi's story with the nodachi: in the interlude at the Tatara
+  Shrine (stage 3, 111,328 bytes) Kannuki, the guest, fights with the
+  player's nodachi, and Jo's long sword after the sixth henchman makes
+  the pair `WEP0407`: 380 bytes over. The emulator went through to the
+  ending on both frames' buffers with the retail disc; nothing that is
+  drawn was reached there. The fix covers it all the same.
+
+**The native port** moves the samples in pieces whatever the setting
+(`|| RB_PORT`, as for `RB_FIX_HIT_NULL_WRITE`): it has no console to
+freeze, but its `DrawOTag` follows an overwritten link to the zeroes at
+address 0 and stops ([`PORT.md`](PORT.md), "Memory"). Following the
+setting there would need a fallback that copied the original's overrun
+without its consequence, for nothing a player could see. The pieces
+leave the chip's memory as the one move does and the game reads nothing
+of the scratch after it, so what the game computes is the same either
+way: a replay or an online fight is the same whatever either side's
+Bugfixes says.
 
 **Left as the original has it.** These are in that list too, and no fix
 of this kind fits them:
@@ -409,8 +464,8 @@ The program, its zeroed variables included, ends a little under
 (`include/sys.h`): the first is the common sound bank at `0x8010DB00`. The
 matching program ends `0x6220` bytes (about 25 KB) below it, and that is
 what ReBushido's code and data can grow by as things are. The options
-page and the settings' file take `0x19A0` of it and the fixes `0x320`;
-`0x4530` is left. `make rebushido`
+page and the settings' file take `0x19A0` of it and the fixes `0x3F0`;
+`0x4460` is left. `make rebushido`
 fails, saying so, when the program would run into that buffer. Past that
 the buffers have to be moved up, which is a change like any other: they are
 constants in `include/sys.h`.

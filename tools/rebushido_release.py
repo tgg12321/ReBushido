@@ -255,7 +255,7 @@ Playing
 Load ReBushido.cue in an emulator as you would any disc. A page of
 ReBushido's own comes up first, with two settings:
 
-    Bugfixes   Off / On               fifteen fixes of the original's bugs
+    Bugfixes   Off / On               sixteen fixes of the original's bugs
     Graphics   Original / Remastered  does nothing yet
 
 Up and down choose, left and right change, Start or cross goes on to

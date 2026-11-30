@@ -95,6 +95,17 @@ lessons still holds unless this section says otherwise.
 
 ## Next, what needs no owner
 
+- The Gengoro freeze (2026-11-29, REBUSHIDO.md, "The Gengoro freeze"):
+  fixed on the PlayStation as the sixteenth fix of Bugfixes
+  (`RB_FIX_SAMPLES_OVER_PRIMS`), the port's piecewise move now the same
+  code, taken there whatever the setting. A player meets it: Gengoro's
+  story with the katana, the cursor's weapon, freezes about every other
+  time after the last henchman under the lost bridge. Play test
+  `gengoro_story_bugfixes` (about three minutes in the emulator). Left:
+  the port stopped in Jo's story with the broadsword (`tools/port_art.py`
+  style run with `weapon = 3` written, fight 15, blank 6463): a SIGSEGV
+  in `snd_PlayAt` called from `story_HenchmanShout`, reading 0x092F7DA3;
+  not looked into, and whether the console has it too is not known.
 - The budget and the HD cloth (2026-11-29, PORT.md, "The budget", "What
   was stale, and the cloth's ten milliseconds"): `port_budget.py` failed
   on the cloth with the owner's `fighters` mod, but the cloth's 10 ms was

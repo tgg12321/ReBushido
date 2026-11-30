@@ -146,6 +146,14 @@
  * (eff_SetUpParticles). */
 #define RB_FIX_DIRT_PUFF_ROW (REBUSHIDO && 1)
 
+/* A sound bank's samples moved down the sound chip's memory go by way of
+ * main RAM in pieces that stop short of the frame's primitives: in one
+ * piece they ran into them, and in Gengoro's story with the katana the
+ * console froze after the last henchman under the lost bridge
+ * (snd_MoveVabSamples). The native port moves them so whatever the
+ * setting. */
+#define RB_FIX_SAMPLES_OVER_PRIMS (REBUSHIDO && 1)
+
 /* ---- what only the ReBushido build has ---- */
 
 #if REBUSHIDO

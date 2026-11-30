@@ -264,7 +264,7 @@ Collected while the source was read, and marked in it with "the original's behav
 original's data". Each is how the original's code or data reads; none was changed, and none was
 watched in the running game unless it says so. Two that were suspected and turned out not to be bugs
 are at the end, and what a modern compiler found is marked "found by `make modern`".
-On the `main` branch ReBushido fixes fifteen of them when its "Bugfixes" setting is on, and
+On the `main` branch ReBushido fixes sixteen of them when its "Bugfixes" setting is on, and
 says which and why not the others ([`REBUSHIDO.md`](REBUSHIDO.md), "The fixes"); the notes here
 and in the source describe the original.
 
@@ -381,6 +381,12 @@ and in the source describe the original.
   runs 20 bytes past them.
 - `memcard_FileExists` compares one byte past a name's twenty.
 - The host loaders close a file whose read failed with the console's `close()`, not `PCclose()`.
+- **Watched** in an emulator: `snd_MoveVabSamples` moves a sound bank down the sound chip's memory
+  through a scratch in main RAM in one piece, which can run past the staging area into the frame's
+  first buffer of primitives. In Gengoro's story with the katana, the load of the opponent after
+  the last henchman under the lost bridge runs 0x53C bytes over in the fight, and on a frame that
+  draws from that buffer the console freezes, there or a fight later: about every other time
+  ([`REBUSHIDO.md`](REBUSHIDO.md), "The Gengoro freeze", which has the one other case found).
 - `snd_CompactSpuMemory` works out the same address once for every open bank before it uses it, and
   takes a bank's id it does not use; `cdrom_Init`'s `g_cdrom_init_done` is set and never read.
 - The main loop passes `skipped` to `pad_Update` on the first frame before anything has set it,
