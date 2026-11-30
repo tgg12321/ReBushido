@@ -1,4 +1,4 @@
-"""The sharp menus' blocks of the screens the art's tours reached last (tools/port_ui.py): the options' pages, the slash mode, the staff roll, a fight begun again, the memory card with a card in, the runs played to their end, the best times' digits, the schools' names, the endings' pictures, the story's stage cards and the weapons' names
+"""The sharp menus' blocks of the screens the art's tours reached last (tools/port_ui.py): the options' pages, the slash mode, the staff roll, a fight begun again, the memory card with a card in, the runs played to their end, the best times' digits, the schools' names, the endings' pictures, the story's stage cards, the weapons' names, the brushed titles and the kill count's digits
 
 tools/port_ui.py's table has a section for each of those screens (between
 `# -- NAME --` and `# -- end of NAME --`), measured from the textures the
@@ -37,7 +37,12 @@ SECTIONS = {
     'the Japanese titles (group-end)': 1,
     "the endings' pictures (ending-0 to ending-7)": 9,
     "the story's stage cards (story-end, story-end-*)": 30,
+    'the brushed titles (group, group-end, story, vs, training)': 11,
+    "the kill count's digits (vscpu-end)": 1,
 }
+BRUSHED = 'the brushed titles (group, group-end, story, vs, training)'
+KILLS = "the kill count's digits (vscpu-end)"
+PORT_BRUSH = os.path.join(ROOT, 'tools', 'port_brush.py')
 ENDINGS = "the endings' pictures (ending-0 to ending-7)"
 CARDS = "the story's stage cards (story-end, story-end-*)"
 WEAPONS = "the weapons' names (story, vs, story-end)"
@@ -60,6 +65,8 @@ def evaluate(source):
     space['text'] = lambda words, boxes, *args, **kwargs: (
         words, boxes, kwargs.get('slant', 0.0), boxes + ([kwargs['panel']] if kwargs.get('panel') else []))
     space['rule'] = lambda box, colour: (None, None, 0.0, [box])
+    # a brushed title: its name, and the rectangle its ink and rim fill
+    space['brushed'] = lambda name, box, *args, **kwargs: ('brush:' + name, [box], 0.0, [box])
     return eval(compile(tree, PORT_UI, 'eval'), space)
 
 
@@ -185,6 +192,27 @@ def run(checks):
                         not os.path.exists(os.path.join(TEXTURES, key + '.png')))
     checks.equal("the weapons' names: over-art.txt lists the pieces and no other",
                  sorted(listed), sorted(k for block in weapons for k, _, _ in block[2]))
+    # the brushed titles: each painted from strokes port_brush.py has, in a
+    # block of its strokes' size; and the kill count's ten digits, two
+    # across and five down in pieces of 32 by 40, each in its own
+    with open(PORT_BRUSH, encoding='utf-8') as f:
+        brush_source = f.read()
+    for (w, h), texts, pieces, _ in found[BRUSHED]:
+        for words, _, _, _ in texts:
+            if words.startswith('brush:'):
+                name = words[len('brush:'):]
+                there = re.search(r"\n    '%s': \(\((\d+), (\d+)\)" % re.escape(name), brush_source)
+                there = there or re.search(r"STROKES\['%s'\] = scaled\('[\w-]+', \((\d+), (\d+)\)[,)]" % re.escape(name),
+                                           brush_source)
+                checks.true('the brushed titles: %s, painted from its strokes, %d by %d' % (name, w, h),
+                            there is not None and (int(there.group(1)), int(there.group(2))) == (w, h))
+    (w, h), texts, pieces, _ = found[KILLS][0]
+    checks.equal("the kill count's digits: 0 to 9", [t[0] for t in texts], list('0123456789'))
+    checks.true("the kill count's digits: each in its own piece of 32 by 40, as g_hud_large_digit_cells lays them",
+                [(x, y) for _, x, y in pieces] == [(32 * (d % 2), 40 * (d // 2)) for d in range(10)] and
+                all(size_of(k) == (32, 40) for k, _, _ in pieces) and
+                all(32 * (d % 2) <= t[1][0][0] and t[1][0][2] <= 32 * (d % 2) + 32 and
+                    40 * (d // 2) <= t[1][0][1] and t[1][0][3] <= 40 * (d // 2) + 40 for d, t in enumerate(texts)))
     # the Japanese the tables draw, in the font's cut
     with open(PORT_FONTS, encoding='utf-8') as f:
         fonts = ast.parse(f.read())

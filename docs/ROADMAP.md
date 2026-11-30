@@ -297,8 +297,11 @@ the stage").
     once the port went past the original's samples over the primitives
     after his last henchman under the lost bridge: PORT.md, "Memory"),
     so that the art has their stages and every stage card's name is in
-    the font. Left: the brushed titles (一本, 再戦: kept the art's, as
-    pictures).
+    the font. And (2026-11-30) the brushed titles painted again stroke by
+    stroke by a brush of the project's own (`tools/port_brush.py`): 一本,
+    再戦, 場外 (with OUT OF BOUNDS), the group battle's 弐 and 壱 and the
+    small 弐, 壱 and 敵 of the fights; and the kill count's large digits,
+    all ten, in the font ([`MODS.md`](MODS.md), "The brushed titles").
 12. **Optimisation**, for a smooth and seamless game.
     Begun on the port's window ([`PORT.md`](PORT.md), "Where the time
     goes"): `--profile` says where each blank's time goes; the video
