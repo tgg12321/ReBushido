@@ -11170,9 +11170,37 @@ reads: only the first person's zoom took it, with L2, and ReBushido has
 no first person) turns him to the other enemy, if he stands and is not
 held by a third; the button is a pad button like any other, so it is
 remapped as every other is (`p1.r2 = ...`, the settings menu's
-Controls). A fighter whose target falls turns to the one left. The CPU
-turns to the other enemy when he is nearer by a third, looking every 30
-of its frames (`port_DuoChooseTargets`). A paired move or a blade lock
+Controls); from a controller it is the right trigger, an axis, which
+counts from 30 in 100 of its pull and is let go only under 60 in 100 of
+that (`port_AxisIsDown`, keymap.c; a stick the same about `deadzone`),
+so a trigger held about the line is not a retarget a frame. A fighter
+whose target falls turns to the one left, and one whose target is held
+by a third (his own mate, in a lock or a paired move: no one else may
+strike into it) to the free one. The CPU turns to the other enemy when
+he is nearer by a third, looking every 30 of its frames
+(`port_DuoChooseTargets`). A fighter given a new target turns to him
+(`port_DuoFaceTarget`): his `opponent_bearing`, which a run steers by
+and the pad's directions are measured from, is the way to him at once,
+and standing or walking, which turn to no one of themselves (only an
+attack, a move and a getting up turn to the opponent), he is turned to
+face him as an attack turns, a sixth of what is left a frame: before
+(2026-11-30, the owner with a controller), R2 changed the target and
+nothing was seen until the next blow or step, and a run then went at an
+enemy the player had not seen chosen. `PortDuo.off_target` and
+`off_mate` keep how far each faces from the way to his target and to
+his mate after his step, for the play tests (`port_duo.py turn`).
+
+**The CPU's middle of the fight.** The game's CPU steers, and feels out
+the ground, by directions measured from the line to the middle of the
+fight, which it takes from the side view's focus (`cpu_SteerTo`,
+`cpu_ProbeGround`); its pad's directions are then read from its
+opponent's bearing. For two that is one line. In two on two the view is
+on all four, and every CPU's steering and probes were turned by however
+far the middle of the four lay off the way to his own target (where
+the fight starts, 22 degrees for every one of the four, more as they
+spread). There the middle is that of the two in the
+slots, the fighter and his target (`cpu_BearingToMiddle`, cpu.c); one
+on one reads the focus as before. A paired move or a blade lock
 is between two: from its start (`MOVE_EVENT_LOCK` on both, a paired
 move's start asked for in a step, or a throw begun at its distance by
 the pair's measure, `port_DuoMeasured`) until neither is in one, the
@@ -11211,7 +11239,16 @@ on the left, where the game's pad directions want it), the two ends of
 the fighters to be seen (the living; all four once the fight is
 decided), each end pushed out by half the widest of them off the line,
 so that the distance the view eases to takes in all four; the fighters
-whose ground it looks over are the two at the ends.
+whose ground it looks over are the two at the ends. What the side view
+asks of its two fighters is asked of all four standing
+(`camera_SideViewAsks`, camera.c): it goes further back where any of
+them runs, and comes in close (a blade lock, the round's start) or holds
+its yaw (a paired move) only where every one of them does. Before, it
+asked the fighter at the first end alone, and a lock between two at the
+two ends (a team's first and the other's second, which is where a lock
+between a player's partner and an enemy often stands) brought the view
+in to a lock's close-up over the middle of all four, the player out of
+the picture. Once the fight is decided, as for two.
 
 **The match.** The rule page has a third row, Fighters: one on one,
 two on two with the CPU's partners, or with four players

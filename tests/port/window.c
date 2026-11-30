@@ -999,6 +999,38 @@ static void test_Keys(void) {
     /* a trigger at rest, as an axis's lowest, presses nothing */
     port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 4, -32768);
     CHECK_EQ(port_GetHeldButtons(settings, 0), PADLleft | PADLdown | PADR2);
+    /* a trigger counts from 30 parts in 100 of its pull, 9830, whatever
+     * the sticks' dead zone; held, it is let go only under 60 in 100 of
+     * that, 5898, so that one held about the line is not a press a
+     * frame (R2, two on two's retarget) */
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 5, 9000);
+    CHECK_EQ(port_GetHeldButtons(settings, 0), PADLleft | PADLdown | PADR2);
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 5, 5898);
+    CHECK_EQ(port_GetHeldButtons(settings, 0), PADLleft | PADLdown | PADR2);
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 5, 5897);
+    CHECK_EQ(port_GetHeldButtons(settings, 0), PADLleft | PADLdown);
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 5, 9829);
+    CHECK_EQ(port_GetHeldButtons(settings, 0), PADLleft | PADLdown);
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 5, 9830);
+    CHECK_EQ(port_GetHeldButtons(settings, 0), PADLleft | PADLdown | PADR2);
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 4, 9830);
+    CHECK_EQ(
+        port_GetHeldButtons(settings, 0), PADLleft | PADLdown | PADR2 | PADL2);
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 4, 0);
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 5, 0);
+    CHECK_EQ(port_GetHeldButtons(settings, 0), PADLleft | PADLdown);
+    /* a stick the same about its dead zone: 13106 counts, and held it
+     * lets go under 7863 */
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 0, -7863);
+    CHECK_EQ(port_GetHeldButtons(settings, 0), PADLleft | PADLdown);
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 0, -7862);
+    CHECK_EQ(port_GetHeldButtons(settings, 0), PADLdown);
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 0, -13105);
+    CHECK_EQ(port_GetHeldButtons(settings, 0), PADLdown);
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 0, -13106);
+    CHECK_EQ(port_GetHeldButtons(settings, 0), PADLleft | PADLdown);
+    port_ApplyInput(settings, PORT_SOURCE_AXIS, 0, 5, 32767);
+    CHECK_EQ(port_GetHeldButtons(settings, 0), PADLleft | PADLdown | PADR2);
     /* pulled out: what the controller held is let go, the keys not */
     port_ApplyInput(settings, PORT_SOURCE_KEY, 0, 40, 1);
     port_ReleaseController(settings, 0);

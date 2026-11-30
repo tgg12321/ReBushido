@@ -37,6 +37,10 @@
 #define CPU_NEARER_PARTS 3
 #define CPU_LOOK_FRAMES 30
 
+/* How far a fighter faces from the way to another is kept in these parts
+ * of a turn (PortDuo.off_target, which the play tests read). */
+#define FACING_PART (ANGLE_TURN / 64)
+
 /* The widest a number of the camera's sums may be, either way. */
 #define FARTHEST 0x7FFFFFFF
 /* The line's direction is worked out in sixteenths, so that its squares
@@ -138,6 +142,10 @@ typedef struct {
                                   */
     u8 kind[PORT_DUO_FIGHTERS];  /* each one's move_kind after his step */
     u8 character[PORT_DUO_FIGHTERS]; /* each one's (enum CharacterId) */
+    /* how far each one faces after his step from the way to his target,
+     * and to his team mate, in 64ths of a turn either way */
+    s8 off_target[PORT_DUO_FIGHTERS];
+    s8 off_mate[PORT_DUO_FIGHTERS];
     u8 models_out; /* a copy is in a slot of the game's models */
     u8 clone_made[2];
     u16 falls; /* fighters fallen, for the order */
@@ -1497,10 +1505,29 @@ static s32 port_DuoRetargetPressed(s32 who) {
                : FALSE;
 }
 
+/* A fighter turned to a new target: the way to him is his opponent's
+ * bearing at once (a run steers by it), and one who stands or walks,
+ * which turn to no one of themselves, turns to face him as an attack
+ * turns (a sixth of what is left a frame), so a retarget is seen. */
+static void port_DuoFaceTarget(s32 who, s32 target) {
+    Fighter *fighter = port_DuoNow(who);
+    const Fighter *enemy = port_DuoNow(target);
+    s32 bearing = ratan2(enemy->world_pos.x - fighter->world_pos.x,
+                         enemy->world_pos.z - fighter->world_pos.z);
+
+    fighter->opponent_bearing = (s16)bearing;
+    if (fighter->move_kind == MOVE_KIND_STANCE ||
+        fighter->move_kind == MOVE_KIND_WALK) {
+        fighter_TurnTo(fighter, bearing);
+    }
+}
+
 /* The targets of the frame (port_duo.h): held ones let go, then each
  * fighter's: the one he is held with; a fallen one's kept; the living
- * enemy where his target fell; the other enemy on his retarget press,
- * or, the CPU's, when that one is much the nearer. */
+ * enemy where his target fell, or is held by a third (a lock or a paired
+ * move, which no one else may strike into); the other enemy on his
+ * retarget press, or, the CPU's, when that one is much the nearer. A
+ * fighter given a new target turns to him (port_DuoFaceTarget). */
 void port_DuoChooseTargets(void) {
     PortDuo *duo = &g_port_duo;
     s32 who;
@@ -1508,7 +1535,8 @@ void port_DuoChooseTargets(void) {
     port_DuoLetGo();
     for (who = 0; who < PORT_DUO_FIGHTERS; who++) {
         s32 enemy_slot = PORT_DUO_SLOT(who) ^ 1;
-        s32 target = duo->target[who];
+        s32 was = duo->target[who];
+        s32 target = was;
         s32 other = PORT_DUO_MATE(target);
         const Fighter *fighter = port_DuoNow(who);
 
@@ -1525,7 +1553,10 @@ void port_DuoChooseTargets(void) {
                 target = other;
             }
         } else if (port_DuoAlive(other) && duo->bound[other] == NOBODY) {
-            if (port_DuoRetargetPressed(who)) {
+            if (duo->bound[target] != NOBODY) {
+                /* his target held by a third: the free one */
+                target = other;
+            } else if (port_DuoRetargetPressed(who)) {
                 target = other;
             } else if (fighter->is_cpu &&
                        fighter->frames_alive % CPU_LOOK_FRAMES == 0 &&
@@ -1537,6 +1568,10 @@ void port_DuoChooseTargets(void) {
             }
         }
         duo->target[who] = (u8)target;
+        if (target != was && duo->bound[who] == NOBODY &&
+            !fighter->is_defeated) {
+            port_DuoFaceTarget(who, target);
+        }
     }
 }
 
@@ -1666,6 +1701,22 @@ void port_DuoPutFighter(s32 who, PadState *pad) {
     pad->unheld |= gone;
 }
 
+/* How far fighter `who` faces from the way to another, in whole
+ * FACING_PARTs either way (-32 to 31). */
+static s8 port_DuoFacingOff(s32 who, s32 toward) {
+    const Fighter *fighter = port_DuoNow(who);
+    const Fighter *other = port_DuoNow(toward);
+    s32 off = (ratan2(other->world_pos.x - fighter->world_pos.x,
+                      other->world_pos.z - fighter->world_pos.z) -
+               fighter->orientation.vy) &
+              ANGLE_MASK;
+
+    if (off >= ANGLE_TURN / 2) {
+        off -= ANGLE_TURN;
+    }
+    return (s8)(off / FACING_PART);
+}
+
 /* After a fighter's step (port_duo.h): his frame of the replay's ring
  * kept, his fall noted in its order, a paired move he has begun holding
  * him and his target. */
@@ -1684,6 +1735,8 @@ void port_DuoFighterDone(s32 who) {
     }
     duo->down[who] = (u8)(fighter->is_defeated != 0);
     duo->kind[who] = (u8)fighter->move_kind;
+    duo->off_target[who] = port_DuoFacingOff(who, target);
+    duo->off_mate[who] = port_DuoFacingOff(who, PORT_DUO_MATE(who));
     if (g_fight_paired_move_start_pending) {
         port_DuoBind(who, target);
     }

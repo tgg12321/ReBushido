@@ -255,6 +255,46 @@ typedef struct {
 
 #define SIDE_SCRATCH ((SideViewScratch *)SCRATCHPAD)
 
+#if RB_PORT
+/* What the side view asks of the fighters it is given. */
+typedef struct {
+    s32 running;  /* one runs: it goes further back */
+    s32 close_up; /* a lock or the round's start: it comes in close */
+    s32 paired;   /* a paired move: its yaw is held */
+} SideViewAsks;
+
+/* For two, of the two (running) or of the first (the rest). In two on two
+ * the view is on all four (port_DuoCameraPoints) and the two it is given
+ * are only the two at its ends: one runs where any standing fighter runs,
+ * and it comes in close or holds its yaw only where every standing
+ * fighter does, so that two in a lock or a throw do not take the view
+ * from the others (once the fight is decided, as for two). */
+static void camera_SideViewAsks(
+    Fighter *first_fighter, Fighter *second_fighter, SideViewAsks *asks) {
+    s32 who;
+
+    asks->running = IS_RUNNING(first_fighter) || IS_RUNNING(second_fighter);
+    asks->close_up = IS_CLOSE_UP(first_fighter);
+    asks->paired = first_fighter->move_kind == MOVE_KIND_PAIRED;
+    if (!port_DuoIsOn() || port_DuoIsDecided()) {
+        return;
+    }
+    asks->running = FALSE;
+    asks->close_up = TRUE;
+    asks->paired = TRUE;
+    for (who = 0; who < PORT_DUO_FIGHTERS; who++) {
+        const Fighter *fighter = port_DuoFighterOf(who);
+
+        if (fighter->is_defeated) {
+            continue;
+        }
+        asks->running |= IS_RUNNING(fighter);
+        asks->close_up &= IS_CLOSE_UP(fighter);
+        asks->paired &= fighter->move_kind == MOVE_KIND_PAIRED;
+    }
+}
+#endif
+
 /* A frame of the side view. `first_point` and `second_point` are the two
  * fighters' camera points (chest height).
  *
@@ -284,6 +324,11 @@ void camera_UpdateSideView(Vec3 *first_point, Vec3 *second_point,
      * the step taken towards it */
     s32 work;
     s32 i, j;
+#if RB_PORT
+    SideViewAsks asks;
+
+    camera_SideViewAsks(first_fighter, second_fighter, &asks);
+#endif
 
     scr = SIDE_SCRATCH;
     view = &g_camera_main;
@@ -321,7 +366,11 @@ void camera_UpdateSideView(Vec3 *first_point, Vec3 *second_point,
      * margin. The margin shrinks as they part, from 3072 with the two
      * together towards 1024; it is 4096 more while either runs. */
     margin = 0x2000000U / (dist + 0x4000) + 0x400;
+#if RB_PORT
+    if (asks.running) {
+#else
     if (IS_RUNNING(first_fighter) || IS_RUNNING(second_fighter)) {
+#endif
         margin += 0x1000; /* 4096 units */
     }
     /* 128 hundredths */
@@ -330,12 +379,20 @@ void camera_UpdateSideView(Vec3 *first_point, Vec3 *second_point,
         dy = -dy;
     }
     target_distance += dy;
+#if RB_PORT
+    if (asks.close_up) {
+#else
     if (IS_CLOSE_UP(first_fighter)) {
+#endif
         target_distance = SIDE_DISTANCE_CLOSE_UP;
     }
     view->eye_distance +=
         (target_distance - view->eye_distance) / SIDE_DISTANCE_EASE;
+#if RB_PORT
+    if (!asks.close_up && view->eye_distance < SIDE_DISTANCE_MIN) {
+#else
     if (!IS_CLOSE_UP(first_fighter) && view->eye_distance < SIDE_DISTANCE_MIN) {
+#endif
         view->eye_distance = SIDE_DISTANCE_MIN;
     }
     if (view->eye_distance > SIDE_DISTANCE_MAX) {
@@ -348,7 +405,11 @@ void camera_UpdateSideView(Vec3 *first_point, Vec3 *second_point,
     }
     stage_SetFarView(view->far_view);
 
+#if RB_PORT
+    if (asks.paired) {
+#else
     if (first_fighter->move_kind == MOVE_KIND_PAIRED) {
+#endif
         scr->yaw = view->angles.vy;
     } else {
         scr->yaw = (ANGLE_TURN / 4 - ratan2(dx, dz)) & ANGLE_MASK;

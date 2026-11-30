@@ -3676,6 +3676,13 @@ static void port_TakeKey(const SDL_KeyboardEvent *key) {
         &g_port_settings, PORT_SOURCE_KEY, 0, (s32)key->keysym.scancode, down);
 }
 
+/* keymap.c's numbers of the triggers are SDL's */
+typedef char port_TriggerNumbersAreSdls
+    [SDL_CONTROLLER_AXIS_TRIGGERLEFT == PORT_AXIS_TRIGGER_LEFT &&
+             SDL_CONTROLLER_AXIS_TRIGGERRIGHT == PORT_AXIS_TRIGGER_RIGHT
+         ? 1
+         : -1];
+
 /* A plan's press, made as the PC's own input (port_platform.h): a key
  * event, or a button or an axis of a controller of SDL's making. The
  * events are read at the same blank, before the pads are filled. */

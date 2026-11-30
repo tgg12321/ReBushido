@@ -273,6 +273,16 @@ enum {
 #define PORT_AXIS_MAX 32767
 /* How far a stick is pushed before it counts, in parts of a hundred. */
 #define PORT_DEADZONE_DEFAULT 40
+/* SDL's numbers of a controller's two triggers (SDL_GameControllerAxis),
+ * which rest at 0 and pull to PORT_AXIS_MAX. */
+#define PORT_AXIS_TRIGGER_LEFT 4
+#define PORT_AXIS_TRIGGER_RIGHT 5
+/* How far a trigger is pulled before it counts, in parts of a hundred:
+ * L2 and R2 (the retarget of two on two) from a pad's analog triggers. */
+#define PORT_TRIGGER_PRESS 30
+/* An axis held down is let go only under this much of where it counted,
+ * in parts of a hundred. */
+#define PORT_AXIS_LET_GO 60
 
 typedef struct {
     u8 source;     /* PORT_SOURCE_... */

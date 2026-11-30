@@ -919,6 +919,24 @@ void cpu_BuildPad(s32 fighter_index, PadState *pad_out) {
     *pad_out = fighter->cpu_pad;
 }
 
+#if RB_PORT
+/* The way from a fighter to the middle of the fight, which the CPU's
+ * directions are measured from: the side view's focus, the middle of the
+ * two. In two on two the view is on all four, where the pad's directions
+ * are from the fighter's own target (fighter_ReadPad): the middle of the
+ * two in the slots, the fighter and the enemy he faces (port_duo.h). */
+static s32 cpu_BearingToMiddle(const Fighter *from) {
+    s32 x = g_camera_main.focus.x;
+    s32 z = g_camera_main.focus.z;
+
+    if (port_DuoIsOn()) {
+        x = (g_fighters[0].world_pos.x + g_fighters[1].world_pos.x) / 2;
+        z = (g_fighters[0].world_pos.z + g_fighters[1].world_pos.z) / 2;
+    }
+    return ratan2(x - from->world_pos.x, z - from->world_pos.z);
+}
+#endif
+
 /* Feels out the ground round the fighter, two of the eight probes a
  * frame (g_cpu_probe_table): is the way that far clear, and is there
  * ground at the end of it, level with the fighter or lower. The directions
@@ -955,9 +973,13 @@ static void cpu_ProbeGround(Fighter *fighter) {
             fighter->move_kind == MOVE_KIND_DOWN) {
             result += probe_origin_fighter->orientation.vy;
         } else {
+#if RB_PORT
+            result += cpu_BearingToMiddle(probe_origin_fighter);
+#else
             result += ratan2(
                 g_camera_main.focus.x - probe_origin_fighter->world_pos.x,
                 g_camera_main.focus.z - probe_origin_fighter->world_pos.z);
+#endif
         }
 
         probe_sine_ptr = &g_math_sin_table[result & ANGLE_MASK];
@@ -1095,8 +1117,12 @@ static s32 cpu_SteerTo(
      * then the buttons */
     s32 buttons;
 
+#if RB_PORT
+    focus_bearing = cpu_BearingToMiddle(fighter);
+#else
     focus_bearing = ratan2(g_camera_main.focus.x - fighter->world_pos.x,
                            g_camera_main.focus.z - fighter->world_pos.z);
+#endif
     buttons = focus_bearing - ratan2(route_target_x - fighter->world_pos.x,
                                      route_target_z - fighter->world_pos.z);
     /* which eighth of a turn, each centred on a direction of the pad */

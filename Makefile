@@ -385,7 +385,9 @@ port-rollback:
 # under each rule, which it does not take (docs/PORT.md, "Match rules";
 # tools/port_match.py); and two on two, a retarget, the third pad, the
 # CPU's four, each way a fight ends and a Stock match, the replays of three
-# played back (docs/PORT.md, "Two on two"; tools/port_duo.py); and a local
+# played back, a retarget seen and a run at the target, and R2 from a
+# controller's trigger in the window's program, which make port-sdl built
+# (docs/PORT.md, "Two on two"; tools/port_duo.py); and a local
 # tournament's byes, a person's match at the select screen and the
 # rollback self-test through a whole tournament (docs/PORT.md, "A local
 # tournament"; tools/port_tournament.py, whose eight CPUs on both sizes

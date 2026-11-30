@@ -61,6 +61,14 @@ first team (the first pad's character twice), 2 and 4 the second.
   two on two, which as the port plays today the second team takes (its
   first standing each time), the score's card between, the next fight
   begun afresh with all four up, and the result's card.
+- turn: `retarget`'s fight; 1 presses R2 standing: he turns to face 4,
+  his new target (to within a 64th of a turn, where he stood a sixth of
+  a turn off), as a standing fighter, who turns to no one of himself,
+  did not before; then runs (L1 and toward) at 4, facing him within two
+  64ths all the way and never his mate 3, who stood square to his right.
+- trigger: `retarget`'s first R2 made as a controller's analog trigger
+  pulled (`--inject pads`: a controller of SDL's making, its right
+  trigger's axis), in the window's program (make port-sdl): 1 turns to 4.
 
     python3 tools/port_duo.py [--out FOLDER] [--shots FOLDER] [--only PLAN...]
                               [--rollback]
@@ -83,6 +91,7 @@ import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, 'tools'))
+import port_stage_select  # noqa: E402
 from port_stage_select import Report, fight_presses, run_plan  # noqa: E402
 from port_match import RB_ARGS, RB_FIRST_PICK_CPU, RB_FIRST_PICKS, RB_OPENING, RB_START, RB_VS_MENU  # noqa: E402
 from port_match import RB_VSCPU_MENU  # noqa: E402
@@ -165,6 +174,64 @@ expect = ["port_duo_down_2 == 1", "port_duo_down_4 == 1", "port_duo_down_1 == 0"
           "port_duo_hit_by_2 == 0", "port_duo_rest_1 == 0", "port_duo_rest_2 == 1", "p2_defeated == 1",
           "p1_defeated == 0"]
 ''' + AFTER % {'after': '"winner == 0", "port_duo_down_1 == 0"'}
+
+# 1 retargets with R2 standing, turns to 4, then runs at him (L1 and
+# toward): his run faces 4 all the way, never 3, his mate, who stands
+# square to his right. (A move's kind is motion.h's: 21 MOVE_KIND_STANCE,
+# 19 MOVE_KIND_RUN; the ways faced are in 64ths of a turn.)
+TOML_TURN = 'about = "Two on two: a retarget turns the fighter, and his run is at his target ' \
+    '(tools/port_duo.py)"\n' + HEAD + '''input = ["fight+20f R2", "fight+70f L1 hold 30f", "fight+70f RIGHT hold 30f"]
+''' + COMPARE.replace(']\n', ', "port_duo_off_target_1", "port_duo_off_mate_1"]\n') + FIGHT + '''
+[[checkpoint]]
+name = "stood"
+frames = 10
+expect = ["port_duo_target_1 == 1", "port_duo_off_target_1 == 0", "port_duo_off_mate_1 == 16"]
+
+[[checkpoint]]
+name = "retargeted"
+when = "port_duo_target_1 == 3"
+at_frame = true
+within = 200
+expect = ["port_duo_kind_1 == 21", "port_duo_off_target_1 >= 2"]
+
+[[checkpoint]]
+name = "faced"
+frames = 30
+expect = ["port_duo_kind_1 == 21", "port_duo_target_1 == 3", "port_duo_off_target_1 == 0"]
+
+[[checkpoint]]
+name = "running"
+when = "port_duo_kind_1 == 19"
+at_frame = true
+within = 200
+expect = ["port_duo_target_1 == 3", "port_duo_off_target_1 >= -2 && port_duo_off_target_1 <= 2"]
+
+[[checkpoint]]
+name = "ran"
+frames = 4
+repeat = 5
+expect = ["port_duo_kind_1 == 19", "port_duo_target_1 == 3",
+          "port_duo_off_target_1 >= -2 && port_duo_off_target_1 <= 2",
+          "port_duo_off_mate_1 <= -8 || port_duo_off_mate_1 >= 8"]
+'''
+
+# The same R2 from the window's program, a controller's right trigger
+# pulled and let go (--inject pads): one retarget.
+TOML_TRIGGER = 'about = "Two on two: R2 from an analog trigger retargets (tools/port_duo.py)"\n' + HEAD + \
+    '''input = ["fight+20f R2 hold 10f"]
+''' + COMPARE + FIGHT + '''
+[[checkpoint]]
+name = "retargeted"
+when = "port_duo_target_1 == 3"
+at_frame = true
+within = 200
+expect = ["port_duo_target_2 == 0", "port_duo_target_3 == 3", "port_duo_target_4 == 2"]
+
+[[checkpoint]]
+name = "held"
+frames = 30
+expect = ["port_duo_target_1 == 3"]
+'''
 
 # ReBushido's main menu: versus, the rule page (Stock 2, two on two with
 # the CPU's partners), the grid's first fighters, the stage.
@@ -419,6 +486,8 @@ P2_ROUND = [(0, 'P2 LEFT hold 10f'), (15, 'P2 CIRCLE'), (50, 'P2 CIRCLE')]
 ROLLBACK_PLANS = ('retarget', 'pads', 'stock', 'four', 'levels')
 # levels' log of the CPU's pads (each size's run writes it in turn)
 CPU_LOG = os.path.join(REPO, 'build', 'duo', 'levels_log-cpu.txt')
+# the window's program (make port-sdl), which `trigger` is run by
+WINDOW_PROGRAM = 'build/port-sdl/linux/rebushido'
 
 
 def main(argv):
@@ -426,7 +495,7 @@ def main(argv):
     parser.add_argument('--out', default=os.path.join(REPO, 'build', 'duo'))
     parser.add_argument('--shots', default=None)
     parser.add_argument('--only', nargs='*', help='the plans to run (retarget, pads, menu, menu_pads, vscpu, cpu, '
-                        'second_wins, draw, stock, four, levels, levels_log)')
+                        'second_wins, draw, stock, four, levels, levels_log, turn, trigger)')
     parser.add_argument('--rollback', action='store_true',
                         help='retarget, pads and stock through tools/port_rollback.py instead')
     args = parser.parse_args(argv[1:])
@@ -466,6 +535,9 @@ def main(argv):
         ('four', TOML_FOUR, FOUR_ARGS + ['--fight-cpu', '--teams', 'cpu'], (), 30000),
         ('levels', TOML_FOUR, FOUR_ARGS + ['--fight-cpu', '--teams', 'cpu', '--cpu', 'adept,master'], (), 30000),
         ('levels_log', TOML_FOUR, FOUR_ARGS + ['--fight-cpu', '--teams', 'cpu', '--cpu', 'adept,master'], (), 30000),
+        ('turn', TOML_TURN, FIGHT_ARGS + ['--fight-2p', '--teams', 'pads'], (), 3000),
+        ('trigger', TOML_TRIGGER, FIGHT_ARGS + ['--fight-2p', '--teams', 'pads', '--inject', 'pads'],
+         ('window', {}), 3000),
     ]
     if args.rollback:
         code = 0
@@ -497,8 +569,18 @@ def main(argv):
             more = ['--replays', replays]
         if name == 'levels_log':
             more += ['--cpu-log', CPU_LOG]
-        traces = run_plan(playtest, report, out, name, text % dict(plan_values, limit=limit), extra + more,
-                          args.shots, plan_pokes)
+        programs = port_stage_select.PROGRAMS
+        if pokes and pokes[0] == 'window':
+            # the window's program alone, its presses a controller's of
+            # SDL's making, with no window, sound or dialog
+            port_stage_select.PROGRAMS = {64: WINDOW_PROGRAM}
+            os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
+            os.environ.setdefault('SDL_AUDIODRIVER', 'dummy')
+        try:
+            traces = run_plan(playtest, report, out, name, text % dict(plan_values, limit=limit), extra + more,
+                              args.shots, plan_pokes)
+        finally:
+            port_stage_select.PROGRAMS = programs
         if traces is None:
             return 1
         if name == 'levels_log':

@@ -97,7 +97,8 @@ WAITS = {
     'port-sdl': [],
     'port-sdl-windows': [],
     'port-rollback': ['port'],
-    'port-stage-select': ['port'],
+    # (port_duo.py's `trigger` is the window's program, make port-sdl)
+    'port-stage-select': ['port', 'port-sdl'],
     # ReBushido's main menu walked (tools/port_top_tour.py), in
     # build/top_tour/
     'port-top-tour': ['port'],

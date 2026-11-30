@@ -938,9 +938,28 @@ s32 port_ReadSettings(PortSettings *settings, char *text, PortNameLookup lookup,
 
 /* ---- what is held ---- */
 
+/* An axis bound to a button: pressed once it is pushed as far as the
+ * stick's dead zone, or a trigger pulled PORT_TRIGGER_PRESS parts of 100,
+ * and let go only once it is back under PORT_AXIS_LET_GO of that, so that
+ * an axis held about the line (a trigger half pulled) is not a press
+ * a frame. */
+static u8 port_AxisIsDown(
+    const PortSettings *settings, const PortBinding *binding, s32 value) {
+    s32 is_trigger = binding->code == PORT_AXIS_TRIGGER_LEFT ||
+                     binding->code == PORT_AXIS_TRIGGER_RIGHT;
+    s32 threshold =
+        PORT_AXIS_MAX * (is_trigger ? PORT_TRIGGER_PRESS : settings->deadzone) /
+        PERCENT;
+    s32 pushed = binding->direction > 0 ? value : -value;
+
+    if (binding->is_down) {
+        threshold = threshold * PORT_AXIS_LET_GO / PERCENT;
+    }
+    return (u8)(pushed >= threshold);
+}
+
 void port_ApplyInput(
     PortSettings *settings, s32 source, s32 pad, s32 code, s32 value) {
-    s32 threshold = PORT_AXIS_MAX * settings->deadzone / PERCENT;
     s32 i;
 
     for (i = 0; i < settings->count; i++) {
@@ -951,9 +970,7 @@ void port_ApplyInput(
             continue;
         }
         if (source == PORT_SOURCE_AXIS) {
-            binding->is_down =
-                (u8)(binding->direction > 0 ? value >= threshold
-                                            : value <= -threshold);
+            binding->is_down = port_AxisIsDown(settings, binding, value);
         } else {
             binding->is_down = (u8)(value != 0);
         }

@@ -417,7 +417,7 @@ Each of the PlayStation's buttons of each player is a line `pN.BUTTON
 |---|---|
 | `key NAME` | a key of the keyboard, as SDL names it: `Z`, `Space`, `Return`, `Left Shift`, `Keypad 4` |
 | `pad NAME` | a button of that player's controller: `a`, `b`, `x`, `y`, `back`, `start`, `leftshoulder`, `rightshoulder`, `dpup`, `dpdown`, `dpleft`, `dpright` |
-| `pad +AXIS`, `pad -AXIS` | a stick or a trigger of that player's controller pushed one way: `leftx`, `lefty`, `rightx`, `righty`, `lefttrigger`, `righttrigger` (how far is `deadzone`) |
+| `pad +AXIS`, `pad -AXIS` | a stick or a trigger of that player's controller pushed one way: `leftx`, `lefty`, `rightx`, `righty`, `lefttrigger`, `righttrigger` (a stick counts from `deadzone`, a trigger from 30 in 100 of its pull; either is let go only once back under 60 in 100 of that) |
 | `none` | nothing presses it |
 
 A key line takes that button's built-in keys away and a `pad` line its
@@ -847,10 +847,12 @@ plays. Versus the CPU, the CPU's team is the opponent and a partner of
 another character, and your partner the CPU's or player three's.
 
 **Fighting.** Each fighter has an enemy he faces and walks towards, as
-in one on one; **R2 turns him to the other enemy** (remapped as every
-button is: `p1.r2 = ...`, or the settings menu's Controls). When his
-enemy falls he turns to the one left by himself; the CPU turns to the
-nearer one. Every blow, guard and one-hit kill works on either enemy,
+in one on one; **R2 turns him to the other enemy** (a controller's
+right trigger, pulled a third of the way; remapped as every button is:
+`p1.r2 = ...`, or the settings menu's Controls), and he turns to face
+him at once, standing or walking, and runs (L1) by him. When his enemy
+falls, or is held in a blade lock or a throw by your partner, he turns
+to the free one by himself; the CPU turns to the nearer one. Every blow, guard and one-hit kill works on either enemy,
 and a swing meets whoever it reaches; team mates' blades pass through
 each other (no friendly fire), and team mates do not stand in each
 other. A blade lock or a throw is between two: while it lasts neither
