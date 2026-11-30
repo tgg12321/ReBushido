@@ -3,8 +3,9 @@
 
 /* The movie made better in the window (docs/PORT.md, "The movie made
  * better"; the window's `movies = enhanced`): the software GPU's picture
- * of a movie frame drawn into the window on the card, in five passes,
- * instead of being stretched smooth.
+ * of a movie frame drawn into the window on the card, in six passes,
+ * instead of being stretched smooth. Nothing of it is learned or makes up
+ * detail: it takes off what the decoder left and enlarges what is there.
  *
  *   colour    the colour of each 2 by 2 pixels, which the chip decodes at
  *             half the width and height and spreads over them flat, taken
@@ -16,14 +17,19 @@
  *   ringing   the ripples beside an edge smoothed, an edge kept: each
  *             pixel the mean of its neighbours weighted by how near their
  *             brightness is to its own, as wide as the frame's scale says
- *   larger    to the window's size along the edges, not across them:
- *             AMD FidelityFX Super Resolution 1's EASU, written again in
- *             GLSL (MIT; the notice is in gl_movie.c)
- *   sharper   FSR 1's RCAS, lightly
+ *   larger    to twice the console's size along the edges, not across
+ *             them: AMD FidelityFX Super Resolution 1's EASU, written
+ *             again in GLSL (MIT; the notice is in gl_movie.c)
+ *   sharper   FSR 1's RCAS at that size, mildly: its reach is half a
+ *             pixel of the film's
+ *   window    to the window's rectangle by Catmull and Rom's bicubic,
+ *             held between the four nearest so that it never rings, with
+ *             a dither of half a step against bands in the dark
  *
- * With a mod's movie (`movies/opening.rbmv`, made larger from the
- * player's disc by tools/port_movies.py) the frame on show is that mod's
- * frame of the same number, and only the last two passes are run.
+ * Only with `movies = learned`, which the menu does not offer, and a mod's
+ * movie (`movies/opening.rbmv`, made larger from the player's disc by a
+ * learned upscaler, tools/port_movies.py), is the frame on show that
+ * mod's frame of the same number, through the last pass alone.
  *
  * Nothing here is the game's state; none of it runs with `movies =
  * smooth` or `original`, or with the console's picture (F2). */
@@ -41,10 +47,13 @@ extern const char *port_GlMovieStart(void *(*getproc)(const char *name));
  * (0xAARRGGBB, a row after a row from the top), `number` and `scale` the
  * frame's number in the stream and its quantisation scale
  * (port_movie.h). FALSE if it cannot be drawn. Called by
- * port_GlShowMovie (gl.h), which takes the window and gives it back. */
+ * port_GlShowMovie (gl.h), which takes the window and gives it back.
+ * `is_learned`: a mod's frame of that number where one was made ready
+ * (port_GlMoviePrepare). The rectangle may be larger than the window
+ * (the film's own shape filling it, scale.c's port_FitFilm). */
 extern s32 port_GlMovieDraw(
     const u32 *pixels, s32 pixels_w, s32 pixels_h, s32 window_w, s32 window_h,
-    s32 x, s32 y, s32 w, s32 h, u32 number, u32 scale);
+    s32 x, s32 y, s32 w, s32 h, u32 number, u32 scale, s32 is_learned);
 
 /* A mod's frame `number` made ready on the card, where a mod has the
  * movie: read, decoded and sent before the window is taken, so that the

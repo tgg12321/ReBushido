@@ -1431,10 +1431,18 @@ play test takes (`port_movie` holds the same files):
 | `movies` | What the window shows |
 |---|---|
 | `original` | the console's frames, as blocks or smoothed as the `filter` setting says of the game's |
-| `smooth` | the console's frames stretched smooth: what it was before |
-| `enhanced` (built in) | the frames cleaned and made larger on the card, in five passes; or a mod's frames made from the disc, where there is one (MODS.md, "The movie made larger") |
+| `smooth` | the console's frames stretched smooth |
+| `enhanced` (built in) | the frames cleaned and made larger on the card, in six passes, with nothing made up |
+| `learned` | not in the menu, and not recommended: a mod's frames made by a learned upscaler (MODS.md, "The movie made larger") where there is one, else `enhanced` |
 
-**The five passes** (`src/port/gl/gl_movie.c`, after the window's other
+Nothing `enhanced` does is learned or invents detail: it takes off what
+the decoder left (stairs of colour, blocks, ripples) and enlarges what is
+there. Until 2026-11-30 `enhanced` showed the learned mod's frames
+wherever the mod was; the owner found them "quite bad and AI-generated",
+so the setting built in never reads them and the mod is a choice of
+`rebushido.cfg` alone.
+
+**The six passes** (`src/port/gl/gl_movie.c`, after the window's other
 passes, into the picture's rectangle of the window):
 
 1. **colour**, at the console's size. The chip decodes the two colour
@@ -1456,47 +1464,82 @@ passes, into the picture's rectangle of the window):
    `src/port/movie_shown.c`, outside the game's state).
 3. **ringing**, at the console's size: each pixel the mean of the nine
    about it weighted by how near their brightness is to its own, so a
-   ripple a few steps high beside an edge goes and the edge stays; as wide
-   as the scale says.
-4. **larger**, to the window's rectangle: AMD FidelityFX Super Resolution
-   1's EASU (MIT; written again in GLSL 3.30, the notice in the file), which
-   enlarges along an edge and not across it, held between the four nearest
-   texels so that it never rings.
-5. **sharper**: FSR 1's RCAS at 0.6 stops (0.66), lightly.
+   ripple a few steps high goes and the edge stays; as wide as the scale
+   says. All of it within two pixels of an edge, where the quantisation's
+   ripples are, and six tenths of it elsewhere: the blocks' noise in the
+   fog and the dark goes, and less of the film's own texture of skin and
+   hair than when all of it was taken everywhere.
+4. **larger**, to twice the console's size: AMD FidelityFX Super
+   Resolution 1's EASU (MIT; written again in GLSL 3.30, the notice in the
+   file), which enlarges along an edge and not across it, held between
+   the four nearest texels so that it never rings.
+5. **sharper**, at twice the console's size: FSR 1's RCAS at 0.2 stops
+   (0.87). Its reach is half a pixel of the film's; run at the window's
+   size, as it was, it reached a sixth of one at 1,080 lines and did
+   nothing that shows.
+6. **window**, to the window's rectangle: a bicubic of Catmull and Rom
+   over the 16 nearest, held between the four nearest so that it never
+   rings, with a dither of half a step of 255 (Jimenez's interleaved
+   gradient noise) so that a dark gradient made six times larger shows no
+   bands.
 
-With a mod's movie the first three are not run: its frame N is decoded
-(stb_image, the next frame made ready while the current one is on show)
-and goes through `larger` and `sharper` (1.2 stops, 0.435).
+EASU was made for a game's picture to a screen, up to about twice; taken
+six or eight times at once (180 lines of film to 1,080 or 1,440) it is a
+soft Lanczos-2. Twice and then a bicubic keeps its edges and costs less:
+the passes at the window's size were two and are one, and the window's
+pixels outside the screen (below, "The film's own shape") are clipped,
+not drawn.
 
-**What it costs**, measured through the whole movie at 2560 by 1440 on the
-owner's PC (RTX 3090; the window's `--profile`, blanks 600 to 5,500), the
-card's time of the pass that puts the picture into the window, and the
-processor's time of the window's `picture` part (which, for the mod,
-decodes a JPEG of 1280 by 960 once a movie frame, every other blank):
+With `learned` and a mod's movie its frame N is decoded (stb_image, the
+next frame made ready while the current one is on show) and goes through
+`window` alone.
 
-| `movies` | The card, median (95th, most) | The processor, median (95th, most) |
+**What it looks like**: before and after stills of the same frames (fog
+at night, faces in the dark and by firelight, the title's lettering) at
+1,920 by 1,080 and 2,560 by 1,440, taken from the window with
+`--tap-window`, are kept outside the repository. Against the old
+`enhanced` the edges of eyes, hair and lettering are crisper, the fog
+keeps no more of the blocks, and it is still the film: nothing is drawn
+that the frame does not have. Against the learned mod it is softer, and
+not painted.
+
+### The film's own shape
+
+The opening is a film of sixteen by nine laid in the middle of the
+console's four by three between black bands: lines 30 to 209 of the 240
+the player shows, on every one of the 2,814 frames it shows (measured from
+`--dump-movie`; the few lines either side carry the decoder's ripples,
+never more than 72 of 255), and its title picture (`STR/TITLE.TIM`) is
+laid out the same. Fitted as the console's four by three, as every
+picture of the game is, a wide screen showed it boxed in black on all
+four sides: at 1,920 by 1,080 the film was 1,440 by 810, 56 per cent of
+the screen.
+
+With the remastered picture, while the movie player runs (its film, and
+the title picture it holds after it, the software GPU's or a mod's), the
+picture is placed by the film instead (`port_FitFilm`,
+`port_FitFilmShape`, `src/port/window/scale.c`; tests/port/window.c): the
+film's 320 by 180 is as large as fits the window, its pixels square as the
+console's 320 by 240 has them, and the bands fall outside it. Measured
+from the window's own pixels, the lit rectangle of the film:
+
+| Window | Before | After |
 |---|---|---|
-| `smooth` | 0.032 ms (0.036, 0.20) | 0.18 ms (0.41, 1.0) |
-| `enhanced` | 0.18 ms (0.25, 0.37) | 0.87 ms (2.2, 5.7) |
-| `enhanced` with the mod | 0.13 ms (0.13, 0.78) | 3.4 ms (9.9, 14.4) |
+| 1920 by 1080 | 1440 by 810, black on four sides | 1920 by 1080, the whole screen |
+| 2560 by 1440 | 1920 by 1080, black on four sides | 2560 by 1440, the whole screen |
+| 2560 by 1080 (21:9) | 1440 by 810 | 1920 by 1080, black left and right |
+| 2560 by 1369 (a window) | 1825 by 1027 | 2433 by 1369, 63 black each side |
+| 1280 by 1024 (5:4) | 1280 by 720 | the same: as wide as the screen |
 
-So a frame of the movie costs the card about 0.15 ms more than before,
-well inside a blank of 16.7 ms while nothing else is drawn; the mod's
-decode is the most of it, on the processor, and fits too. A thread of
-its own for the decode would take it off the blank; it was not needed.
+Always sixteen by nine to within a pixel's rounding, never stretched.
+`scale = integer` and `stretch` keep what they say, and the console's
+picture (F2) keeps the console's four by three.
 
-**What it looks like**: the same frames in the four ways, taken from the
-window at 2560 by 1440 (a run each with `--tap-window`, frames of text, a
-face in the dark, two dark scenes, a face by firelight and a fast
-movement), are kept outside the repository; on llvmpipe the enhanced
-picture is the card's to within one step of 255 in any channel. Against
-`smooth`, `enhanced` takes the colour stairs off every coloured edge,
-takes the blocks out of the dark gradients and the fog, and draws edges
-and lettering as lines instead of a smear; it cannot put back what the
-quantisation took. The mod's frames are another thing: clean edges, eyes,
-hair and lettering drawn sharp at four times, the blocks and ringing gone;
-a little flatter in the hair and the fog than the film, as a learned
-upscale is.
+The game's own picture was measured at the same five sizes and was right:
+a fight's remastered picture is the view's shape (16:9 built in, 1,917 by
+1,080 on 1,920 by 1,080), pillarboxed on 21:9 and letterboxed on 5:4, and
+the menus, drawn for the console's four by three, are four by three in
+the middle (1,441 by 1,080).
 
 ## The window
 

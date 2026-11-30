@@ -1525,6 +1525,33 @@ static void port_RemasterShape(s32 *across, s32 *down) {
     *down = PORT_PICTURE_ASPECT_H * display.w;
 }
 
+/* Whether the movie player's picture is placed by the film in it
+ * (port_FitFilm): with the remastered picture, so that on a wide screen
+ * the film of sixteen by nine fills it instead of being boxed in black on
+ * all four sides; the console's picture (F2) keeps the console's four by
+ * three. */
+static s32 port_FillsWithFilm(void) {
+    return g_port_has_gl && port_RemasterIsOn() && port_MovieIsPlaying();
+}
+
+/* Where the remastered picture goes in the window: as large as its own
+ * shape allows, in the middle; while the movie player shows a picture of
+ * the card's (its title), where the film's shape puts it. */
+static void port_RemasterPlace(s32 window_w, s32 window_h, PortRect *out) {
+    PortDisplay display;
+    s32 across = 0;
+    s32 down = 0;
+
+    port_RemasterShape(&across, &down);
+    if (port_FillsWithFilm()) {
+        port_ShownDisplay(&display);
+        port_FitFilmShape(window_w, window_h, g_port_settings.scale, across,
+                          down, display.h, out);
+        return;
+    }
+    port_FitShape(window_w, window_h, g_port_settings.scale, across, down, out);
+}
+
 /* The remastered picture, which the card drew, into the window: as large
  * as its own shape allows, in the middle. It is as wide as the view asks
  * for, so that shape and not always the console's four by three is what
@@ -1532,8 +1559,6 @@ static void port_RemasterShape(s32 *across, s32 *down) {
 static s32 port_ShowRemastered(s32 window_w, s32 window_h) {
     PortGlOptions options;
     PortRect place;
-    s32 across = 0;
-    s32 down = 0;
     s32 wanted = port_WantedScale();
 
     port_GlOptionsFor(wanted, &options);
@@ -1548,9 +1573,7 @@ static s32 port_ShowRemastered(s32 window_w, s32 window_h) {
                   "%d)",
                   wanted, options.tall, window_w, window_h);
     }
-    port_RemasterShape(&across, &down);
-    port_FitShape(
-        window_w, window_h, g_port_settings.scale, across, down, &place);
+    port_RemasterPlace(window_w, window_h, &place);
     return port_GlShowPicture(window_w, window_h, place.x, place.y, place.w,
                               place.h, g_port_settings.is_linear);
 }
@@ -2097,17 +2120,22 @@ static void port_DrawPicture(u32 blank, s32 may_tap) {
          * card (`movies = enhanced`, gl_movie.h), or smoothed when it is
          * scaled whatever the filter says of the game's blocks (`smooth`);
          * `original` keeps the filter's way */
-        s32 movie = port_RemasterIsOn() && port_MovieIsPlaying()
-                        ? g_port_settings.movies
-                        : PORT_MOVIES_ORIGINAL;
+        s32 movie = port_FillsWithFilm() ? g_port_settings.movies
+                                         : PORT_MOVIES_ORIGINAL;
 
-        port_FitPicture(window_w, window_h, g_port_settings.scale, &place);
-        if (movie == PORT_MOVIES_ENHANCED && display.is_rgb24) {
+        if (port_FillsWithFilm()) {
+            port_FitFilm(window_w, window_h, g_port_settings.scale, h, &place);
+        } else {
+            port_FitPicture(window_w, window_h, g_port_settings.scale, &place);
+        }
+        if ((movie == PORT_MOVIES_ENHANCED || movie == PORT_MOVIES_LEARNED) &&
+            display.is_rgb24) {
             PortMovieFrame frame = port_MovieShownFrame(display.y);
 
             if (port_GlShowMovie(
                     g_port_frame, w, h, window_w, window_h, place.x, place.y,
-                    place.w, place.h, frame.number, frame.scale)) {
+                    place.w, place.h, frame.number, frame.scale,
+                    movie == PORT_MOVIES_LEARNED)) {
                 return;
             }
         }
@@ -2135,15 +2163,26 @@ static void port_DrawPicture(u32 blank, s32 may_tap) {
 /* Where the picture is in the window, whichever of the two is shown: the
  * counter sits in a corner of it. */
 static void port_PicturePlace(s32 window_w, s32 window_h, PortRect *out) {
-    s32 across = 0;
-    s32 down = 0;
+    PortDisplay display;
+    s32 right;
+    s32 bottom;
 
-    if (!port_ShowsRemastered()) {
+    if (port_ShowsRemastered()) {
+        port_RemasterPlace(window_w, window_h, out);
+    } else if (port_FillsWithFilm()) {
+        port_ShownDisplay(&display);
+        port_FitFilm(window_w, window_h, g_port_settings.scale, display.h, out);
+    } else {
         port_FitPicture(window_w, window_h, g_port_settings.scale, out);
-        return;
     }
-    port_RemasterShape(&across, &down);
-    port_FitShape(window_w, window_h, g_port_settings.scale, across, down, out);
+    /* the film's picture runs past the window's edges: the part of it
+     * shown */
+    right = out->x + out->w < window_w ? out->x + out->w : window_w;
+    bottom = out->y + out->h < window_h ? out->y + out->h : window_h;
+    out->x = out->x > 0 ? out->x : 0;
+    out->y = out->y > 0 ? out->y : 0;
+    out->w = right - out->x;
+    out->h = bottom - out->y;
 }
 
 /* ---- the times under the counter (`fps = times`) ---- */

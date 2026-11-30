@@ -717,22 +717,25 @@ PORT_SETTING(time_of_day,
  * (PORT_MOVIES_...; src/port/gl/gl_movie.h; docs/PORT.md, "The movie
  * made better"): the console's frames as blocks or smoothed by the
  * `filter` setting, stretched smooth, or cleaned of the decoder's blocks
- * and made larger along their edges on the card -- or a mod's frames,
- * made larger from the disc (tools/port_movies.py), where there is one.
- * The console's picture (F2) shows the movie as `original`. */
+ * and made larger on the card with nothing made up. `learned`, which the
+ * menu does not offer, shows a mod's frames made by a learned upscaler
+ * from the disc (tools/port_movies.py) where there is one: not
+ * recommended, it paints the film. The console's picture (F2) shows the
+ * movie as `original`. */
 PORT_SETTING(movies,
     .name = "movies", .value = "enhanced",
     .note = "original: the console's frames, by\n"
             "`filter`; smooth: stretched smooth;\n"
             "enhanced: cleaned and made larger on the\n"
-            "graphics card, or a mod's movie made from\n"
-            "the disc (tools/port_movies.py)",
-    .read = PORT_READ_WORDS, .words = {"original", "smooth", "enhanced"},
+            "graphics card, nothing made up",
+    .read = PORT_READ_WORDS,
+    .words = {"original", "smooth", "enhanced", "learned"},
     .is = "original, smooth or enhanced",
     .menu = PORT_MENU_REMASTER, .rank = 168, .takes = PORT_TAKES_NOW,
     .label = "Movies",
     .help = "The opening movie as the console's frames, stretched smooth, "
             "or cleaned and made larger on the graphics card",
+    .choices = {"original", "smooth", "enhanced"},
     .shown = {"Original", "Smooth", "Enhanced"})
 
 /* The mods beside the program are read (docs/MODS.md); 0 runs the game

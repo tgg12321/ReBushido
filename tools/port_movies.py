@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Builds the "movies-hd" mod of the native port from the player's own disc:
 the opening movie, every frame made four times larger by a learned upscaler,
-for the window's `movies = enhanced` (docs/MODS.md, "The movie made larger";
-docs/PORT.md, "The movie made better").
+for the window's `movies = learned` (docs/MODS.md, "The movie made larger";
+docs/PORT.md, "The movie made better"). Optional and not recommended: the
+owner found it painted, "quite bad and AI-generated" (2026-11-30), and the
+setting built in, `enhanced`, never shows it.
 
     python tools/port_movies.py dump    [--image CUE] [--frames tmp/movies/frames]
                                         [--program PROGRAM]

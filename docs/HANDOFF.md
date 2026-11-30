@@ -53,8 +53,9 @@ lessons still holds unless this section says otherwise.
   look (ROADMAP 18); a replay exported as a film (Square on the Replays
   page, `--replay FILE --export OUT.mp4`: H.264/AAC by Windows' own
   Media Foundation, MJPEG AVI elsewhere; ROADMAP 23).
-- **Looks**: the movies on the card and made larger (`movies-hd`,
-  realesr-animevideov3) and the static art (`art`, Real-ESRGAN, the
+- **Looks**: the movie cleaned and made larger on the card with nothing
+  learned, filling a wide screen (2026-11-30; the learned `movies-hd` is
+  `movies = learned` only, not recommended) and the static art (`art`, Real-ESRGAN, the
   upscaler in `prepare/upscaler/`: MIT program, BSD-3 ncnn and weights);
   "Map 2"; Remastered Classic stages (17, both passes: all 38 dressed,
   rain and puddles on 29 and 30, smoke, motes, shafts, spray, water with

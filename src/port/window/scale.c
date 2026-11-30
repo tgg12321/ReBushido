@@ -94,6 +94,44 @@ void port_FitShape(s32 window_w, s32 window_h, s32 mode, s32 picture_w,
     out->h = h;
 }
 
+void port_FitFilm(
+    s32 window_w, s32 window_h, s32 mode, s32 picture_h, PortRect *out) {
+    s32 w;
+    s32 h;
+
+    port_FitPicture(window_w, window_h, mode, out);
+    if (mode != PORT_SCALE_FIT || picture_h != PORT_PICTURE_UNIT_H ||
+        out->w <= 0) {
+        return;
+    }
+    /* the film's sixteen by nine as large as fits, the console's four by
+     * three about it as tall again as the bands make it */
+    port_FitShape(
+        window_w, window_h, mode, PORT_PICTURE_UNIT_W, PORT_FILM_LINES, out);
+    w = out->w;
+    h = (out->h * PORT_PICTURE_UNIT_H + PORT_FILM_LINES / 2) / PORT_FILM_LINES;
+    out->x = (window_w - w) / 2;
+    out->y = (window_h - h) / 2;
+    out->w = w;
+    out->h = h;
+}
+
+void port_FitFilmShape(s32 window_w, s32 window_h, s32 mode, s32 picture_w,
+                       s32 picture_h, s32 lines, PortRect *out) {
+    PortRect console;
+
+    if (mode != PORT_SCALE_FIT || lines != PORT_PICTURE_UNIT_H ||
+        picture_w <= 0 || picture_h <= 0) {
+        port_FitShape(window_w, window_h, mode, picture_w, picture_h, out);
+        return;
+    }
+    port_FitFilm(window_w, window_h, mode, lines, &console);
+    out->h = console.h;
+    out->w = (console.h * picture_w + picture_h / 2) / picture_h;
+    out->x = (window_w - out->w) / 2;
+    out->y = console.y;
+}
+
 /* How many times the console's lines the remastered picture is drawn at,
  * for a scale across (window.h): enough that its pixels come out square.
  * The console's picture fills a screen of four by three whatever its

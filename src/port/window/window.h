@@ -51,6 +51,27 @@ extern void port_FitPicture(
  * it has no whole-multiple choice (PORT_SCALE_INTEGER is `fit` for it). */
 extern void port_FitShape(s32 window_w, s32 window_h, s32 mode, s32 picture_w,
                           s32 picture_h, PortRect *out);
+/* The opening movie is a film of sixteen by nine laid in the middle of
+ * the console's four by three, between black bands: lines 30 to 209 of
+ * the 240 the player shows, its title picture's too (measured on all
+ * 2,814 frames the movie shows; docs/PORT.md, "The film's own shape"). */
+#define PORT_FILM_LINES 180
+/* The rectangle the movie player's picture of `picture_h` lines is drawn
+ * into so that the film in it, not the four by three about it, is as
+ * large as fits the window: on a screen of sixteen by nine it fills it
+ * and its black bands fall outside; on a squarer one it is the same as
+ * port_FitPicture's. The rectangle may run past the window's edges. Only
+ * for `fit` and a picture of 240 lines: anything else is
+ * port_FitPicture's. */
+extern void port_FitFilm(
+    s32 window_w, s32 window_h, s32 mode, s32 picture_h, PortRect *out);
+/* The same for a picture of `picture_w` by `picture_h` square pixels as
+ * port_FitShape has it, whose middle four by three of `picture_h` lines is
+ * the console's (the remastered picture, as wide as the view asks for):
+ * that middle where port_FitFilm puts the console's picture. */
+extern void port_FitFilmShape(
+    s32 window_w, s32 window_h, s32 mode, s32 picture_w, s32 picture_h,
+    s32 lines, PortRect *out);
 /* How many times the console's lines the remastered picture is drawn at,
  * when it is drawn `scale` times across: enough that a pixel of it is
  * square. The console's picture fills four by three in every mode, so a

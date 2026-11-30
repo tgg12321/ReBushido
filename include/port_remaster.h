@@ -54,7 +54,11 @@ enum {
 enum {
     PORT_MOVIES_ORIGINAL = 0, /* the console's frames, by `filter` */
     PORT_MOVIES_SMOOTH = 1,   /* stretched smooth */
-    PORT_MOVIES_ENHANCED = 2  /* cleaned and made larger on the card */
+    PORT_MOVIES_ENHANCED = 2, /* cleaned and made larger on the card */
+    /* a mod's frames made by a learned upscaler, where there is one
+     * (tools/port_movies.py), else as enhanced: rebushido.cfg's alone,
+     * not the menu's, and not recommended */
+    PORT_MOVIES_LEARNED = 3
 };
 
 /* What --graphics or the F2 key says; PORT_GRAPHICS_FOLLOW to go back to

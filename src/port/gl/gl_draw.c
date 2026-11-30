@@ -4739,16 +4739,18 @@ s32 port_GlShowKept(
 
 s32 port_GlShowMovie(
     const u32 *pixels, s32 pixels_w, s32 pixels_h, s32 window_w, s32 window_h,
-    s32 x, s32 y, s32 w, s32 h, u32 number, u32 scale) {
+    s32 x, s32 y, s32 w, s32 h, u32 number, u32 scale, s32 is_learned) {
     s32 shown;
 
     if (!g_gl.is_started) {
         return FALSE;
     }
-    port_GlMoviePrepare(number);
+    if (is_learned) {
+        port_GlMoviePrepare(number);
+    }
     port_GlTakeWindow(window_w, window_h);
     shown = port_GlMovieDraw(pixels, pixels_w, pixels_h, window_w, window_h, x,
-                             y, w, h, number, scale);
+                             y, w, h, number, scale, is_learned);
     port_GlLeaveWindow();
     return shown;
 }

@@ -1021,11 +1021,15 @@ title is the software GPU's, smoothed, as before.
 
 ## The movie made larger
 
-The opening movie's frames made four times larger by a learned upscaler,
-which the window shows in place of the console's frames with `movies =
-enhanced` (the setting built in; PORT.md, "The movie made better"). It is
-the game's own film made anew, so it is a mod each player makes from their
-own disc and is never shipped or committed:
+**Optional, and not recommended.** The opening movie's frames made four
+times larger by a learned upscaler, which the window shows in place of the
+console's frames only with `movies = learned` in `rebushido.cfg` (not in
+the settings menu; PORT.md, "The movie made better"). The owner
+(2026-11-30) found it "quite bad and AI-generated": it paints the film
+(flat hair and fog, edges drawn that the frames do not have), so the
+setting built in, `enhanced`, never reads it, and the owner's copy no
+longer carries it. It is the game's own film made anew, so it is a mod
+each player makes from their own disc and is never shipped or committed:
 
 ```
 python tools/port_movies.py all --image "Bushido Blade 2 (USA).cue" \
@@ -1073,9 +1077,10 @@ once the model, `realesr-animevideov3-x4.bin` and `.param` (1.2 MB), is
 put beside the art's in that list of files; `--gpu N` picks the card.
 The art itself uses `realesrgan-x4plus`, which keeps more of a still
 picture's texture; for the film the video model was chosen, made for
-frames that follow one another, and four times faster. Without it `movies = enhanced` still cleans
-and enlarges the console's frames on the card, which is most of the way
-for the film's smooth parts (PORT.md, "The movie made better").
+frames that follow one another, and four times faster. `movies =
+enhanced` cleans and enlarges the console's own frames on the card with
+nothing learned, and is what the port shows (PORT.md, "The movie made
+better").
 
 The port shows the mod's frame N when the player shows frame N (the
 stream's own number, followed through the player's buffers), so the film

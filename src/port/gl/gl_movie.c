@@ -118,11 +118,12 @@ PORT_GL_MOVIE_FUNCTIONS
 /* ---- how strong ---- */
 
 /* RCAS's sharpening, 1 its strongest; AMD gives it in stops down from
- * that, 2 to the minus stops: light over the console's own frames (0.6
- * stops), lighter still over a mod's (1.2), which a learned upscale has
- * already made sharp. */
-#define SHARPEN_OWN 0.66f
-#define SHARPEN_MOD 0.435f
+ * that, 2 to the minus stops. It is run at twice the console's size, where
+ * its reach is half a pixel of the film's: 0.5 stops, mild. */
+#define SHARPEN_OWN 0.87f
+/* The console's frames are made twice as large along their edges before
+ * the last step to the window's size. */
+#define TWICE 2
 /* The scale a frame is taken to have where none is known: the opening's
  * commonest. */
 #define SCALE_UNKNOWN 3
@@ -238,7 +239,11 @@ static const char g_movie_blocks_text[] = MOVIE_COMMON_SHADER
 /* ringing: each pixel the mean of the nine about it, each weighted by its
  * place (1, a half beside, 0.3 at a corner) and by how near its
  * brightness is to the middle one's, so a ripple a few steps high is
- * smoothed and an edge, many steps high, is not. */
+ * smoothed and an edge, many steps high, is not: wholly within two
+ * pixels of an edge, where the quantisation's ripples are (the brightness
+ * of the 25 about the pixel spread by five times the width), and six
+ * tenths of it elsewhere, enough for the blocks' noise in the fog and the
+ * dark and less than all of the film's own fine texture. */
 static const char g_movie_ringing_text[] = MOVIE_COMMON_SHADER
     "void main() {\n"
     "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
@@ -258,16 +263,31 @@ static const char g_movie_ringing_text[] = MOVIE_COMMON_SHADER
     "            weights += w;\n"
     "        }\n"
     "    }\n"
-    "    o_color = vec4(sum / weights / 255.0, 1.0);\n"
+    /* all of it beside an edge, where the ripples are; less elsewhere,
+     * where the texture of skin, hair and cloth is the film's */
+    "    float least = l;\n"
+    "    float most = l;\n"
+    "    for (int dy = -2; dy <= 2; dy++) {\n"
+    "        for (int dx = -2; dx <= 2; dx++) {\n"
+    "            float n = luma(at(p + ivec2(dx, dy)));\n"
+    "            least = min(least, n);\n"
+    "            most = max(most, n);\n"
+    "        }\n"
+    "    }\n"
+    "    float near_edge = smoothstep(2.0 * sigma, 5.0 * sigma, most - "
+    "least);\n"
+    "    vec3 c = mix(middle, sum / weights, 0.6 + 0.4 * near_edge);\n"
+    "    o_color = vec4(c / 255.0, 1.0);\n"
     "}\n";
 
-/* larger: FSR 1's EASU. For a pixel of the output, the 12 texels about
- * the point it falls on (b c / e f g h / i j k l / n o); the direction
- * and length of an edge there from the brightness of the four nearest
- * quads, mixed by where the point is; a kernel near Lanczos-2, stretched
- * along the edge and narrowed across it, over the 12; and the answer held
- * between the least and the most of the four nearest, so that it never
- * rings. */
+/* larger: FSR 1's EASU, to twice the console's size. For a pixel of the
+ * output, the 12 texels about the point it falls on (b c / e f g h /
+ * i j k l / n o); the direction and length of an edge there from the
+ * brightness of the four nearest quads, mixed by where the point is; a
+ * kernel near Lanczos-2, stretched along the edge and narrowed across it,
+ * over the 12; and the answer held between the least and the most of the
+ * four nearest, so that it never rings. Rows run down from the top, as
+ * the passes before it have them. */
 static const char g_movie_larger_text[] =
     "#version 330 core\n"
     "uniform sampler2D u_in;\n"
@@ -314,10 +334,8 @@ static const char g_movie_larger_text[] =
     "    weights += w;\n"
     "}\n"
     "void main() {\n"
-    /* the output's pixel from the top, and where it falls in the input;
-     * written with the top in the last row, as the window has it */
-    "    vec2 o = vec2(gl_FragCoord.x, float(u_out.y) - gl_FragCoord.y);\n"
-    "    vec2 src = o * vec2(u_size) / vec2(u_out) - 0.5;\n"
+    /* the output's pixel, and where it falls in the input */
+    "    vec2 src = gl_FragCoord.xy * vec2(u_size) / vec2(u_out) - 0.5;\n"
     "    vec2 fp = floor(src);\n"
     "    vec2 pp = src - fp;\n"
     "    ivec2 f0 = ivec2(fp);\n"
@@ -374,15 +392,14 @@ static const char g_movie_larger_text[] =
     "    o_color = vec4(min(most, max(least, sum / weights)), 1.0);\n"
     "}\n";
 
-/* sharper: FSR 1's RCAS, over the larger picture into the window. Each
- * pixel less a part of its four neighbours, the part as large as it may
- * be without taking the pixel past the least or the most of them (no
+/* sharper: FSR 1's RCAS, over the picture at twice the console's size.
+ * Each pixel less a part of its four neighbours, the part as large as it
+ * may be without taking the pixel past the least or the most of them (no
  * ringing, no clipping), at most 3/16, times `u_sharp`. */
 static const char g_movie_sharper_text[] =
     "#version 330 core\n"
     "uniform sampler2D u_in;\n"
     "uniform ivec2 u_size;\n"
-    "uniform ivec2 u_place;\n" /* the rectangle's corner, from the bottom */
     "uniform float u_sharp;\n"
     "out vec4 o_color;\n"
     "vec3 at(ivec2 p) {\n"
@@ -390,9 +407,7 @@ static const char g_movie_sharper_text[] =
     "}\n"
     "float luma(vec3 c) { return c.b * 0.5 + (c.r * 0.5 + c.g); }\n"
     "void main() {\n"
-    /* larger wrote the picture's top into its last row, so its rows run
-     * up as the window's do */
-    "    ivec2 p = ivec2(gl_FragCoord.xy) - u_place;\n"
+    "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
     "    vec3 b = at(p + ivec2(0, -1));\n"
     "    vec3 d = at(p + ivec2(-1, 0));\n"
     "    vec3 e = at(p);\n"
@@ -417,6 +432,61 @@ static const char g_movie_sharper_text[] =
     "    lobe *= -0.5 * noise + 1.0;\n"
     "    vec3 c = (lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0);\n"
     "    o_color = vec4(clamp(c, 0.0, 1.0), 1.0);\n"
+    "}\n";
+
+/* window: to the window's rectangle by a bicubic of Catmull and Rom over
+ * the 16 texels about the point, held between the least and the most of
+ * the four nearest so that it never rings, and a dither of half a step
+ * of the window's 255, by Jimenez's interleaved gradient noise, so that a
+ * dark gradient of the film made many times larger shows no bands. The
+ * input's rows run down from the top; the window's run up. */
+static const char g_movie_window_text[] =
+    "#version 330 core\n"
+    "uniform sampler2D u_in;\n"
+    "uniform ivec2 u_size;\n"  /* the input's */
+    "uniform ivec2 u_out;\n"   /* the rectangle's */
+    "uniform ivec2 u_place;\n" /* its corner in the window, from the bottom */
+    "out vec4 o_color;\n"
+    "vec3 at(ivec2 p) {\n"
+    "    return texelFetch(u_in, clamp(p, ivec2(0), u_size - 1), 0).rgb;\n"
+    "}\n"
+    "vec4 weights(float t) {\n"
+    "    float t2 = t * t;\n"
+    "    float t3 = t2 * t;\n"
+    "    return vec4(-0.5 * t3 + t2 - 0.5 * t,\n"
+    "                1.5 * t3 - 2.5 * t2 + 1.0,\n"
+    "                -1.5 * t3 + 2.0 * t2 + 0.5 * t,\n"
+    "                0.5 * t3 - 0.5 * t2);\n"
+    "}\n"
+    "void main() {\n"
+    "    vec2 local = gl_FragCoord.xy - vec2(u_place);\n"
+    "    vec2 o = vec2(local.x, float(u_out.y) - local.y);\n"
+    "    vec2 src = o * vec2(u_size) / vec2(u_out) - 0.5;\n"
+    "    vec2 fp = floor(src);\n"
+    "    vec2 t = src - fp;\n"
+    "    ivec2 f0 = ivec2(fp);\n"
+    "    vec4 wx = weights(t.x);\n"
+    "    vec4 wy = weights(t.y);\n"
+    "    vec3 sum = vec3(0.0);\n"
+    "    for (int y = 0; y < 4; y++) {\n"
+    "        vec3 row = vec3(0.0);\n"
+    "        for (int x = 0; x < 4; x++) {\n"
+    "            row += at(f0 + ivec2(x - 1, y - 1)) * wx[x];\n"
+    "        }\n"
+    "        sum += row * wy[y];\n"
+    "    }\n"
+    "    vec3 f = at(f0);\n"
+    "    vec3 g = at(f0 + ivec2(1, 0));\n"
+    "    vec3 j = at(f0 + ivec2(0, 1));\n"
+    "    vec3 k = at(f0 + ivec2(1, 1));\n"
+    "    vec3 least = min(min(f, g), min(j, k));\n"
+    "    vec3 most = max(max(f, g), max(j, k));\n"
+    "    sum = clamp(sum, least, most);\n"
+    "    float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy,\n"
+    "                                               vec2(0.06711056, "
+    "0.00583715))));\n"
+    "    sum += (noise - 0.5) / 255.0;\n"
+    "    o_color = vec4(clamp(sum, 0.0, 1.0), 1.0);\n"
     "}\n";
 
 /* ---- the passes ---- */
@@ -445,6 +515,7 @@ enum {
     PASS_RINGING,
     PASS_LARGER,
     PASS_SHARPER,
+    PASS_WINDOW,
     PASSES
 };
 
@@ -462,9 +533,9 @@ static struct {
     s32 mod_h;
     u32 mod_number; /* the frame in `mod`, 0 none */
     /* colour, blocks and ringing at the console's size, one after
-     * another between two; larger at the window's */
+     * another between two; larger and sharper at twice it */
     MovieTarget small[2];
-    MovieTarget large;
+    MovieTarget twice[2];
 } g_movie;
 
 static GLuint port_GlMovieShader(GLenum kind, const char *text) {
@@ -527,7 +598,8 @@ const char *port_GlMovieStart(void *(*getproc)(const char *name)) {
         !port_GlMovieMake(&g_movie.pass[PASS_BLOCKS], g_movie_blocks_text) ||
         !port_GlMovieMake(&g_movie.pass[PASS_RINGING], g_movie_ringing_text) ||
         !port_GlMovieMake(&g_movie.pass[PASS_LARGER], g_movie_larger_text) ||
-        !port_GlMovieMake(&g_movie.pass[PASS_SHARPER], g_movie_sharper_text)) {
+        !port_GlMovieMake(&g_movie.pass[PASS_SHARPER], g_movie_sharper_text) ||
+        !port_GlMovieMake(&g_movie.pass[PASS_WINDOW], g_movie_window_text)) {
         return g_movie.problem;
     }
     glGenVertexArrays(1, &g_movie.array);
@@ -649,20 +721,32 @@ void port_GlMoviePrepare(u32 number) {
     glActiveTexture((GLenum)unit);
 }
 
+/* One pass from `texture` (`w` by `h`) into the whole of `target`. */
+static void port_GlMovieInto(const MoviePass *pass, const MovieTarget *target,
+                             GLuint texture, s32 w, s32 h, float sharp) {
+    glBindFramebuffer(GL_FRAMEBUFFER, target->framebuffer);
+    glViewport(0, 0, target->w, target->h);
+    glUseProgram(pass->program);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glUniform1i(pass->at_in, 0);
+    glUniform2i(pass->at_size, w, h);
+    glUniform2i(pass->at_out, target->w, target->h);
+    glUniform1f(pass->at_sharp, sharp);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
 s32 port_GlMovieDraw(
     const u32 *pixels, s32 pixels_w, s32 pixels_h, s32 window_w, s32 window_h,
-    s32 x, s32 y, s32 w, s32 h, u32 number, u32 scale) {
-    const MoviePass *larger = &g_movie.pass[PASS_LARGER];
-    const MoviePass *sharper = &g_movie.pass[PASS_SHARPER];
+    s32 x, s32 y, s32 w, s32 h, u32 number, u32 scale, s32 is_learned) {
+    const MoviePass *last = &g_movie.pass[PASS_WINDOW];
     GLint window = 0;
     GLint program = 0;
     GLint array = 0;
     GLint unit = 0;
     GLint bound = 0;
-    GLuint source;
-    s32 source_w;
-    s32 source_h;
-    float sharp;
+    GLuint source = 0;
+    s32 source_w = 0;
+    s32 source_h = 0;
     s32 shown = FALSE;
 
     if (!g_movie.is_ready || pixels_w <= 0 || pixels_h <= 0 || w <= 0 ||
@@ -678,35 +762,39 @@ s32 port_GlMovieDraw(
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
     glBindVertexArray(g_movie.array);
 
-    if (number != 0 && number == g_movie.mod_number) {
+    if (is_learned && number != 0 && number == g_movie.mod_number) {
+        /* a mod's frame, already large: only the last pass */
         source = g_movie.mod;
         source_w = g_movie.mod_w;
         source_h = g_movie.mod_h;
-        sharp = SHARPEN_MOD;
     } else {
-        source = port_GlMovieClean(pixels, pixels_w, pixels_h, scale, window);
-        source_w = pixels_w;
-        source_h = pixels_h;
-        sharp = SHARPEN_OWN;
-    }
-    if (source != 0 && port_GlMovieTarget(&g_movie.large, w, h)) {
-        glBindFramebuffer(GL_FRAMEBUFFER, g_movie.large.framebuffer);
-        glViewport(0, 0, w, h);
-        glUseProgram(larger->program);
-        glBindTexture(GL_TEXTURE_2D, source);
-        glUniform1i(larger->at_in, 0);
-        glUniform2i(larger->at_size, source_w, source_h);
-        glUniform2i(larger->at_out, w, h);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+        GLuint clean =
+            port_GlMovieClean(pixels, pixels_w, pixels_h, scale, window);
+        s32 twice_w = pixels_w * TWICE;
+        s32 twice_h = pixels_h * TWICE;
 
+        if (clean != 0 &&
+            port_GlMovieTarget(&g_movie.twice[0], twice_w, twice_h) &&
+            port_GlMovieTarget(&g_movie.twice[1], twice_w, twice_h)) {
+            port_GlMovieInto(&g_movie.pass[PASS_LARGER], &g_movie.twice[0],
+                             clean, pixels_w, pixels_h, 0.0f);
+            port_GlMovieInto(
+                &g_movie.pass[PASS_SHARPER], &g_movie.twice[1],
+                g_movie.twice[0].texture, twice_w, twice_h, SHARPEN_OWN);
+            source = g_movie.twice[1].texture;
+            source_w = twice_w;
+            source_h = twice_h;
+        }
+    }
+    if (source != 0) {
         glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)window);
         glViewport(x, window_h - y - h, w, h);
-        glUseProgram(sharper->program);
-        glBindTexture(GL_TEXTURE_2D, g_movie.large.texture);
-        glUniform1i(sharper->at_in, 0);
-        glUniform2i(sharper->at_size, w, h);
-        glUniform2i(sharper->at_place, x, window_h - y - h);
-        glUniform1f(sharper->at_sharp, sharp);
+        glUseProgram(last->program);
+        glBindTexture(GL_TEXTURE_2D, source);
+        glUniform1i(last->at_in, 0);
+        glUniform2i(last->at_size, source_w, source_h);
+        glUniform2i(last->at_out, w, h);
+        glUniform2i(last->at_place, x, window_h - y - h);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         shown = TRUE;
     }

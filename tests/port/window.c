@@ -106,6 +106,62 @@ static void test_Shape(void) {
     CHECK_EQ(port_TallFor(3, 640, 0), 3);
 }
 
+static void test_CheckFilm(s32 window_w, s32 window_h, s32 mode, s32 lines,
+                           s32 x, s32 y, s32 w, s32 h) {
+    PortRect place;
+
+    port_FitFilm(window_w, window_h, mode, lines, &place);
+    CHECK_EQ(place.x, x);
+    CHECK_EQ(place.y, y);
+    CHECK_EQ(place.w, w);
+    CHECK_EQ(place.h, h);
+}
+
+static void test_CheckFilmShape(
+    s32 window_w, s32 window_h, s32 mode, s32 picture_w, s32 picture_h,
+    s32 lines, s32 x, s32 y, s32 w, s32 h) {
+    PortRect place;
+
+    port_FitFilmShape(
+        window_w, window_h, mode, picture_w, picture_h, lines, &place);
+    CHECK_EQ(place.x, x);
+    CHECK_EQ(place.y, y);
+    CHECK_EQ(place.w, w);
+    CHECK_EQ(place.h, h);
+}
+
+/* The movie player's picture placed by the film of 320 by 180 in the
+ * middle of its 240 lines (window.h, port_FitFilm). */
+static void test_Film(void) {
+    /* sixteen by nine: the film fills the screen, the bands of 30 lines
+     * (180 and 240 pixels here) above and below it outside the window */
+    test_CheckFilm(1920, 1080, PORT_SCALE_FIT, 240, 0, -180, 1920, 1440);
+    test_CheckFilm(2560, 1440, PORT_SCALE_FIT, 240, 0, -240, 2560, 1920);
+    /* 21 by 9: as tall as the screen, black left and right */
+    test_CheckFilm(2560, 1080, PORT_SCALE_FIT, 240, 320, -180, 1920, 1440);
+    /* a window a little squarer than 16 by 9: as tall as it, a band of
+     * 63 each side */
+    test_CheckFilm(2560, 1369, PORT_SCALE_FIT, 240, 63, -228, 2433, 1825);
+    /* five by four: as wide as the screen, which is port_FitPicture's
+     * four by three with its bands */
+    test_CheckFilm(1280, 1024, PORT_SCALE_FIT, 240, 0, 32, 1280, 960);
+    test_CheckFilm(960, 720, PORT_SCALE_FIT, 240, 0, 0, 960, 720);
+    /* whole multiples and stretch keep what they say; a picture of other
+     * than 240 lines is not the film */
+    test_CheckFilm(1920, 1080, PORT_SCALE_INTEGER, 240, 320, 60, 1280, 960);
+    test_CheckFilm(1920, 1080, PORT_SCALE_STRETCH, 240, 0, 0, 1920, 1080);
+    test_CheckFilm(1920, 1080, PORT_SCALE_FIT, 480, 240, 0, 1440, 1080);
+    test_CheckFilm(0, 1080, PORT_SCALE_FIT, 240, 0, 0, 0, 0);
+    /* the remastered picture, 16 by 9 about the console's four by three:
+     * that middle where the film puts it, the rest past the edges */
+    test_CheckFilmShape(
+        1920, 1080, PORT_SCALE_FIT, 1704, 960, 240, -318, -180, 2556, 1440);
+    test_CheckFilmShape(
+        1920, 1080, PORT_SCALE_FIT, 1704, 960, 480, 1, 0, 1917, 1080);
+    test_CheckFilmShape(
+        1920, 1080, PORT_SCALE_STRETCH, 1704, 960, 240, 0, 0, 1920, 1080);
+}
+
 static u16 g_test_vram[1024 * 512];
 
 static void test_Pixels(void) {
@@ -1676,6 +1732,7 @@ static void test_Bar(void) {
 void test_Main(void) {
     test_Place();
     test_Shape();
+    test_Film();
     test_Graphics();
     test_Pixels();
     test_Ring();
