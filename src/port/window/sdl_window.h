@@ -362,6 +362,9 @@ extern const char *port_GetProgramPath(void);
  * calls the program makes (fopen, CreateFileA, opendir) take, where SDL's
  * is UTF-8 and nothing in a folder named with an accent was found. */
 extern char *port_ProgramFolder(void);
+/* What the box a player sees as the session stops says (Windows; never
+ * for a test's run): `why`, kept as it is, before where the log is. */
+extern void port_SetStopReason(const char *why);
 extern const char *port_GetImagePath(void);
 extern const char *port_GetCommandWord(const char *option);
 

@@ -3020,6 +3020,12 @@ static s32 port_MayShowBox(void) {
 #endif
 }
 
+/* Why the session is about to stop, for the player's box (sdl_window.h);
+ * NULL for nothing more than that it stopped. */
+static const char *g_port_stop_reason;
+
+void port_SetStopReason(const char *why) { g_port_stop_reason = why; }
+
 /* The player is told the game stopped, and where the log is. NOT TRIED:
  * no box has been opened. */
 static void port_ShowStopBox(const char *what) {
@@ -3094,7 +3100,8 @@ void port_EndSession(s32 code) {
         code, (unsigned)(SDL_GetTicks() / MILLISECONDS),
         (unsigned)(SDL_GetTicks() % MILLISECONDS));
     if (code != PORT_EXIT_OK) {
-        port_ShowStopBox("ReBushido stopped.");
+        port_ShowStopBox(g_port_stop_reason != NULL ? g_port_stop_reason
+                                                    : "ReBushido stopped.");
     }
     port_CloseLog();
 }

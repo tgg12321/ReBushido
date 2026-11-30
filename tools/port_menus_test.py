@@ -587,6 +587,10 @@ def case_folder(program, image, folder):
     sectors = os.path.join(os.path.dirname(os.path.abspath(image)), playtest_bin_of(image))
     with open(os.path.join(place, 'game.cue'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('FILE "%s" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n' % sectors)
+    # and a cue sheet left from another image, first by name, whose .bin
+    # is gone: passed over
+    with open(os.path.join(place, 'a-old.cue'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('FILE gone.bin BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
     with open(os.path.join(place, 'rebushido.cfg'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('fullscreen = off\nupdates = off\nfps = off\n')
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', **NO_CONTROLLERS)
@@ -596,8 +600,8 @@ def case_folder(program, image, folder):
     errors = proc.stderr.decode('utf-8', 'replace')
     if proc.returncode != 0:
         problems.append('the program ended %s: %s' % (proc.returncode, errors.strip().splitlines()[-3:]))
-    if 'the disc image beside the program' not in errors:
-        problems.append('the image beside the program was not found')
+    if not re.search(r'the disc image beside the program: .*game\.cue', errors):
+        problems.append('the image beside the program was not found (or the stale a-old.cue was taken)')
     if not re.search(r'settings: .*rebushido\.cfg', errors):
         problems.append('the settings file beside the program was not read')
     if not problems:

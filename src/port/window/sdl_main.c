@@ -495,6 +495,9 @@ static const char *port_FindImage(const char *beside) {
     port_Say("Put its .cue and .bin beside the program (%s),",
              beside[0] != 0 ? beside : "this folder");
     port_Say("or name it: rebushido --image \"Bushido Blade 2 (USA).cue\"");
+    port_SetStopReason("No disc image. The game is read from your own image "
+                       "of the Bushido Blade 2 disc (SLUS-00663): put its "
+                       ".cue and .bin beside rebushido.exe.");
     port_EndSession(PORT_EXIT_USAGE);
     exit(PORT_EXIT_USAGE);
 }
@@ -1566,8 +1569,26 @@ int main(int argc, char **argv) {
         port_Note("command line:%s", line);
     }
     if (image != NULL) {
+        PortDisc disc;
+        const char *problem;
+
         g_port_image_path = image;
         port_NoteImage(image);
+        /* an image that cannot be played is said here, and in the box
+         * the player sees (the game's start says it only to the log) */
+        problem = port_OpenDisc(&disc, image);
+        if (problem != NULL) {
+            static char reason[2 * PATH_BYTES_MAX];
+
+            port_Say("%s: %s", image, problem);
+            snprintf(reason, sizeof(reason),
+                     "Your disc image cannot be played: %s.\n\n%s", problem,
+                     image);
+            port_SetStopReason(reason);
+            port_EndSession(PORT_EXIT_FAILED);
+            return PORT_EXIT_FAILED;
+        }
+        port_CloseDisc(&disc);
     }
     if (options->update_started) {
         /* started by the step that installed an update: it has started,
