@@ -60,6 +60,11 @@ static u8 *g_made_image;
 static const char g_made_cue[] =
     "FILE \"disc.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n";
 static const char g_made_cue_no_file[] = "TRACK 01 MODE2/2352\n";
+/* a name with no space, written with no quotes, as some tools write it */
+static const char g_made_cue_bare[] =
+    "FILE disc.bin BINARY\r\n"
+    "  TRACK 01 MODE2/2352\r\n"
+    "    INDEX 01 00:00:00\r\n";
 /* A dump that kept the two seconds before the data, here two sectors:
  * the cue sheet's INDEX 01 says where the data begins; and one whose
  * INDEX 01 is past the image's end. */
@@ -112,7 +117,7 @@ static struct {
     const char *path;
     const u8 *bytes;
     u32 size;
-} g_made_files[8];
+} g_made_files[9];
 
 static void made_AddFiles(void) {
     g_made_files[0].path = "made/disc.bin";
@@ -147,6 +152,9 @@ static void made_AddFiles(void) {
     g_made_files[7].path = "made/past.cue";
     g_made_files[7].bytes = (const u8 *)g_made_cue_past;
     g_made_files[7].size = sizeof(g_made_cue_past) - 1;
+    g_made_files[8].path = "made/bare.cue";
+    g_made_files[8].bytes = (const u8 *)g_made_cue_bare;
+    g_made_files[8].size = sizeof(g_made_cue_bare) - 1;
 }
 
 s32 port_HostOpen(const char *path) {
@@ -280,6 +288,23 @@ static void test_Opening(void) {
     }
     port_CloseDisc(&disc);
     CHECK(port_OpenDisc(&disc, "made/past.cue") != NULL);
+    /* a name with no quotes, and a whole path taken as it is */
+    CHECK(port_OpenDisc(&disc, "made/bare.cue") == NULL);
+    CHECK_EQ(disc.sector_count, MADE_SECTORS);
+    port_CloseDisc(&disc);
+    {
+        char found[64];
+
+        CHECK(port_FindCueImage(
+            "a/b.cue", "FILE \"C:\\x\\d.bin\" BINARY\n", found, sizeof(found)));
+        CHECK(test_StringsEqual(found, "C:\\x\\d.bin"));
+        CHECK(port_FindCueImage(
+            "a/b.cue", "REM x\nFILE d.bin BINARY\n", found, sizeof(found)));
+        CHECK(test_StringsEqual(found, "a/d.bin"));
+        CHECK(!port_FindCueImage(
+            "a/b.cue", "FILE \"\" BINARY\n", found, sizeof(found)));
+        CHECK(!port_FindCueImage("a/b.cue", "FILE d.bin", found, 4));
+    }
     CHECK(port_TextEndsWith("A/B.CUE", ".cue"));
     CHECK(!port_TextEndsWith("cue", ".cue"));
 }

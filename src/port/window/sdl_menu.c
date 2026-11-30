@@ -615,6 +615,9 @@ static s32 port_MenuTestTurn(void) {
     }
     if (strncmp(word, "wait:", 5) == 0) {
         g_port_menu.waiting = atoi(word + 5);
+    } else if (strcmp(word, "f11") == 0) {
+        /* what F11 does in the menu: the window fills the screen or not */
+        port_ToggleFullscreen();
     } else if (!port_MenuWord(word)) {
         port_Say("--menu-keys: no such press: %s", word);
     }

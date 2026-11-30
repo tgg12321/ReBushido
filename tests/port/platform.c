@@ -445,6 +445,12 @@ static void test_Text(void) {
     CHECK(!port_ParseNumber("", &number));
     CHECK(!port_ParseNumber("12a", &number));
     CHECK(!port_ParseNumber("0x", &number));
+    /* past 32 bits: none, not wrapped round */
+    CHECK(port_ParseNumber("0xFFFFFFFF", &number) && (u32)number == 0xFFFFFFFF);
+    CHECK(port_ParseNumber("4294967295", &number) && (u32)number == 0xFFFFFFFF);
+    CHECK(!port_ParseNumber("4294967296", &number));
+    CHECK(!port_ParseNumber("0x100000000", &number));
+    CHECK(!port_ParseNumber("99999999999999999999", &number));
     CHECK(port_TextsEqual("abc", "abc") && !port_TextsEqual("abc", "abd"));
     CHECK(!port_TextsEqual("abc", "ab"));
 }

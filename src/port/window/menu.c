@@ -1126,6 +1126,18 @@ void port_MenuCaptured(s32 keys, const char *value) {
         return;
     }
     port_MenuButtonName(name, sizeof(name));
+    if (keys && strncmp(value, "key ", 4) == 0 &&
+        port_LookUpName(PORT_SOURCE_KEY, value + 4) == PORT_NAME_RESERVED) {
+        /* F1, F2... are the window's own: a button bound to one would
+         * never be pressed, and the file would say a line not used */
+        snprintf(g_menu.note, sizeof(g_menu.note),
+                 "%s is the window's own key: %s is as it was", value + 4,
+                 name);
+        port_Say("settings menu: %s is the window's own key; %s is not bound "
+                 "to it",
+                 value + 4, name);
+        return;
+    }
     if (!port_SetBindingText(g_menu.text, TEXT_ROOM, name, keys, value)) {
         snprintf(g_menu.note, sizeof(g_menu.note),
                  "The settings file is full: %s is not kept", name);

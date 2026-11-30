@@ -11,8 +11,8 @@
 #define BCD_TENS_SHIFT 4
 #define BCD_UNITS_MASK 0xF
 #define BCD_BASE 10
-/* A cue sheet's line that names the image: this word, then the name in
- * double quotes. */
+/* A cue sheet's line that names the image: this word, then the name, in
+ * double quotes or, where it has no space, without. */
 #define CUE_FILE_WORD "FILE"
 #define CUE_FILE_WORD_LENGTH 4
 #define POSITION_MINUTE 0
@@ -72,9 +72,11 @@ s32 port_DiscPositionToSector(const u8 *position) {
 
 /* ---- opening ---- */
 
-/* The name between the quotes of a cue sheet's first FILE line, put after
- * the cue sheet's own folder; 0 if there is no such line or no room. */
-static s32 port_FindCueImage(
+/* The name of a cue sheet's first FILE line, between its quotes or up to
+ * the first space where it has none, put after the cue sheet's own folder
+ * unless it is a whole path; 0 if there is no such line or no room
+ * (port_disc.h). */
+s32 port_FindCueImage(
     const char *cue_path, const char *cue, char *image_path, u32 room) {
     const char *line = cue;
     u32 folder = 0;
@@ -102,15 +104,33 @@ static s32 port_FindCueImage(
             while (*name == ' ' || *name == '\t') {
                 name++;
             }
-            if (*name != '"') {
+            if (*name == '"') {
+                name++;
+                while (name[length] != 0 && name[length] != '"' &&
+                       name[length] != '\n') {
+                    length++;
+                }
+                if (name[length] != '"') {
+                    return 0;
+                }
+            } else {
+                /* a name with no space needs no quotes (`FILE game.bin
+                 * BINARY`), as some tools write it */
+                while (name[length] != 0 && name[length] != ' ' &&
+                       name[length] != '\t' && name[length] != '\r' &&
+                       name[length] != '\n') {
+                    length++;
+                }
+            }
+            if (length == 0) {
                 return 0;
             }
-            name++;
-            while (name[length] != 0 && name[length] != '"' &&
-                   name[length] != '\n') {
-                length++;
+            if (name[0] == '/' || name[0] == '\\' ||
+                (length > 1 && name[1] == ':')) {
+                /* a whole path is taken as it is: `C:\games\bb2.bin` */
+                folder = 0;
             }
-            if (name[length] != '"' || folder + length + 1 > room) {
+            if (folder + length + 1 > room) {
                 return 0;
             }
             for (i = 0; i < folder; i++) {

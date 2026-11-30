@@ -403,7 +403,8 @@ static const char *port_ReadBinding(
     }
     binding.code = *what != 0 ? lookup(binding.source, what) : -1;
     if (binding.code == PORT_NAME_RESERVED) {
-        return "that key is the window's own (Escape: pause and back)";
+        return "that key is the window's own (Escape, F1 to F5, F9, F11, "
+               "F12)";
     }
     if (binding.code < 0) {
         return binding.source == PORT_SOURCE_KEY

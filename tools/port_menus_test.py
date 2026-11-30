@@ -41,6 +41,12 @@ reads what it did from its log, its output and the WAV:
            its rows and values turned. Held: the page's pixels were given
            to the card (here SDL's texture) at its changes and not at every
            picture (the log's `pages:` line), and the music never stopped.
+  settings every row of every group of the settings menu stepped once
+           and back in a fight (the updater's two left alone), F11 pressed
+           in the menu first and Fullscreen stepped after it. Held: the
+           program went on; each row stepped has its line in the file,
+           which the program reads again with no line left unused; and
+           Fullscreen wrote off, from the window F11 made full.
 
 The disc image: --image, REBUSHIDO_RETAIL, or the .cue at the repository's
 root. Exits 1 if a case fails. The emulator is not used.
@@ -68,7 +74,10 @@ GAP_SECONDS = 0.1
 NO_CONTROLLERS = {'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_RAWINPUT': '0', 'SDL_XINPUT_ENABLED': '0',
                   'SDL_JOYSTICK_WGI': '0', 'SDL_DIRECTINPUT_ENABLED': '0', 'SDL_JOYSTICK_LINUX_CLASSIC': '0',
                   'SDL_JOYSTICK_DEVICE': ''}
-CASES = ['menu', 'pause', 'rule']
+CASES = ['menu', 'pause', 'rule', 'settings']
+# the settings menu's groups, in the menu's order (window.h, PORT_MENU_...)
+SETTINGS_GROUPS = ['GAME', 'WINDOW', 'REMASTER', 'CONTROLS', 'MODS', 'TRAINING', 'TOURNAMENT']
+SETTINGS_LEFT_ALONE = ('updates', 'update_channel')
 
 TOP = '''
 [[checkpoint]]
@@ -462,6 +471,97 @@ def case_pause(program, image, folder):
     return problems, said
 
 
+def menu_rows():
+    """The settings menu's groups, each the names of its rows in order,
+    from the one list of the settings (src/port/window/settings_list.h)
+    as the menu orders them: by rank, then by the list's order."""
+    text = open(os.path.join(ROOT, 'src', 'port', 'window', 'settings_list.h'), encoding='utf-8').read()
+    found = []
+    for m in re.finditer(r'PORT_SETTING(?:_CUSTOM)?\((.*?)\)\n\n', text, re.S):
+        menu = re.search(r'\.menu = PORT_MENU_(\w+)', m.group(1))
+        if menu and menu.group(1) != 'NONE':
+            rank = re.search(r'\.rank = (\d+)', m.group(1))
+            found.append((SETTINGS_GROUPS.index(menu.group(1)), int(rank.group(1)) if rank else 0, len(found),
+                          re.search(r'\.name = "([^"]+)"', m.group(1)).group(1)))
+    return [[name for g, _, _, name in sorted(found) if g == group] for group in range(len(SETTINGS_GROUPS))]
+
+
+def case_settings(program, image, folder):
+    """Every row of the settings menu stepped once each way in a fight
+    (what each does as it changes, port_WindowApplyChoice), and F11 in
+    the menu: the Fullscreen row then shows the window as it is and steps
+    from it."""
+    problems = []
+    said = []
+    groups = menu_rows()
+    window = SETTINGS_GROUPS.index('WINDOW')
+    # F11 (the window fills the screen), then Fullscreen stepped: from on
+    # to off, which is what the file is to say
+    keys = ['down'] * window + ['accept', 'f11', 'wait:5', 'right', 'back'] + ['up'] * window
+    for group, names in enumerate(groups):
+        keys += ['accept']
+        for name in names:
+            # (the updater's two would ask the network)
+            keys += ['down'] if name in SETTINGS_LEFT_ALONE else ['right', 'wait:2', 'left', 'down']
+        if SETTINGS_GROUPS[group] == 'CONTROLS':
+            # the rows of the choices done, Player 1's buttons: its first
+            # button bound to F2, which is the window's own and refused,
+            # then to Space
+            keys += ['accept', 'accept', 'key:F2', 'accept', 'key:Space', 'back']
+        keys += ['back', 'down']
+    cfg = os.path.join(folder, 'rebushido.cfg')
+    with open(cfg, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('fullscreen = off\nupdates = off\nfps = off\nnet_listen = local\nnet_portmap = off\n'
+                'net_lobby = 127.0.0.1:9\n')
+    log = os.path.join(folder, 'run.log')
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', **NO_CONTROLLERS)
+    cmd = [program, '--hidden', '--image', image, '--config', cfg, '--windowed', '--fast', '--no-cards',
+           '--log', log, '--fight', '0', 'kannuki', 'mikado', '--fight-cpu', '--frames', '1200',
+           '--menu-at', '700', '--menu-keys', ' '.join(keys)]
+    with open(os.path.join(folder, 'out.txt'), 'wb') as out, open(os.path.join(folder, 'err.txt'), 'wb') as err:
+        try:
+            code = subprocess.call(cmd, stdout=out, stderr=err, stdin=subprocess.DEVNULL, env=env,
+                                   timeout=RUN_SECONDS)
+        except subprocess.TimeoutExpired:
+            code = None
+    text = open(log, encoding='utf-8', errors='replace').read() if os.path.exists(log) else ''
+    errors = open(os.path.join(folder, 'err.txt'), encoding='utf-8', errors='replace').read()
+    if code != 0:
+        problems.append('the program ended %s' % code)
+    if 'settings menu: closed' not in text:
+        problems.append('the settings menu did not open and close')
+    if 'no such press' in errors:
+        problems.append('a press the menu does not know: %s' % re.findall(r'no such press: \S+', errors))
+    written = {}
+    for line in open(cfg, encoding='utf-8').read().splitlines():
+        if '=' in line and not line.lstrip().startswith('#'):
+            written[line.split('=')[0].strip()] = line.split('=', 1)[1].split('#')[0].strip()
+    if written.get('fullscreen') != 'off':
+        problems.append('after F11 in the menu, Fullscreen stepped to "%s", not off: the row did not show the '
+                        'window as it was' % written.get('fullscreen'))
+    bound = [key for key, value in written.items() if key.startswith('p1.')]
+    if [written[key] for key in bound] != ['key Space']:
+        problems.append('player 1\'s first button: the file says %s; wanted key Space alone (F2 refused)'
+                        % ['%s = %s' % (key, written[key]) for key in bound])
+    if 'F2 is the window\'s own key' not in errors:
+        problems.append('F2 was not refused as a button\'s key')
+    stepped = [name for names in groups for name in names if name not in SETTINGS_LEFT_ALONE]
+    missing = [name for name in stepped if name not in written]
+    if missing:
+        problems.append('rows stepped but not written to the file: %s' % ', '.join(missing))
+    # the file read back by the program: every line of it taken
+    proc = subprocess.run([program, '--hidden', '--image', image, '--config', cfg, '--fast', '--no-cards',
+                           '--no-log', '--frames', '1'], capture_output=True, text=True, errors='replace',
+                          stdin=subprocess.DEVNULL, env=env, timeout=RUN_SECONDS)
+    unused = [line for line in proc.stderr.splitlines() if 'is not used' in line]
+    if proc.returncode != 0 or unused:
+        problems.append('the file the menu wrote, read again: ended %s; %s' % (proc.returncode, unused[:3]))
+    if not problems:
+        said.append('%d rows of %d groups stepped and put back in a fight; the file read back whole; F11 then '
+                    'Fullscreen wrote off' % (len(stepped), len(groups)))
+    return problems, said
+
+
 def chunk_of(data, tag):
     """The bytes of a replay's chunk `tag`, or None (docs/PORT.md,
     "Replays": a tag, a size and the bytes, after the 12 of the head)."""
@@ -511,7 +611,7 @@ def main():
     for name in names:
         folder = os.path.join(WORK, name)
         os.makedirs(folder, exist_ok=True)
-        problems, said = {'menu': case_menu, 'pause': case_pause, 'rule': case_rule}[name](args.program, args.image, folder)
+        problems, said = {'menu': case_menu, 'pause': case_pause, 'rule': case_rule, 'settings': case_settings}[name](args.program, args.image, folder)
         for line in said:
             print('port_menus: %s: %s' % (name, line), flush=True)
         if problems:

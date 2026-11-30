@@ -41,6 +41,7 @@
 #endif
 
 #include "port_host.h"
+#include "port_disc.h"
 #include "film.h"
 #include "port_mods.h"
 #include "port_net.h"
@@ -228,7 +229,7 @@ static const char g_port_window_usage_end[] =
     "log), --menu-at N[,N...] (what F1 does, at those blanks),\n"
     "--menu-keys WORDS (presses in the settings menu, one a picture: up,\n"
     "down, left, right, accept, back, close, clear, key:NAME, pad:NAME,\n"
-    "shot, wait:N), --menu-shots FOLDER (where shot keeps the window),\n"
+    "f11, shot, wait:N), --menu-shots FOLDER (where shot keeps the window),\n"
     "--online-at N (the online pages opened at blank N, as Online Play\n"
     "opens them), --online-keys WORDS (presses on them: up, down, left,\n"
     "right, accept, back, delete, shift, done, type:TEXT, shot, wait:N,\n"
@@ -327,12 +328,33 @@ static s32 port_EndsWith(const char *name, const char *ending) {
            SDL_strcasecmp(name + length - ending_length, ending) == 0;
 }
 
-/* The first file of a folder, by name, that ends so: 1 and its path. */
-static s32 port_FindFileEnding(
-    const char *folder, const char *ending, char *path, size_t room) {
+static s32 port_SectorsOfCue(const char *path, char *sectors, size_t room);
+
+/* Whether a cue sheet beside the program names a file that is there: one
+ * left beside it from another image, whose .bin is gone, is passed over
+ * for one that can be played. */
+static s32 port_CueIsWhole(const char *folder, const char *name) {
+    char path[PATH_BYTES_MAX];
+    char sectors[PATH_BYTES_MAX];
+    FILE *file;
+
+    snprintf(path, sizeof(path), "%s%s", folder, name);
+    if (!port_SectorsOfCue(path, sectors, sizeof(sectors)) ||
+        (file = fopen(sectors, "rb")) == NULL) {
+        return FALSE;
+    }
+    fclose(file);
+    return TRUE;
+}
+
+/* The first file of a folder, by name, that ends so (a cue sheet, where
+ * `whole`, only if its file of sectors is there): 1 and its path. */
+static s32 port_FindFileEnding(const char *folder, const char *ending,
+                               s32 whole, char *path, size_t room) {
     char best[PATH_BYTES_MAX];
     DIR *listing = opendir(folder[0] != 0 ? folder : ".");
     struct dirent *entry;
+    s32 is_cue = whole && strcmp(ending, ".cue") == 0;
 
     best[0] = 0;
     if (listing == NULL) {
@@ -341,7 +363,8 @@ static s32 port_FindFileEnding(
     while ((entry = readdir(listing)) != NULL) {
         if (port_EndsWith(entry->d_name, ending) &&
             strlen(entry->d_name) < sizeof(best) &&
-            (best[0] == 0 || strcmp(entry->d_name, best) < 0)) {
+            (best[0] == 0 || strcmp(entry->d_name, best) < 0) &&
+            (!is_cue || port_CueIsWhole(folder, entry->d_name))) {
             strcpy(best, entry->d_name);
         }
     }
@@ -391,10 +414,20 @@ static s32 port_AskForImage(char *path, size_t room) {
 static const char *port_FindImage(const char *beside) {
     static char path[PATH_BYTES_MAX];
 
-    if (port_FindFileEnding(beside, ".cue", path, sizeof(path)) ||
-        port_FindFileEnding(beside, ".bin", path, sizeof(path))) {
+    if (port_FindFileEnding(beside, ".cue", TRUE, path, sizeof(path)) ||
+        port_FindFileEnding(beside, ".bin", TRUE, path, sizeof(path))) {
         port_Say("the disc image beside the program: %s", path);
         return path;
+    }
+    if (port_FindFileEnding(beside, ".cue", FALSE, path, sizeof(path))) {
+        char sectors[PATH_BYTES_MAX];
+
+        /* a cue sheet whose .bin was renamed or moved */
+        if (port_SectorsOfCue(path, sectors, sizeof(sectors))) {
+            port_Say("%s names %s, which is not there", path, sectors);
+        } else {
+            port_Say("%s names no file of the disc's sectors", path);
+        }
     }
     if (port_AskForImage(path, sizeof(path))) {
         return path;
@@ -454,13 +487,10 @@ static void port_NoteImageFile(const char *path) {
 }
 
 /* Where the image is a cue sheet, the file of sectors its first FILE line
- * names, beside it, into `sectors`: FALSE if there is none. */
+ * names, as the disc's reader finds it (port_FindCueImage), into
+ * `sectors`: FALSE if there is none. */
 static s32 port_SectorsOfCue(const char *path, char *sectors, size_t room) {
     char text[CUE_BYTES_MAX + 1];
-    const char *name;
-    const char *end;
-    const char *cut = path;
-    const char *at;
     FILE *file;
     size_t got;
 
@@ -470,21 +500,7 @@ static s32 port_SectorsOfCue(const char *path, char *sectors, size_t room) {
     got = fread(text, 1, CUE_BYTES_MAX, file);
     fclose(file);
     text[got] = 0;
-    name = strstr(text, "FILE \"");
-    end = name != NULL ? strchr(name + 6, '"') : NULL;
-    if (end == NULL) {
-        return FALSE;
-    }
-    name += 6;
-    /* the cue sheet's folder, then the name */
-    for (at = path; *at != 0; at++) {
-        if (*at == '/' || *at == '\\') {
-            cut = at + 1;
-        }
-    }
-    snprintf(sectors, room, "%.*s%.*s", (int)(cut - path), path,
-             (int)(end - name), name);
-    return TRUE;
+    return port_FindCueImage(path, text, sectors, (u32)room);
 }
 
 /* The image named, and, where that is a cue sheet, its file of sectors. */

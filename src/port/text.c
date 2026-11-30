@@ -89,6 +89,11 @@ s32 port_ParseNumber(const char *text, s32 *value) {
         if (digit >= base) {
             return 0;
         }
+        /* a number past 32 bits is none, not one wrapped round to
+         * something else (a mod's `order = 99999999999999999999`) */
+        if (total > (0xFFFFFFFFU - digit) / base) {
+            return 0;
+        }
         total = total * base + digit;
     }
     *value = negative ? -(s32)total : (s32)total;

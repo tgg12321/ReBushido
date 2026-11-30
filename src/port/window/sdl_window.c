@@ -465,8 +465,17 @@ s32 port_LookUpName(s32 source, const char *name) {
     case PORT_SOURCE_KEY: {
         SDL_Scancode code = SDL_GetScancodeFromName(name);
 
-        if (code == SDL_SCANCODE_ESCAPE) {
-            /* the window's own: pause and back (port_EscapeButton) */
+        if (code == SDL_SCANCODE_ESCAPE || code == SDL_SCANCODE_F1 ||
+            code == SDL_SCANCODE_F2 || code == SDL_SCANCODE_F3 ||
+            code == SDL_SCANCODE_F4 || code == SDL_SCANCODE_F5 ||
+            code == SDL_SCANCODE_F9 || code == SDL_SCANCODE_F11 ||
+            code == SDL_SCANCODE_F12) {
+            /* the window's own, taken before any pad sees them
+             * (port_TakeKey, port_TheatreWindowEvent): Escape, pause and
+             * back (port_EscapeButton); F1 the menu, F2 the picture, F3
+             * the counter, F4 photo mode, F5 a resync, F9 a report, F11
+             * the full screen, F12 a picture. A pad's button bound to one
+             * would never be pressed. */
             return PORT_NAME_RESERVED;
         }
         return code == SDL_SCANCODE_UNKNOWN ? -1 : (s32)code;
@@ -917,6 +926,10 @@ static void port_AttachTestControllers(void) {
 
 static void port_SetFullscreen(s32 on) {
     g_port_is_fullscreen = on;
+    /* F11 and Alt+Enter too: the settings menu's Fullscreen row shows
+     * what the window is, and steps from it (the file is written only
+     * where the menu changes the row) */
+    g_port_settings.is_fullscreen = on;
     SDL_SetWindowFullscreen(
         g_port_window, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
     SDL_ShowCursor(on ? SDL_DISABLE : SDL_ENABLE);

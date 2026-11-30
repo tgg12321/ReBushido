@@ -48,6 +48,12 @@ typedef struct PortDisc {
  * with it, in words. */
 extern const char *port_OpenDisc(PortDisc *disc, const char *path);
 extern void port_CloseDisc(PortDisc *disc);
+/* The file of sectors the cue sheet `cue` (its text; `cue_path` where it
+ * is) names, into `image_path`: its first FILE line's name, quoted or
+ * not, beside the cue sheet unless it is a whole path. 0 if there is no
+ * such line or no room. */
+extern s32 port_FindCueImage(
+    const char *cue_path, const char *cue, char *image_path, u32 room);
 
 /* The raw sector `sector` (0 is the disc's first, at 00:02:00) into
  * `raw`, PORT_DISC_SECTOR_BYTES of it, checked for its sync and its own
