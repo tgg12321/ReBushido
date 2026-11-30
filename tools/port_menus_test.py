@@ -47,6 +47,9 @@ reads what it did from its log, its output and the WAV:
            program went on; each row stepped has its line in the file,
            which the program reads again with no line left unused; and
            Fullscreen wrote off, from the window F11 made full.
+  folder   the program copied into a folder whose name has an accent,
+           with a cue sheet naming the disc by its whole path and a
+           settings file. Held: both are found and read.
 
 The disc image: --image, REBUSHIDO_RETAIL, or the .cue at the repository's
 root. Exits 1 if a case fails. The emulator is not used.
@@ -55,6 +58,7 @@ import argparse
 import glob
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -74,7 +78,7 @@ GAP_SECONDS = 0.1
 NO_CONTROLLERS = {'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_RAWINPUT': '0', 'SDL_XINPUT_ENABLED': '0',
                   'SDL_JOYSTICK_WGI': '0', 'SDL_DIRECTINPUT_ENABLED': '0', 'SDL_JOYSTICK_LINUX_CLASSIC': '0',
                   'SDL_JOYSTICK_DEVICE': ''}
-CASES = ['menu', 'pause', 'rule', 'settings']
+CASES = ['menu', 'pause', 'rule', 'settings', 'folder']
 # the settings menu's groups, in the menu's order (window.h, PORT_MENU_...)
 SETTINGS_GROUPS = ['GAME', 'WINDOW', 'REMASTER', 'CONTROLS', 'MODS', 'TRAINING', 'TOURNAMENT']
 SETTINGS_LEFT_ALONE = ('updates', 'update_channel')
@@ -563,6 +567,53 @@ def case_settings(program, image, folder):
     return problems, said
 
 
+def case_folder(program, image, folder):
+    """The program as a player unpacks it: in a folder whose name has an
+    accent, with a cue sheet beside it naming the disc's sectors by their
+    whole path, unquoted where it can be, and a settings file. Held: the
+    image beside it and the settings file are found and read (on Windows
+    the program's folder was UTF-8 where the system's calls take the
+    code page, and neither was)."""
+    problems = []
+    said = []
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)  # (this case's own, under build/tests/port_menus/)
+    place = os.path.join(folder, 'José ReBushido')
+    os.makedirs(place)
+    beside = os.path.dirname(program)
+    names = [os.path.basename(program)] + [n for n in os.listdir(beside) if n.lower().endswith('.dll')]
+    for name in names:
+        shutil.copy(os.path.join(beside, name), place)
+    sectors = os.path.join(os.path.dirname(os.path.abspath(image)), playtest_bin_of(image))
+    with open(os.path.join(place, 'game.cue'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('FILE "%s" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n' % sectors)
+    with open(os.path.join(place, 'rebushido.cfg'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('fullscreen = off\nupdates = off\nfps = off\n')
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', **NO_CONTROLLERS)
+    proc = subprocess.run([os.path.join(place, os.path.basename(program)), '--hidden', '--fast', '--no-cards',
+                           '--graphics', 'original', '--frames', '300'], cwd=folder, capture_output=True,
+                          stdin=subprocess.DEVNULL, env=env, timeout=RUN_SECONDS)
+    errors = proc.stderr.decode('utf-8', 'replace')
+    if proc.returncode != 0:
+        problems.append('the program ended %s: %s' % (proc.returncode, errors.strip().splitlines()[-3:]))
+    if 'the disc image beside the program' not in errors:
+        problems.append('the image beside the program was not found')
+    if not re.search(r'settings: .*rebushido\.cfg', errors):
+        problems.append('the settings file beside the program was not read')
+    if not problems:
+        said.append('in "%s": the image (its cue naming the sectors by their whole path) and the settings read'
+                    % os.path.basename(place))
+    shutil.rmtree(folder)
+    return problems, said
+
+
+def playtest_bin_of(cue):
+    """The name the cue sheet gives its sectors."""
+    with open(cue, encoding='utf-8', errors='replace') as f:
+        m = re.search(r'FILE\s+"([^"]+)"', f.read())
+    return m.group(1) if m else os.path.splitext(os.path.basename(cue))[0] + '.bin'
+
+
 def chunk_of(data, tag):
     """The bytes of a replay's chunk `tag`, or None (docs/PORT.md,
     "Replays": a tag, a size and the bytes, after the 12 of the head)."""
@@ -612,7 +663,7 @@ def main():
     for name in names:
         folder = os.path.join(WORK, name)
         os.makedirs(folder, exist_ok=True)
-        problems, said = {'menu': case_menu, 'pause': case_pause, 'rule': case_rule, 'settings': case_settings}[name](args.program, args.image, folder)
+        problems, said = {'menu': case_menu, 'pause': case_pause, 'rule': case_rule, 'settings': case_settings, 'folder': case_folder}[name](args.program, args.image, folder)
         for line in said:
             print('port_menus: %s: %s' % (name, line), flush=True)
         if problems:

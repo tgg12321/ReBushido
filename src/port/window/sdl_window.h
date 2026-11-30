@@ -357,6 +357,11 @@ extern void port_ExportGetView(PortExportView *view);
 /* The program's own path, the disc image it runs, and the word after
  * `option` on its command line, or NULL (sdl_main.c). */
 extern const char *port_GetProgramPath(void);
+/* The program's folder with its separator at the end, to SDL_free: SDL's
+ * base path, but on Windows in the PC's own code page, which the system
+ * calls the program makes (fopen, CreateFileA, opendir) take, where SDL's
+ * is UTF-8 and nothing in a folder named with an accent was found. */
+extern char *port_ProgramFolder(void);
 extern const char *port_GetImagePath(void);
 extern const char *port_GetCommandWord(const char *option);
 

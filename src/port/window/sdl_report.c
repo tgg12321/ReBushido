@@ -192,7 +192,7 @@ s32 port_ReportFolder(char *out, u32 room) {
         snprintf(logs, sizeof(logs), "%.*s",
                  slash != NULL ? (int)(slash - log) : 0, log);
     } else {
-        char *base = SDL_GetBasePath();
+        char *base = port_ProgramFolder();
 
         snprintf(logs, sizeof(logs), "%slogs", base != NULL ? base : "");
         SDL_free(base);

@@ -1990,7 +1990,7 @@ static void port_MakeReport(void) {
 static void port_WriteShot(void) {
     char path[PATH_BYTES_MAX];
     char folder[PATH_BYTES_MAX];
-    char *base = SDL_GetBasePath();
+    char *base = port_ProgramFolder();
     const char *beside = base != NULL ? base : "";
     time_t now = time(NULL);
     const struct tm *when = localtime(&now);
@@ -2047,7 +2047,7 @@ s32 port_WriteWindowStill(
     s32 window_h = 0;
 
     if (path == NULL) {
-        char *base = SDL_GetBasePath();
+        char *base = port_ProgramFolder();
         time_t now = time(NULL);
         const struct tm *when = localtime(&now);
 

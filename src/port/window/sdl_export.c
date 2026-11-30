@@ -385,7 +385,7 @@ void port_ExportGetView(PortExportView *view) {
  * .mp4 where Windows can make one and an .avi elsewhere, or a .gif; a
  * clip's with its frames. */
 static void port_ExportOut(const char *name, s32 kind, const char *clip) {
-    char *base = SDL_GetBasePath();
+    char *base = port_ProgramFolder();
     char stem[PORT_REPLAY_NAME_BYTES];
     char *dot;
 

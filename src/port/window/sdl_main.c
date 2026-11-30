@@ -901,6 +901,25 @@ static char *port_OwnPath(char *typed) {
     return typed;
 }
 
+char *port_ProgramFolder(void) {
+#if defined(_WIN32)
+    char path[PATH_BYTES_MAX];
+    DWORD length = GetModuleFileNameA(NULL, path, sizeof(path));
+
+    if (length != 0 && length < sizeof(path)) {
+        while (
+            length > 0 && path[length - 1] != '\\' && path[length - 1] != '/') {
+            length--;
+        }
+        if (length > 0) {
+            path[length] = 0;
+            return SDL_strdup(path);
+        }
+    }
+#endif
+    return SDL_GetBasePath();
+}
+
 static s32 port_ChooseWord(
     const char *option, const char *word, const char *first, const char *second,
     const char *third) {
@@ -975,7 +994,7 @@ int main(int argc, char **argv) {
      * driver or anything of the C library's can take one of them
      * (port_host.h) */
     port_MapFixedMemory();
-    base = SDL_GetBasePath();
+    base = port_ProgramFolder();
     beside = base != NULL ? base : "";
     SDL_SetMainReady();
     options->tap_every = 1;
