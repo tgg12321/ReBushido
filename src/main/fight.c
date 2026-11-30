@@ -200,8 +200,19 @@ static void story_HenchmanShout(void) {
             sound = SND_FIGHTER_COUNT + SND_FIGHTER_SHOUT_B;
         }
     }
+#if RB_PORT
+    /* The original reaches the second fighter's place from the first's
+     * character by the console's layout, 0x536 bytes on; the 64-bit port's
+     * Fighter is larger (its pointers are eight bytes), so that offset
+     * lands elsewhere among the fighters' members and the shout was
+     * placed millions away, which once in Jo's story with the
+     * broadsword sent snd_PlayAt's square root out of its table (PORT.md,
+     * "64 bits"). */
+    snd_PlayAt(sound, &g_fighters[1].world_pos.x);
+#else
     /* FAKE: &g_fighters[1].world_pos.x */
     snd_PlayAt(sound, (s32 *)((u8 *)character + 0x536));
+#endif
 }
 
 /* ---- when a fighter has fallen ---- */

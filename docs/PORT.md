@@ -13446,7 +13446,9 @@ Three things are then left, and each has one form in the source.
 
 3. **A structure that is only ever the program's own** (declared as a
    variable or a local, never laid over anything, with no size or offset
-   written as a number) keeps ordinary pointers and simply grows.
+   written as a number: the one there was, in `story_HenchmanShout`, is
+   under `#if RB_PORT`, "What it found") keeps ordinary pointers and
+   simply grows.
    `Fighter` is the largest. Each such structure is listed, with why it
    may grow, in `config/port_layout.txt`: 25 of the game's and Sony's.
 
@@ -13575,6 +13577,26 @@ been in the 64-bit one, each found by a tool or by a comparison:
   at random, stopped on it as a 64-bit program.
 - *A word of the scratchpad that holds an address*: the mesh cursor and
   the tiles' three, written as 8 bytes over the word after each.
+- *An offset written as a number into a structure that grows*
+  (2026-11-29): `story_HenchmanShout` (`fight.c`) places a henchman's
+  shout at the second fighter's place, which the original reaches as
+  0x536 bytes on from the first fighter's character, a stand-in that
+  matches (`FAKES.md`). That is the PlayStation's and the 32-bit port's
+  layout; in the 64-bit port's larger `Fighter` it is other words of the
+  fighters, so every shout of a story's henchmen was placed at x 255,
+  y about 67,000,000, z 1 and heard from nowhere near. The square of
+  that distance overflows, and in Jo's story with the broadsword the
+  one at fight 15 (blank 6463) came out with its top bit set: the GTE
+  counts leading ones there, the square root's index was 0xFFFDA3, and
+  the port stopped on a SIGSEGV in `snd_PlayAt`. The port names
+  `&g_fighters[1].world_pos` (`#if RB_PORT`); the PlayStation's line is
+  unchanged. Found by a story run of every fighter with every weapon
+  (`tools/port_art.py`'s tours with the weapon written); the emulator
+  and the 32-bit port played that run to its ending, and afterwards the
+  64-bit port gave the same 535 sounds at the same places as the 32-bit
+  one, and all 102 stories reached their endings. The play test
+  `jo_story` holds that run. No other offset written as a number points
+  into a structure of `config/port_layout.txt`.
 - *The tests' own*: the play tests read the fighters at the
   PlayStation's offsets, which are not the 64-bit port's ("What is
   proved"); a host test hands the game the address of a local, which in
