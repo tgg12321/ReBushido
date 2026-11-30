@@ -594,6 +594,21 @@ def values():
                 stance_strikes=fight_presses(rounds=24, every=80, pattern=[
                     (0, 'SQUARE'), (20, 'RIGHT hold 20f'), (45, 'CIRCLE'), (60, 'CROSS')]))
 
+# The guard's look must not change what is heard (the fight run on
+# unseen leaves the sound chip, the remastered mix and the music where
+# they were): train_guard_far's blows, none of which the dummy guards,
+# with the dummy guarding and standing, run ahead a frame and the sound
+# remastered as a player hears it, give the same trace and the same
+# sound, sample for sample (--wav).
+SOUND = GUARD_FAR.split('\n[[checkpoint]]\nname = "let_by"')[0] + '''
+[[checkpoint]]
+name = "swung"
+after = 600
+shot = false
+'''
+SOUND_ARGS = ['--sound', 'remastered', '--run-ahead', '1']
+SOUND_PLANS = ('train_sound_guard', 'train_sound_stand')
+
 
 PLANS = [
     ('train', TRAIN, RB_ARGS + ['--match', 'single']),
@@ -609,6 +624,8 @@ PLANS = [
     ('train_dirt', DIRT, RB_ARGS + ['--match', 'single']),
     ('train_playback', PLAYBACK.replace('%(record_stop)s', '%(record_stop_short)s'),
      RB_ARGS + ['--match', 'single', '--training-dummy', 'playback']),
+    ('train_sound_guard', SOUND, RB_ARGS + ['--match', 'single', '--training-dummy', 'guard'] + SOUND_ARGS),
+    ('train_sound_stand', SOUND, RB_ARGS + ['--match', 'single', '--training-dummy', 'stand'] + SOUND_ARGS),
 ]
 
 
@@ -678,6 +695,33 @@ LOOK_LINE = re.compile(r'training: the guard looked ahead at (\d+) blows: (\d+) 
 ROLLED_BACK = ('train', 'train_guard', 'train_guard_thrown')
 
 
+def check_sound(report, out, traces):
+    """The guard's looks ahead changed nothing of the fight nor of what
+    is heard (SOUND)."""
+    guard, stand = SOUND_PLANS
+    with open(os.path.join(out, '%s-log64.txt' % guard), encoding='utf-8', errors='replace') as f:
+        found = LOOK_LINE.search(f.read())
+    report.check(found is not None and int(found.group(1)) >= 4,
+                 '%s: the guard looked ahead at the blows (%s)' % (guard, found.group(1) if found else 'no looks'))
+    def fight(trace):
+        # the checkpoints where they were reached (their values hold the
+        # guard's own counts and the dummy's setting), and every press of
+        # the sound chip's keys; not the wav's own name
+        return [' '.join(line.split()[:3]) if line.startswith('cp ') else line
+                for line in trace.splitlines() if not line.startswith('sound wav ')]
+
+    report.check(fight(traces[guard]) == fight(traces[stand]),
+                 '%s: the same fight and the same keys of the sound chip as %s' % (guard, stand))
+    wavs = []
+    for name in SOUND_PLANS:
+        path = os.path.join(out, name + '.wav')
+        with open(path, 'rb') as f:
+            wavs.append(f.read())
+    report.check(len(wavs[0]) > 44 * 1000 and wavs[0] == wavs[1],
+                 '%s: the same sound as %s, sample for sample (%d and %d bytes)'
+                 % (guard, stand, len(wavs[0]), len(wavs[1])))
+
+
 def check_looks(report, out, name, bits):
     """The guard looked ahead at the plan's blows, and saw where they went."""
     with open(os.path.join(out, '%s-log%d.txt' % (name, bits)), encoding='utf-8', errors='replace') as f:
@@ -705,7 +749,7 @@ def main(argv):
     parser.add_argument('--only', nargs='*',
                         help='the plans to run (train, train_guard, train_guard_stand, train_pole, '
                              'train_two_swords, train_gun, train_guard_far, train_thrown, train_guard_thrown, '
-                             'train_guard_thrown_far, train_dirt, train_playback)')
+                             'train_guard_thrown_far, train_dirt, train_playback, train_sound_guard, train_sound_stand)')
     parser.add_argument('--rollback', action='store_true',
                         help='train, train_guard and train_guard_thrown through tools/port_rollback.py '
                              'instead, rolled back '
@@ -716,6 +760,7 @@ def main(argv):
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
     vals = dict(values(), record_stop_short=chord('fight+60f', 'CROSS'))
+    sounds = {}
     plans = PLANS
     if args.only:
         plans = [plan for plan in plans if plan[0] in args.only]
@@ -734,9 +779,15 @@ def main(argv):
         if name == 'train_guard_stand' and 'answered' not in vals:
             report.check(False, 'train_guard_stand: train_guard run first, for the frame its guard answered at')
             continue
+        if name in SOUND_PLANS:
+            extra = extra + ['--wav', os.path.join(out, name + '.wav')]
         traces = run_plan(playtest, report, out, name, text % vals, extra, args.shots)
         if traces is None:
             return 1
+        if name in SOUND_PLANS:
+            sounds[name] = traces[64]
+            if len(sounds) == len(SOUND_PLANS):
+                check_sound(report, out, sounds)
         if name == 'train':
             for bits in (64, 32):
                 check_train(report, reached(out, name, bits, traces[bits]))

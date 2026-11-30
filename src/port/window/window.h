@@ -597,6 +597,10 @@ extern void port_WeaponPickChoose(s32 side);
 extern void port_TrainingCanvasChoose(s32 which);
 extern s32 port_TrainingPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box);
+/* The size of the pixels port_TrainingPixels last gave, where it differs
+ * from the box it gave them for: the hit areas, drawn smaller and shown
+ * smoothed to the box. */
+extern void port_TrainingPixelsSize(s32 *w, s32 *h);
 extern s32 port_WeaponPickPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box);
 /* "Single fight", "Stock N", "First to N" or "Crew N" into `out`. */

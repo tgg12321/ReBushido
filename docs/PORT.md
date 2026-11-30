@@ -11366,6 +11366,20 @@ picture is wider. It is drawn over either picture, the software one and
 the remastered one alike, and not over the pause menu. With run-ahead the
 areas are those of the last frame computed.
 
+What the canvases cost is the window's thread's, each frame of the fight
+(2026-11-30: a fight of training ran at 10 to 13 frames a second at 2560
+by 1440 and its sound ran out, the window's thread 25 to 40 ms a blank,
+nearly all of it the hit areas; the guard's looks ahead, on the step's
+thread, were not it). So the areas are drawn at no more than 720 lines
+(`AREAS_LINES_MOST`) and shown smoothed to their box
+(`port_TrainingPixelsSize`), their box no larger than what the window
+can show; a disc, a line or a ring takes a square root only for the
+pixels of its edge, a line and a triangle visit only the pixels near
+them on each row, and a colour laid over the one under it is mixed once
+for a run of like pixels; and a column of presses is drawn whole only
+when a press comes or goes, the newest line's count of frames, which goes
+up each frame a press is held, laid alone over the rest kept.
+
 **The settings.** Six entries of `settings_list.h`, the settings menu's
 sixth group, *Training* (`PORT_MENU_TRAINING`; the menu holds 80 now);
 `port_WindowApplyChoice` hands a change of any `training_` setting to
@@ -11409,7 +11423,15 @@ before he throws: the look sees it fall short, the dummy lets it by
 (`thrown_let_by` each frame of its flight, no press); `train_dirt`, a
 handful of dirt on loose ground (the stage page's third), its reach noted
 for the frames of its flight; `train_playback`, a recording
-of 30 frames played round and round by itself. The `train` and
+of 30 frames played round and round by itself; `train_sound_guard` and
+`train_sound_stand`, `train_guard_far`'s blows (none guarded) with the
+dummy guarding and standing, run ahead a frame with the sound
+remastered: the same keys of the sound chip and the same `--wav`, sample
+for sample, so the looks ahead change nothing that is heard. Its time is
+held by `tools/port_bench.py`'s cases `ra1-training` and
+`ra1-training-guard` (the dummy standing and guarding, the input display
+and the hit areas on), whose window's thread and step's thread the
+budget holds as a fight's. The `train` and
 `train_guard` plans run with `--run-ahead 2` print the same trace as
 without (the hit areas' own values apart in `train`, which are the
 picture's, of the last frame computed), its moments kept and put back and

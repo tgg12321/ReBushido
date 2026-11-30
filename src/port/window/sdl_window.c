@@ -2440,6 +2440,8 @@ static void port_DrawOverlay(PortOverlay *overlay, PortOverlayPixels make) {
     SDL_Rect where;
     s32 window_w = 0;
     s32 window_h = 0;
+    s32 pixels_w;
+    s32 pixels_h;
 
     port_WindowSize(&window_w, &window_h);
     port_GetLookArea(&area);
@@ -2450,11 +2452,20 @@ static void port_DrawOverlay(PortOverlay *overlay, PortOverlayPixels make) {
     where.y = area.y + box.y;
     where.w = box.w;
     where.h = box.h;
+    pixels_w = box.w;
+    pixels_h = box.h;
+    if (make == port_TrainingPixels) {
+        /* the hit areas are drawn smaller, and shown smoothed */
+        port_TrainingPixelsSize(&pixels_w, &pixels_h);
+    }
     if (g_port_has_gl) {
-        port_GlShowPixels(pixels, box.w, box.h, window_w, window_h, where.x,
-                          where.y, where.w, where.h, FALSE, TRUE);
+        port_GlShowPixels(
+            pixels, pixels_w, pixels_h, window_w, window_h, where.x, where.y,
+            where.w, where.h, pixels_w != box.w || pixels_h != box.h, TRUE);
         return;
     }
+    box.w = pixels_w;
+    box.h = pixels_h;
     if (overlay->texture == NULL || overlay->w != box.w ||
         overlay->h != box.h) {
         if (overlay->texture != NULL) {

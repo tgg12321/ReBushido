@@ -107,6 +107,14 @@
 #define COLOR_DIRT_FILL 0x28E0B070U
 /* the room round the areas' box, in the game's places */
 #define AREA_MARGIN 8
+/* The hit areas are drawn at no more than this many lines of the window
+ * and shown smoothed to the look area's size: a picture as tall as the
+ * window's 1440 lines is four times the pixels to draw and to hand to the
+ * card each frame of the fight, for soft discs and lines that look the
+ * same (2026-11-30: 25 to 40 ms a blank at 2560 by 1440). */
+#define AREAS_LINES_MOST 720
+/* ... in a canvas whose sides are a whole number of these pixels */
+#define AREAS_SIZE_STEP 128
 
 typedef struct {
     s32 drawn;
@@ -116,6 +124,15 @@ typedef struct {
     u32 *pixels;
     u32 room;
     PortRect box;
+    /* a column of the input display but for its newest line's count of
+     * frames, which goes up each frame the press is held: what the column
+     * is drawn from again while only that count changes */
+    u32 *base;
+    u32 base_key;
+    s32 has_base;
+    s32 base_w;
+    s32 base_h;
+    PortRect base_box;
 } TrainingCanvas;
 
 /* The two columns and the line of what training does. */
@@ -126,6 +143,16 @@ static TrainingCanvas g_training_canvases[CANVASES];
 static TrainingCanvas *g_canvas;
 static s32 g_training_now;
 static s32 g_training_font_ok;
+/* the size of the pixels port_TrainingPixels last gave
+ * (port_TrainingPixelsSize) */
+static s32 g_training_pixels_w;
+static s32 g_training_pixels_h;
+
+/* What of a column is drawn: all of it, all but the newest line's count of
+ * frames, or that count alone. */
+enum { COLUMN_ALL, COLUMN_BASE, COLUMN_COUNT };
+
+static s32 g_training_column_part;
 
 /* ---- places and shapes ---- */
 
@@ -137,15 +164,82 @@ static s32 port_TrainingY(s32 y) {
     return y * g_canvas->area_h / GAME_H - g_canvas->box.y;
 }
 
-/* A pixel's colour laid over what is there by `cover` (0 to 1). */
+/* The last pixel laid over another (port_TrainingDot): an area is one
+ * colour over the few that are under it, so that most of its pixels are a
+ * mix made before. */
+static u32 g_training_mix_under;
+static u32 g_training_mix_color;
+static u32 g_training_mix_out;
+
+/* A pixel's colour laid over what is there by `cover` (0 to 1), as
+ * port_FillRect lays it. */
 static void port_TrainingDot(s32 x, s32 y, u32 color, float cover) {
     u32 alpha = (u32)((float)(color >> 24) * cover);
+    u32 *pixel;
 
-    if (alpha == 0) {
+    if (alpha == 0 || x < 0 || y < 0 || x >= g_canvas->box.w ||
+        y >= g_canvas->box.h) {
         return;
     }
-    port_FillRect(g_canvas->pixels, g_canvas->box.w, g_canvas->box.h, x, y, 1,
-                  1, (alpha << 24) | (color & 0xFFFFFFU));
+    color = (alpha << 24) | (color & 0xFFFFFFU);
+    pixel = &g_canvas->pixels[y * g_canvas->box.w + x];
+    if (*pixel == 0) {
+        /* over nothing, the colour itself */
+        *pixel = color;
+        return;
+    }
+    if (*pixel == g_training_mix_under && color == g_training_mix_color) {
+        *pixel = g_training_mix_out;
+        return;
+    }
+    g_training_mix_under = *pixel;
+    g_training_mix_color = color;
+    port_FillRect(pixel, 1, 1, 0, 0, 1, 1, color);
+    g_training_mix_out = *pixel;
+}
+
+/* The square root of `d2` (at least 1) as match_page.c takes its own. */
+static float port_TrainingRoot(float d2) {
+    float d = d2 > 1.0f ? d2 : 1.0f;
+    s32 k;
+
+    for (k = 0; k < 10; k++) {
+        d = 0.5f * (d + d2 / d);
+    }
+    return d;
+}
+
+/* A pixel of a line (port_TrainingLine): covered by how near its middle
+ * is to the line. */
+static void port_TrainingLinePixel(
+    s32 x, s32 y, float x0, float y0, float dx, float dy, float length2,
+    float half, u32 color) {
+    float px = (float)x + 0.5f - x0;
+    float py = (float)y + 0.5f - y0;
+    float along = length2 > 0.0f ? (px * dx + py * dy) / length2 : 0.0f;
+    float ex;
+    float ey;
+    float d2;
+    float d;
+    float cover;
+
+    along = along < 0.0f ? 0.0f : along > 1.0f ? 1.0f : along;
+    ex = px - along * dx;
+    ey = py - along * dy;
+    d2 = ex * ex + ey * ey;
+    /* well outside, or well inside: no root to take */
+    if (d2 >= (half + 0.5f) * (half + 0.5f) && d2 >= (half + 0.5f)) {
+        return;
+    }
+    if (half >= 1.5f && d2 <= (half - 0.5f) * (half - 0.5f)) {
+        port_TrainingDot(x, y, color, 1.0f);
+        return;
+    }
+    d = d2 < 1.0f ? d2 : port_TrainingRoot(d2);
+    cover = half + 0.5f - d;
+    if (cover > 0.0f) {
+        port_TrainingDot(x, y, color, cover > 1.0f ? 1.0f : cover);
+    }
 }
 
 /* A line of the window's pixels from (x0, y0) to (x1, y1), `width` wide,
@@ -156,6 +250,13 @@ static void port_TrainingLine(
     float dy = y1 - y0;
     float length2 = dx * dx + dy * dy;
     float half = width / 2.0f;
+    float ax = dx < 0.0f ? -dx : dx;
+    float ay = dy < 0.0f ? -dy : dy;
+    /* the band about the line a row (or a column) of it crosses, as far
+     * on either side of where the line crosses as a pixel can be covered */
+    float band =
+        (half + 1.5f) * (length2 > 0.0f ? port_TrainingRoot(length2) : 1.0f) /
+        (ax > ay ? (ax > 0.0f ? ax : 1.0f) : (ay > 0.0f ? ay : 1.0f));
     s32 left = (s32)((x0 < x1 ? x0 : x1) - half - 1.0f);
     s32 right = (s32)((x0 > x1 ? x0 : x1) + half + 1.0f);
     s32 top = (s32)((y0 < y1 ? y0 : y1) - half - 1.0f);
@@ -163,34 +264,33 @@ static void port_TrainingLine(
     s32 x;
     s32 y;
 
-    for (y = top; y <= bottom; y++) {
-        for (x = left; x <= right; x++) {
-            float px = (float)x + 0.5f - x0;
-            float py = (float)y + 0.5f - y0;
-            float along = length2 > 0.0f ? (px * dx + py * dy) / length2 : 0.0f;
-            float ex;
-            float ey;
-            float d2;
-            float d;
-            float cover;
-            s32 k;
+    /* the canvas's pixels alone */
+    left = left < 0 ? 0 : left;
+    top = top < 0 ? 0 : top;
+    right = right >= g_canvas->box.w ? g_canvas->box.w - 1 : right;
+    bottom = bottom >= g_canvas->box.h ? g_canvas->box.h - 1 : bottom;
+    if (ay >= ax) {
+        /* steep: each row's pixels near where the line crosses it */
+        for (y = top; y <= bottom; y++) {
+            float at = ay > 0.0f ? x0 + ((float)y + 0.5f - y0) * dx / dy : x0;
+            s32 from = (s32)(at - band) - 1;
+            s32 to = (s32)(at + band) + 1;
 
-            along = along < 0.0f ? 0.0f : along > 1.0f ? 1.0f : along;
-            ex = px - along * dx;
-            ey = py - along * dy;
-            d2 = ex * ex + ey * ey;
-            /* a square root, as match_page.c takes its own */
-            for (k = 0, d = d2 > 1.0f ? d2 : 1.0f; k < 10; k++) {
-                d = 0.5f * (d + d2 / d);
+            for (x = from < left ? left : from; x <= to && x <= right; x++) {
+                port_TrainingLinePixel(
+                    x, y, x0, y0, dx, dy, length2, half, color);
             }
-            if (d2 < 1.0f) {
-                d = d2;
-            }
-            cover = half + 0.5f - d;
-            if (cover <= 0.0f) {
-                continue;
-            }
-            port_TrainingDot(x, y, color, cover > 1.0f ? 1.0f : cover);
+        }
+        return;
+    }
+    /* shallow: each column's */
+    for (x = left; x <= right; x++) {
+        float at = y0 + ((float)x + 0.5f - x0) * dy / dx;
+        s32 from = (s32)(at - band) - 1;
+        s32 to = (s32)(at + band) + 1;
+
+        for (y = from < top ? top : from; y <= to && y <= bottom; y++) {
+            port_TrainingLinePixel(x, y, x0, y0, dx, dy, length2, half, color);
         }
     }
 }
@@ -199,6 +299,8 @@ static void port_TrainingLine(
 static void port_TrainingRing(
     float cx, float cy, float r, float width, u32 color) {
     s32 reach = (s32)(r + width) + 2;
+    float outer = r + width / 2.0f + 0.5f;
+    float inner = r - width / 2.0f - 0.5f;
     s32 x;
     s32 y;
 
@@ -207,13 +309,14 @@ static void port_TrainingRing(
             float fx = (float)x + 0.5f + (cx - (float)(s32)cx);
             float fy = (float)y + 0.5f + (cy - (float)(s32)cy);
             float d2 = fx * fx + fy * fy;
-            float d = d2 > 1.0f ? d2 : 1.0f;
+            float d;
             float cover;
-            s32 k;
 
-            for (k = 0; k < 10; k++) {
-                d = 0.5f * (d + d2 / d);
+            /* well off the ring, in or out: no root to take */
+            if (d2 >= outer * outer || (inner > 1.0f && d2 <= inner * inner)) {
+                continue;
             }
+            d = port_TrainingRoot(d2);
             cover = width / 2.0f + 0.5f - (d > r ? d - r : r - d);
             if (cover > 0.0f) {
                 port_TrainingDot((s32)cx + x, (s32)cy + y, color,
@@ -286,9 +389,31 @@ static void port_TrainingTriangle(const float *x, const float *y, u32 color) {
     right = hi_x >= (float)g_canvas->box.w ? g_canvas->box.w - 1 : (s32)hi_x;
     bottom = hi_y >= (float)g_canvas->box.h ? g_canvas->box.h - 1 : (s32)hi_y;
     for (py = top; py <= bottom; py++) {
-        for (px = left; px <= right; px++) {
+        float cy = (float)py + 0.5f;
+        float span_lo = hi_x;
+        float span_hi = lo_x;
+        s32 from;
+        s32 to;
+
+        /* where the row crosses the edges: the pixels between alone */
+        for (k = 0; k < 3; k++) {
+            s32 n = k == 2 ? 0 : k + 1;
+            float at;
+
+            if ((cy < y[k] && cy < y[n]) || (cy > y[k] && cy > y[n])) {
+                continue;
+            }
+            at = y[n] != y[k]
+                     ? x[k] + (cy - y[k]) * (x[n] - x[k]) / (y[n] - y[k])
+                     : (x[k] < x[n] ? x[k] : x[n]);
+            span_lo = at < span_lo ? at : span_lo;
+            at = y[n] != y[k] ? at : (x[k] > x[n] ? x[k] : x[n]);
+            span_hi = at > span_hi ? at : span_hi;
+        }
+        from = (s32)span_lo - 1;
+        to = (s32)span_hi + 1;
+        for (px = from < left ? left : from; px <= to && px <= right; px++) {
             float cx = (float)px + 0.5f;
-            float cy = (float)py + 0.5f;
             s32 inside = TRUE;
 
             for (k = 0; k < 3 && inside; k++) {
@@ -326,16 +451,18 @@ static void port_TrainingDisc(float cx, float cy, float r, u32 fill, u32 edge) {
             float fx = (float)((s32)cx + x) + 0.5f - cx;
             float fy = (float)((s32)cy + y) + 0.5f - cy;
             float d2 = fx * fx + fy * fy;
-            float d = d2 > 1.0f ? d2 : 1.0f;
+            float d;
             float inside;
-            s32 k;
 
-            for (k = 0; k < 10; k++) {
-                d = 0.5f * (d + d2 / d);
+            /* well outside, or well inside the edge: no root to take */
+            if (d2 >= (r + 0.5f) * (r + 0.5f) && d2 >= r + 0.5f) {
+                continue;
             }
-            if (d2 < 1.0f) {
-                d = d2;
+            if (r >= 2.0f && d2 <= (r - 1.0f) * (r - 1.0f)) {
+                port_TrainingDot((s32)cx + x, (s32)cy + y, fill, 1.0f);
+                continue;
             }
+            d = d2 < 1.0f ? d2 : port_TrainingRoot(d2);
             inside = r + 0.5f - d;
             if (inside <= 0.0f) {
                 continue;
@@ -437,8 +564,14 @@ static void port_TrainingPress(
 
     snprintf(frames, sizeof(frames), "%u",
              (unsigned)(press->frames > 999 ? 999 : press->frames));
-    port_TrainingText(x + FRAMES_W, y + LINE_H - 3, SIZE_LINE, frames,
-                      is_newest ? COLOR_TEXT : COLOR_DIM, 1);
+    if (g_training_column_part == COLUMN_ALL ||
+        (g_training_column_part == COLUMN_COUNT) == is_newest) {
+        port_TrainingText(x + FRAMES_W, y + LINE_H - 3, SIZE_LINE, frames,
+                          is_newest ? COLOR_TEXT : COLOR_DIM, 1);
+    }
+    if (g_training_column_part == COLUMN_COUNT) {
+        return;
+    }
     port_TrainingArrow(x + ARROW_X, y + LINE_H / 2, press->buttons);
     for (i = 0; i < sizeof(g_shapes) / sizeof(g_shapes[0]); i++) {
         if (press->buttons & g_shapes[i]) {
@@ -484,6 +617,21 @@ static u32 port_TrainingKey(s32 which) {
     return key ^ (u32)training->shown_count[which];
 }
 
+/* A column's key but for its newest line's count of frames. */
+static u32 port_TrainingBaseKey(s32 which) {
+    const PortTraining *training = &g_port_training;
+    u32 key = 2166136261U;
+    s32 i;
+
+    for (i = 0; i < training->shown_count[which]; i++) {
+        key = (key ^ training->shown[which][i].buttons) * 16777619U;
+        if (i > 0) {
+            key = (key ^ training->shown[which][i].frames) * 16777619U;
+        }
+    }
+    return key ^ (u32)training->shown_count[which];
+}
+
 static void port_TrainingColumn(s32 pad) {
     const PortTraining *training = &g_port_training;
     s32 x = pad == 0 ? COLUMN_X_1 : COLUMN_X_2;
@@ -491,6 +639,13 @@ static void port_TrainingColumn(s32 pad) {
         training->shown_count[pad] < LINES ? training->shown_count[pad] : LINES;
     s32 i;
 
+    if (g_training_column_part == COLUMN_COUNT) {
+        if (count > 0) {
+            port_TrainingPress(
+                x, COLUMN_Y + 3 + LINE_H, &training->shown[pad][0], TRUE);
+        }
+        return;
+    }
     port_TrainingRect(
         x, COLUMN_Y, COLUMN_W, 4 + LINE_H * (count + 1), COLOR_STRIP);
     port_TrainingRect(
@@ -759,11 +914,12 @@ static void port_TrainingAreasBox(s32 *x, s32 *y, s32 *w, s32 *h) {
             bottom = at[1] + radius / 2 > bottom ? at[1] + radius / 2 : bottom;
         }
     }
-    /* never wider than three screens nor taller than two */
-    left = left < -GAME_W ? -GAME_W : left;
-    right = right > 2 * GAME_W ? 2 * GAME_W : right;
-    top = top < -GAME_H / 2 ? -GAME_H / 2 : top;
-    bottom = bottom > GAME_H + GAME_H / 2 ? GAME_H + GAME_H / 2 : bottom;
+    /* what the window can show: the screen's height, and across it as far
+     * as a picture twice as wide as the console's goes */
+    left = left < -GAME_W / 2 ? -GAME_W / 2 : left;
+    right = right > GAME_W + GAME_W / 2 ? GAME_W + GAME_W / 2 : right;
+    top = top < 0 ? 0 : top;
+    bottom = bottom > GAME_H ? GAME_H : bottom;
     *x = left - AREA_MARGIN;
     *y = top - AREA_MARGIN;
     *w = right > left ? right - left + 2 * AREA_MARGIN : 0;
@@ -808,11 +964,52 @@ static void port_TrainingStatus(void) {
         GAME_W / 2, STATUS_Y + STATUS_H - 4, SIZE_STATUS, line, color, 0);
 }
 
+/* A column of the input display into its canvas: from its base where only
+ * the newest line's count of frames has changed since the base was drawn
+ * (the count goes up each frame a press is held), else whole, the base
+ * drawn again first. */
+static void port_TrainingColumnDraw(
+    s32 which, u32 need, s32 area_w, s32 area_h) {
+    u32 base_key = port_TrainingBaseKey(which);
+    u32 *pixels = g_canvas->pixels;
+
+    if (g_canvas->base == NULL) {
+        memset(pixels, 0, (size_t)need * sizeof(u32));
+        port_TrainingColumn(which);
+        return;
+    }
+    if (!g_canvas->has_base || g_canvas->base_key != base_key ||
+        g_canvas->base_w != area_w || g_canvas->base_h != area_h ||
+        memcmp(&g_canvas->base_box, &g_canvas->box, sizeof(PortRect)) != 0) {
+        memset(g_canvas->base, 0, (size_t)need * sizeof(u32));
+        g_canvas->pixels = g_canvas->base;
+        g_training_column_part = COLUMN_BASE;
+        port_TrainingColumn(which);
+        g_canvas->pixels = pixels;
+        g_canvas->has_base = TRUE;
+        g_canvas->base_key = base_key;
+        g_canvas->base_w = area_w;
+        g_canvas->base_h = area_h;
+        g_canvas->base_box = g_canvas->box;
+    }
+    memcpy(pixels, g_canvas->base, (size_t)need * sizeof(u32));
+    g_training_column_part = COLUMN_COUNT;
+    port_TrainingColumn(which);
+    g_training_column_part = COLUMN_ALL;
+}
+
 void port_TrainingCanvasChoose(s32 which) { g_training_now = which; }
 
+void port_TrainingPixelsSize(s32 *w, s32 *h) {
+    *w = g_training_pixels_w;
+    *h = g_training_pixels_h;
+}
+
 s32 port_TrainingPixels(
-    s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
+    s32 shown_w, s32 shown_h, const u32 **pixels, PortRect *box) {
     s32 which = g_training_now;
+    s32 area_w = shown_w;
+    s32 area_h = shown_h;
     u32 key;
     u32 need;
     s32 x;
@@ -835,6 +1032,10 @@ s32 port_TrainingPixels(
         if (!g_training_font_ok) {
             return FALSE;
         }
+    }
+    if (which == CANVAS_AREAS && area_h > AREAS_LINES_MOST) {
+        area_w = area_w * AREAS_LINES_MOST / area_h;
+        area_h = AREAS_LINES_MOST;
     }
     g_canvas = &g_training_canvases[which];
     key = port_TrainingKey(which);
@@ -860,27 +1061,53 @@ s32 port_TrainingPixels(
         g_canvas->box.y = y * area_h / GAME_H;
         g_canvas->box.w = (x + w) * area_w / GAME_W - g_canvas->box.x;
         g_canvas->box.h = (y + h) * area_h / GAME_H - g_canvas->box.y;
+        if (which == CANVAS_AREAS) {
+            /* a size of a few, not a new one each frame: the card's
+             * texture for it is made again where its size changes */
+            g_canvas->box.w = (g_canvas->box.w + AREAS_SIZE_STEP - 1) /
+                              AREAS_SIZE_STEP * AREAS_SIZE_STEP;
+            g_canvas->box.h = (g_canvas->box.h + AREAS_SIZE_STEP - 1) /
+                              AREAS_SIZE_STEP * AREAS_SIZE_STEP;
+        }
         need = (u32)(g_canvas->box.w * g_canvas->box.h);
         if (need > g_canvas->room) {
             free(g_canvas->pixels);
+            free(g_canvas->base);
+            g_canvas->has_base = FALSE;
             g_canvas->pixels = malloc((size_t)need * sizeof(u32));
+            g_canvas->base = which < CANVAS_STATUS
+                                 ? malloc((size_t)need * sizeof(u32))
+                                 : NULL;
             g_canvas->room = g_canvas->pixels != NULL ? need : 0;
         }
         if (g_canvas->pixels == NULL || need == 0) {
             g_canvas->drawn = FALSE;
             return FALSE;
         }
-        memset(g_canvas->pixels, 0, (size_t)need * sizeof(u32));
-        if (which == CANVAS_AREAS) {
-            port_TrainingAreas();
-        } else if (which == CANVAS_STATUS) {
-            port_TrainingStatus();
+        if (which < CANVAS_STATUS) {
+            port_TrainingColumnDraw(which, need, area_w, area_h);
         } else {
-            port_TrainingColumn(which);
+            memset(g_canvas->pixels, 0, (size_t)need * sizeof(u32));
+            if (which == CANVAS_AREAS) {
+                port_TrainingAreas();
+            } else {
+                port_TrainingStatus();
+            }
         }
         g_canvas->drawn = TRUE;
     }
     *pixels = g_canvas->pixels;
     *box = g_canvas->box;
+    g_training_pixels_w = g_canvas->box.w;
+    g_training_pixels_h = g_canvas->box.h;
+    if (area_w != shown_w || area_h != shown_h) {
+        /* drawn smaller: where it is shown in the look area */
+        box->x = g_canvas->box.x * shown_w / area_w;
+        box->y = g_canvas->box.y * shown_h / area_h;
+        box->w =
+            (g_canvas->box.x + g_canvas->box.w) * shown_w / area_w - box->x;
+        box->h =
+            (g_canvas->box.y + g_canvas->box.h) * shown_h / area_h - box->y;
+    }
     return TRUE;
 }

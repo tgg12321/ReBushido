@@ -30,6 +30,11 @@ time is over the 144 Hz budget of 6.94 ms; and the stalls, blanks over
 three times the median, with the part that took the time (a texture
 decoded at its first use, a cloth worked out the first time).
 
+The cases ra1-training and ra1-training-guard are a fight of training
+instead (tools/port_training.py's train_guard_far, on ReBushido's main
+menu): the input display and the hit areas over it, the dummy standing or
+guarding (its look ahead at each blow on the step's thread).
+
 --paced runs the cases at the game's own pace instead, against a display
 of 144 refreshes a second made up by the program (--display-rate: a
 hidden window's swaps are not held to the PC's own display), and says
@@ -144,9 +149,25 @@ CASES = {
     # the building's rooftop in the rain: 4,500 streaks and their
     # splashes, puddles that mirror the stage (the post's reflections)
     'ra1-rain': (1, 'on', None),
+    # a fight of training (docs/PORT.md, "Training"), the training settings
+    # as built in (the input display and the hit areas on, the dummy
+    # standing), the first fighter swinging out of reach round after round
+    # (tools/port_training.py's train_guard_far); and the same with the
+    # dummy guarding, its look ahead at each blow
+    'ra1-training': (1, 'on', None),
+    'ra1-training-guard': (1, 'on', None),
 }
 # A case's settings over the bench's own.
-CASE_SETTINGS = {'ra1-2v2': (('teams', 'cpu'),)}
+CASE_SETTINGS = {'ra1-2v2': (('teams', 'cpu'),), 'ra1-training-guard': (('training_dummy', 'guard'),)}
+# The cases of training, whose plan is tools/port_training.py's
+# (training_toml) and whose fight is the training's whole run, its
+# restarts too
+TRAINING_CASES = ('ra1-training', 'ra1-training-guard')
+# ... on ReBushido's main menu, as a player's run is (a plan's run has
+# the original's unless its --menu says otherwise)
+TRAINING_ARGS = ['--menu', 'rebushido']
+# ... which lasts this many blanks longer than port_game's
+TRAINING_FRAMES = 1200
 # The cases of two on two, and who picks the partners: after port_game's
 # stage the grid comes up again for each team's second (port_match.h),
 # each pad's cursor one place down from his first and Cross, then his
@@ -168,8 +189,9 @@ shot = false
 DRESSED_CASES = {'ra1-dressed': 8, 'ra1-dressed-stress': 8, 'ra1-rain': 29}
 PACED_CASES = ('ra1-paced',)
 DEFAULT_CASES = ('ra0', 'ra1', 'ra2', 'ra1-plain', 'ra1-stress', 'ra1-2v2', 'ra1-dressed',
-                 'ra1-rain')
-BUDGET_CASES = ('ra0', 'ra1', 'ra2', 'ra1-stress', 'ra1-paced', 'ra1-dressed', 'ra1-rain')
+                 'ra1-rain', 'ra1-training', 'ra1-training-guard')
+BUDGET_CASES = ('ra0', 'ra1', 'ra2', 'ra1-stress', 'ra1-paced', 'ra1-dressed', 'ra1-rain', 'ra1-training',
+                'ra1-training-guard')
 
 # The budget (--budget): (case, measure, at most, what it is). The
 # measures are of the fight's blanks in which the game drew a frame,
@@ -253,6 +275,29 @@ MET_LIMITS += [
     ('ra1-dressed', 'gpu_p95', BUDGET_MS, "the card's time of a fight frame, 95%, a dressed stage"),
     ('ra1-rain', 'dress_p95', DRESS_BUDGET_MS, "the dressing's pass on the card, a fight frame, 95%, in the rain"),
     ('ra1-rain', 'gpu_p95', BUDGET_MS, "the card's time of a fight frame, 95%, in the rain"),
+]
+# A fight of training (2026-11-30: its hit areas and input display drawn
+# on the window's thread took 25 to 40 ms a blank, a fight of training at
+# 10 to 13 frames a second and its sound running out). Its target is a
+# fight's: the window's thread's work, its worst blanks after the first
+# second, and the step's own thread with the guard's looks ahead.
+LIMITS += [
+    ('ra1-training', 'cpu_p95', BUDGET_MS, "the window's thread's work of a fight frame of training, 95%"),
+    ('ra1-training', 'settled_p99', BUDGET_MS, "the window's thread, any blank of training after its first second, 99%"),
+    ('ra1-training-guard', 'cpu_p95', BUDGET_MS, 'the same, the dummy guarding'),
+    ('ra1-training-guard', 'settled_p99', BUDGET_MS, 'the same, the dummy guarding'),
+    ('ra1-training-guard', 'step_p95', BUDGET_MS, "the step's own thread, the guard looking ahead at each blow, 95%"),
+]
+# What it meets now, held whatever --report-only says: the window's
+# thread's median work of a blank of training was 31 to 41 ms with the
+# regression and 9.6 to 10 after it on a loaded machine (14 to 15 of the
+# processor in all), the overlays' pictures still handed to the card at
+# every picture; three blanks' budget catches the regression again.
+TRAINING_MEDIAN_MS = 3 * BUDGET_MS
+MET_LIMITS += [
+    ('ra1-training', 'cpu_p50', TRAINING_MEDIAN_MS, "the processor's work of a blank of training, median"),
+    ('ra1-training-guard', 'cpu_p50', TRAINING_MEDIAN_MS, 'the same, the dummy guarding'),
+    ('ra1-training-guard', 'step_p95', 2 * BUDGET_MS, "the step's own thread, the guard looking ahead at each blow, 95%"),
 ]
 # The fight's first second is the end of its load: the limits on the
 # worst blanks are of what follows it.
@@ -476,7 +521,27 @@ def make_dressed_mods(mods):
 
 def frames_of(case):
     """The blanks a case's run ends at: FRAMES, later for two on two's."""
-    return FRAMES + (TEAM_FRAMES if case in TEAM_CASES else 0)
+    return FRAMES + (TEAM_FRAMES if case in TEAM_CASES else 0) + (TRAINING_FRAMES if case in TRAINING_CASES else 0)
+
+
+def training_toml(case, folder):
+    """tools/port_training.py's train_guard_far, the first fighter
+    stepping back and swinging out of reach, for as long as the case
+    runs: the path of its text."""
+    import port_training
+    from port_stage_select import fight_presses
+
+    values = dict(port_training.values(), swings_fight=fight_presses(
+        rounds=60, pattern=[(5, 'LEFT hold 15f'), (40, 'CIRCLE')]))
+    text = port_training.GUARD_FAR % values
+    # what the plan expects of the dummy is the test's, not the bench's
+    text = text.split('\n[[checkpoint]]\nname = "let_by"')[0]
+    # and the run goes on to its --frames
+    text += '\n[[checkpoint]]\nname = "trained"\nafter = %d\nshot = false\n' % (2 * frames_of(case))
+    path = os.path.join(folder, 'training-%s.toml' % case)
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+    return path
 
 
 def team_toml(case, folder):
@@ -503,6 +568,8 @@ def write_plan(out, stage=None, case=None):
     toml = os.path.join(REPO, 'tests', 'play', 'port_game.toml')
     if case in TEAM_CASES:
         toml = team_toml(case, os.path.dirname(out))
+    if case in TRAINING_CASES:
+        toml = training_toml(case, os.path.dirname(out))
     test = playtest.Test(toml)
     _, lines = test.plan(playtest.Disc('port'), playtest.header_names(), 1)
     where = {}
@@ -554,6 +621,8 @@ def run(case, image, mods, plan, overrides=()):
            '--frames', str(frames_of(case)), '--profile', profile, '--log', log]
     if stress:
         cmd += ['--bench-stress', stress]
+    if case in TRAINING_CASES:
+        cmd += TRAINING_ARGS
     env = dict(os.environ, SDL_AUDIODRIVER='dummy')
     env.pop('SDL_VIDEODRIVER', None)
     start = time.time()
@@ -1048,7 +1117,7 @@ def main():
     for case in set(cases) & set(DRESSED_CASES):
         plans[case] = os.path.join(OUT_DIR, 'plan-%s.txt' % case)
         write_plan(plans[case], DRESSED_CASES[case] if args.dressed_stage is None else args.dressed_stage)
-    for case in set(cases) & set(TEAM_CASES):
+    for case in set(cases) & (set(TEAM_CASES) | set(TRAINING_CASES)):
         plans[case] = os.path.join(OUT_DIR, 'plan-%s.txt' % case)
         write_plan(plans[case], case=case)
     dressed_mods = make_dressed_mods(mods) if set(cases) & set(DRESSED_CASES) else mods
