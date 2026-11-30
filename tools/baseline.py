@@ -71,8 +71,8 @@ def git(*args):
     # called from WSL, can
     for program in ('git', 'git.exe') if os.name != 'nt' else ('git',):
         try:
-            return subprocess.run([program] + list(args), cwd=REPO, capture_output=True, text=True,
-                                  check=True).stdout.strip()
+            return subprocess.run([program] + list(args), cwd=REPO, capture_output=True,
+                                  encoding='utf-8', errors='replace', check=True).stdout.strip()
         except (OSError, subprocess.CalledProcessError):
             continue
     return None
@@ -428,6 +428,8 @@ def list_stored():
 
 
 def main():
+    # a commit's subject may hold kanji; a redirected Windows console is cp1252
+    sys.stdout.reconfigure(errors='replace')
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--store', action='store_true', help="measure HEAD and keep it as its baseline")
     ap.add_argument('--only', default='gl,fps,stage,bench', help='of gl, fps, stage, bench')

@@ -64,6 +64,8 @@ def copy_prepare():
 
 
 def main():
+    # a commit's subject may hold kanji; a redirected Windows console is cp1252
+    sys.stdout.reconfigure(errors='replace')
     for name in FILES:
         if not os.path.isfile(os.path.join(BUILT, name)):
             print('owner_copy: %s is not built: wsl bash tools/build.sh port-sdl-windows'
@@ -89,7 +91,8 @@ def main():
             copied.append(name)
     problem = copy_prepare()
     commit = subprocess.run(['git', '-C', ROOT, 'log', '-1', '--format=%h %s'],
-                            capture_output=True, text=True).stdout.strip()
+                            capture_output=True, encoding='utf-8',
+                            errors='replace').stdout.strip()
     print('owner_copy: rebushido.exe and SDL2.dll at the root, from %s; mods: %s; prepare/: %s'
           % (commit, ', '.join(copied) or 'none', problem or 'made'))
     return 0
