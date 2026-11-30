@@ -1673,10 +1673,10 @@ static void menu_DrawPortTopRows(MenuCtx *ctx, const PortTopRow *of) {
  * nudge moved (`events`): up and down move the cursor over the page's rows
  * that can be chosen; cross on a mode's row chooses it as the game's own
  * row would be (the two-player modes need a second pad), on the others
- * opens the Singleplayer page, goes back from it or asks the window for
- * the settings menu; triangle goes back from the Singleplayer page, and
- * from the top page to the opening as the game's does. The view is the
- * side view. Returns as menu_UpdateTop. */
+ * opens a page (Singleplayer, Multiplayer, Training), goes back to the
+ * page above or asks the window for one of its pages; triangle goes back
+ * to the page above, and from the top page to the opening as the game's
+ * does. The view is the side view. Returns as menu_UpdateTop. */
 static s32 menu_UpdatePortTop(MenuCtx *ctx, s32 events, u32 pressed) {
     GpuDb *db = &g_disp_db[g_disp_frame_count & 1];
     const PortTopRow *of;
@@ -1708,7 +1708,7 @@ static s32 menu_UpdatePortTop(MenuCtx *ctx, s32 events, u32 pressed) {
     if (!(pressed & PAD_ANY(PADRdown)) && (pressed & PAD_ANY(PADRup)) &&
         g_port_top_menu.page != PORT_TOP_PAGE_TOP) {
         snd_Play(MENU_SOUND_CANCEL, SND_VOLUME_MAX, SND_VOLUME_MAX);
-        port_TopMenuOpenPage(PORT_TOP_PAGE_TOP);
+        port_TopMenuOpenPage(port_TopMenuParent());
         g_menu_pulse = 0;
         return MENU_TOP_RUNNING;
     }
@@ -1726,12 +1726,19 @@ static s32 menu_UpdatePortTop(MenuCtx *ctx, s32 events, u32 pressed) {
         }
         return menu_ChooseTopRow(pressed);
     }
-    switch (of->kind) {
-    case PORT_TOP_EMPTY:
+    if (!port_TopMenuRowIsOn(port_TopMenuCursor(), g_menu_top.rows_on)) {
+        /* a row not lit (a session's Tournament, the cursor left on it
+         * before the session began): nothing */
         return MENU_TOP_RUNNING;
+    }
+    switch (of->kind) {
     case PORT_TOP_SINGLE:
         snd_Play(MENU_SOUND_CONFIRM, SND_VOLUME_MAX, SND_VOLUME_MAX);
         port_TopMenuOpenPage(PORT_TOP_PAGE_SINGLE);
+        break;
+    case PORT_TOP_MULTI:
+        snd_Play(MENU_SOUND_CONFIRM, SND_VOLUME_MAX, SND_VOLUME_MAX);
+        port_TopMenuOpenPage(PORT_TOP_PAGE_MULTI);
         break;
     case PORT_TOP_TRAINING:
         snd_Play(MENU_SOUND_CONFIRM, SND_VOLUME_MAX, SND_VOLUME_MAX);
@@ -1743,7 +1750,7 @@ static s32 menu_UpdatePortTop(MenuCtx *ctx, s32 events, u32 pressed) {
         break;
     case PORT_TOP_BACK:
         snd_Play(MENU_SOUND_CANCEL, SND_VOLUME_MAX, SND_VOLUME_MAX);
-        port_TopMenuOpenPage(PORT_TOP_PAGE_TOP);
+        port_TopMenuOpenPage(port_TopMenuParent());
         break;
     case PORT_TOP_ONLINE:
         snd_Play(MENU_SOUND_CONFIRM, SND_VOLUME_MAX, SND_VOLUME_MAX);

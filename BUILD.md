@@ -461,7 +461,9 @@ needs the game running, and the source's layout
 
 What a change to `main` passes before it is pushed: the eleven checks,
 the window's two builds, the play tests' discs, the layout, the port's
-rollback self-test, `make port-net` (and from Windows `port-net-windows`,
+rollback self-test, ReBushido's main menu walked (`tools/port_top_tour.py`:
+its pages, every row, and where each way back lands; docs/PORT.md,
+"ReBushido's main menu"), `make port-net` (and from Windows `port-net-windows`,
 below), the window's pages and their sound (`tools/port_menus_test.py`:
 the settings menu and the online pages beside the running game, the
 game's music and menu sounds held by the WAV, and a paused fight's

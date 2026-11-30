@@ -265,9 +265,9 @@ void menu_Init(void) {
     if (!g_menu_reopen_mode) {
         link_RequestClose();
 #if RB_PORT
-        /* ReBushido's top menu comes up on its top page, and training
-         * is over (port_training.h) */
-        port_TopMenuReset();
+        /* training is over (port_training.h); ReBushido's top menu comes
+         * up on the page the mode was chosen on, which is still its page
+         * (port_top_menu.h) */
         port_TrainingChoose(FALSE);
 #endif
     }
@@ -570,6 +570,11 @@ void menu_Update(void) {
 #endif
         if (g_sys_screen_frames >= MENU_IDLE_FRAMES) {
             g_sys_screen = SCREEN_MOVIE;
+#if RB_PORT
+            /* after the opening, ReBushido's top menu comes up on its top
+             * page */
+            port_TopMenuReset();
+#endif
         }
 #if RB_PORT
         if (menu_PortTournamentStep()) {

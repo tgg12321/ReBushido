@@ -14,7 +14,9 @@ From Windows or inside WSL; a step of the builds runs in WSL (`wsl -e`
 from Windows), the play tests in Windows' Python, which runs the
 emulator. The steps are the eleven checks of tools/checks.sh, read from
 it, so that the list is the one CI runs; the window's two builds; the
-play tests' discs; `format.py --check --all`; port-rollback; port-stage-select; port-net;
+play tests' discs; `format.py --check --all`; port-rollback; port-stage-select;
+port-top-tour (tools/port_top_tour.py: ReBushido's main menu walked, its
+pages and the ways back); port-net;
 port-net-windows (tools/port_net_lobby.py windows: the Windows programs
 playing each other directly and through a lobby server run here, the
 menu's restart and every refusal on the screen; from Windows only);
@@ -78,6 +80,9 @@ WAITS = {
     'port-sdl-windows': [],
     'port-rollback': ['port'],
     'port-stage-select': ['port'],
+    # ReBushido's main menu walked (tools/port_top_tour.py), in
+    # build/top_tour/
+    'port-top-tour': ['port'],
     # the provers' programs build from the sources alone, beside the rest
     'port-gl': [],
     'port-gl-windows': [],
@@ -110,7 +115,7 @@ WAITS = {
 ALONE = ['port-budget', 'port-bench', 'port-pause']
 # Steps that run what was built, in the checkout itself: the others build in
 # tools/mirror.sh's copy of it.
-IN_PLACE = ['port-rollback', 'port-stage-select', 'port-net', 'port-net-windows', 'port-update', 'port-menus',
+IN_PLACE = ['port-rollback', 'port-stage-select', 'port-top-tour', 'port-net', 'port-net-windows', 'port-update', 'port-menus',
             'port-budget',
             'port-bench', 'port-pause']
 BUILDS = ['game', 'rb-build', 'discs', 'port', 'port-sdl', 'port-sdl-windows']
@@ -130,6 +135,7 @@ OWN = [
     ('port-gl-windows', ['make', 'port-gl-windows'], 'wsl'),
     ('port-rollback', ['make', 'port-rollback'], 'wsl'),
     ('port-stage-select', ['make', 'port-stage-select'], 'wsl'),
+    ('port-top-tour', ['python3', 'tools/port_top_tour.py'], 'wsl'),
     ('port-net', None, 'wsl'),  # with its ports (net_base)
     ('port-net-windows', None, 'host'),  # with its ports (net_base) and Windows' Python
     # skips itself off Windows

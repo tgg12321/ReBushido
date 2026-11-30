@@ -496,12 +496,12 @@ def group_plans():
 # the game goes back to the top menu.
 #
 # The opening is the play tests' less the options page, which ReBushido's
-# top menu does not show; the top menu's rows are Singleplayer, Versus,
-# Training, Online Play and Options, the Singleplayer page's Story, Vs. CPU,
-# Slash and Group Battle.
+# top menu does not show; the top menu's rows are Singleplayer, Multiplayer
+# and Options, the Singleplayer page's Story, Vs. CPU, Training, Slash and
+# Group Battle, the Multiplayer page's Versus, Online Play and Tournament.
 RB_START = '\n[[checkpoint]]\nname = "movie"' + START.split('\n[[checkpoint]]\nname = "movie"', 1)[1]
 RB_OPENING = [press for press in OPENING if not press.startswith('"page+')]
-RB_VS_MENU = '"menu+30 DOWN", "menu+90 CROSS"'
+RB_VS_MENU = '"menu+30 DOWN", "menu+90 CROSS", "menu+150 CROSS"'
 RB_VSCPU_MENU = '"menu+30 CROSS", "menu+90 DOWN", "menu+150 CROSS"'
 RB_ARGS = ['--mods', 'off', '--menu', 'rebushido']
 RB_COMPARE = CREW_COMPARE.replace('"p1_weapon", "p2_weapon"]', '"p1_weapon", "p2_weapon", "port_match_rule_page", '

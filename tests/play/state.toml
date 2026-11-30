@@ -141,6 +141,15 @@ port_match_teams = "g_port_match+80:u8"       # the match in play's
 port_match_cpu_row = "g_port_match+92:u8"     # the rule page has the CPU's level (port_cpu.h)
 port_match_page_cpu = "g_port_match+93:u8"    # and its choice: 0 original, 1 novice to 4 master
 port_match_cpu_taken = "g_port_match+94:u8"   # the choice holds for the select screen's fights
+# -- the native port's ReBushido top menu (port_top_menu.h) --
+port_top_page = "g_port_top_menu+1:u8"             # 0 the top page, 1 Singleplayer, 2 Training, 3 Multiplayer
+port_top_cursor_top = "g_port_top_menu+2:u8"       # each page's cursor: the top page's row
+port_top_cursor_single = "g_port_top_menu+3:u8"    # ... Singleplayer's
+port_top_cursor_training = "g_port_top_menu+4:u8"  # ... Training's
+port_top_cursor_multi = "g_port_top_menu+5:u8"     # ... Multiplayer's
+port_top_asks = "g_port_top_menu+6:u8"             # the window's pages asked for, a count
+port_top_ask_page = "g_port_top_menu+7:u8"         # the last asked (PORT_TOP_ASK_...)
+port_top_covered = "g_port_top_menu+11:u8"         # a page of the window's is up over the menu
 # -- the native port's local tournament (port_tournament.h) --
 port_tournament_phase = "g_port_tournament+0:u8"    # 0 none, 1 between matches, 2 one asked for, 3 playing, 4 over
 port_tournament_match = "g_port_tournament+2:u8"    # the bracket's match in play

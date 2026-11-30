@@ -25,30 +25,26 @@
 const PortTopRow g_port_top_rows[PORT_TOP_PAGES][PORT_TOP_ROWS] = {
     {
         {"Singleplayer",
-         {"Singleplayer", "Story, Vs. CPU, Slash and Group Battle"},
+         {"Singleplayer", "Story, Vs. CPU, Training and more"},
          PORT_TOP_SINGLE,
          GAME_ROW_STORY,
          SIDE},
-        {"Versus", {NULL, NULL}, PORT_TOP_MODE, GAME_ROW_VS, SIDE},
-        {"Training", {NULL, NULL}, PORT_TOP_TRAINING, GAME_ROW_PRACTICE, SIDE},
-        {"Online Play",
-         {"Online Play", "Host or join a game with another PC"},
-         PORT_TOP_ONLINE,
-         GAME_ROW_LINK,
-         0},
-        {"Tournament",
-         {"Tournament", "A bracket of up to eight players or CPUs"},
-         PORT_TOP_TOURNAMENT,
+        {"Multiplayer",
+         {"Multiplayer", "Versus, Online Play and Tournament"},
+         PORT_TOP_MULTI,
          GAME_ROW_VS,
-         0},
+         SIDE},
+        {NULL, {NULL, NULL}, PORT_TOP_EMPTY, GAME_ROW_STORY, 0},
+        {NULL, {NULL, NULL}, PORT_TOP_EMPTY, GAME_ROW_STORY, 0},
+        {NULL, {NULL, NULL}, PORT_TOP_EMPTY, GAME_ROW_STORY, 0},
         {"Options", {NULL, NULL}, PORT_TOP_OPTIONS, GAME_ROW_OPTIONS, 0},
     },
     {
         {"Story", {NULL, NULL}, PORT_TOP_MODE, GAME_ROW_STORY, SIDE},
         {"Vs. CPU", {NULL, NULL}, PORT_TOP_MODE, GAME_ROW_VSCPU, SIDE},
+        {"Training", {NULL, NULL}, PORT_TOP_TRAINING, GAME_ROW_PRACTICE, SIDE},
         {"Slash", {NULL, NULL}, PORT_TOP_MODE, GAME_ROW_CHANBARA, SIDE},
         {"Group Battle", {NULL, NULL}, PORT_TOP_MODE, GAME_ROW_TEAM, SIDE},
-        {NULL, {NULL, NULL}, PORT_TOP_EMPTY, GAME_ROW_STORY, 0},
         {"Back",
          {"Back", "To the main menu"},
          PORT_TOP_BACK,
@@ -73,6 +69,22 @@ const PortTopRow g_port_top_rows[PORT_TOP_PAGES][PORT_TOP_ROWS] = {
          0},
         {NULL, {NULL, NULL}, PORT_TOP_EMPTY, GAME_ROW_STORY, 0},
         {NULL, {NULL, NULL}, PORT_TOP_EMPTY, GAME_ROW_STORY, 0},
+        {"Back", {"Back", "To Singleplayer"}, PORT_TOP_BACK, GAME_ROW_STORY, 0},
+    },
+    {
+        {"Versus", {NULL, NULL}, PORT_TOP_MODE, GAME_ROW_VS, SIDE},
+        {"Online Play",
+         {"Online Play", "Host or join a game with another PC"},
+         PORT_TOP_ONLINE,
+         GAME_ROW_LINK,
+         0},
+        {"Tournament",
+         {"Tournament", "A bracket of up to eight players or CPUs"},
+         PORT_TOP_TOURNAMENT,
+         GAME_ROW_VS,
+         0},
+        {NULL, {NULL, NULL}, PORT_TOP_EMPTY, GAME_ROW_STORY, 0},
+        {NULL, {NULL, NULL}, PORT_TOP_EMPTY, GAME_ROW_STORY, 0},
         {"Back",
          {"Back", "To the main menu"},
          PORT_TOP_BACK,
@@ -80,6 +92,11 @@ const PortTopRow g_port_top_rows[PORT_TOP_PAGES][PORT_TOP_ROWS] = {
          0},
     },
 };
+
+/* The page above each: Training is Singleplayer's. */
+static const u8 g_port_top_parents[PORT_TOP_PAGES] = {
+    PORT_TOP_PAGE_TOP, PORT_TOP_PAGE_TOP, PORT_TOP_PAGE_SINGLE,
+    PORT_TOP_PAGE_TOP};
 
 PortTopMenu g_port_top_menu;
 
@@ -149,6 +166,22 @@ void port_TopMenuMove(s32 step, u32 rows_on) {
 }
 
 void port_TopMenuOpenPage(s32 page) { g_port_top_menu.page = (u8)page; }
+
+s32 port_TopMenuParent(void) {
+    return g_port_top_parents[g_port_top_menu.page % PORT_TOP_PAGES];
+}
+
+u16 port_TopMenuPilot(void) {
+    s32 kind = port_TopMenuRow()->kind;
+
+    if (g_port_top_menu.page == PORT_TOP_PAGE_TOP) {
+        return kind == PORT_TOP_MULTI ? PADRdown : PADLdown;
+    }
+    if (g_port_top_menu.page == PORT_TOP_PAGE_MULTI) {
+        return kind == PORT_TOP_MODE ? PADRdown : PADLdown;
+    }
+    return PADRup;
+}
 
 void port_TopMenuCursorOn(s32 kind) {
     s32 row;

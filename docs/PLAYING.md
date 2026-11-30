@@ -143,19 +143,40 @@ page, which the PlayStation disc shows first, is not shown, and its
 setting, Bug fixes, is in the settings menu with the rest. A memory card
 with the game's save on it is loaded without asking. Then the main menu,
 in the game's own look (its title says MAIN MENU where the game's said
-TOP MENU), with six rows:
+TOP MENU), with three rows:
 
 | The row | What it is |
 |---|---|
-| **Singleplayer** | a page of its own: **Story**, **Vs. CPU**, **Slash** (once it is won, as in the original) and **Group Battle**, and **Back** |
-| **Versus** | two players, the second on the second pad |
-| **Training** | a page of its own: **Training**, a fight against a dummy ("Training", below), the game's own **Classic Training** (either kind of practice), **Training Options** and **Back** |
-| **Online Play** | the online pages, a page of the game's own look: Quick Match, host a room, browse rooms, join by code or by address ("Playing online"); Back on them comes back here |
-| **Tournament** | a local tournament of up to eight players and CPUs ("Tournament", below); while one is on, its bracket |
+| **Singleplayer** | a page of its own (below) |
+| **Multiplayer** | a page of its own (below) |
 | **Options** | the settings menu (below), in place of the game's own options page and in its look |
 
-Up and down choose, Cross takes the row, Triangle goes back (from the
-main page, to the opening, as the game's does). Every fight is seen from
+The **Singleplayer** page:
+
+| The row | What it is |
+|---|---|
+| **Story** | the game's story |
+| **Vs. CPU** | one fighter against the CPU's, one after another |
+| **Training** | a page of its own: **Training**, a fight against a dummy ("Training", below), the game's own **Classic Training** (either kind of practice), **Training Options** and **Back** (to the Singleplayer page) |
+| **Slash** | once it is won, as in the original |
+| **Group Battle** | the game's team battle (the second team on the second pad) |
+| **Back** | to the main menu |
+
+The **Multiplayer** page:
+
+| The row | What it is |
+|---|---|
+| **Versus** | two players, the second on the second pad |
+| **Online Play** | the online pages, a page of the game's own look: Quick Match, host a room, browse rooms, join by code or by address ("Playing online"); Back on them comes back here |
+| **Tournament** | a local tournament of up to eight players and CPUs ("Tournament", below); while one is on, its bracket |
+| **Back** | to the main menu |
+
+Up and down choose, Cross takes the row, Triangle goes back to the page
+above (from the main page, to the opening, as the game's does). Back
+from a mode -- its own page left, the pause's **Return to Main Menu**, a
+match's end -- the menu comes up on the page the mode was chosen on,
+with the cursor on its row; after the opening has played, on the main
+page. Every fight is seen from
 the side: the game's first person's view (POV) is not offered, and the
 link cable's mode is Online Play. What the game's options page had --
 Difficulty, Music and Monitor -- are settings of the settings menu's
@@ -852,10 +873,12 @@ several the matches are the room host's, and spectators watch all four.
 
 ## Training
 
-**Training** on the main menu is a page of its own: **Training**, a fight
+**Training** on the main menu's Singleplayer page is a page of its own:
+**Training**, a fight
 against a dummy; **Classic Training**, the game's own training (its two
 kinds of practice, as the original has them); **Training Options**, the
-settings menu's *Training* page; and **Back**.
+settings menu's *Training* page; and **Back**, to the Singleplayer
+page.
 
 Training is a versus fight with nothing of the fight changed: the same
 moves, wounds and kills. Pick your fighter and weapon, then the dummy's
@@ -932,7 +955,8 @@ online.
 
 ## Tournament
 
-**Tournament** on the main menu runs a local tournament on one PC: two
+**Tournament** on the main menu's Multiplayer page runs a local
+tournament on one PC: two
 to eight entrants, each a player or the CPU, in a bracket of single or
 double elimination, every match played under one of the match rules.
 
@@ -963,7 +987,8 @@ winners' bracket on top with the grand finals beside it, the losers'
 bracket under it. **Play the next match** plays it; **Leave the
 tournament** (press it twice) ends it there, and nothing of it is kept
 (closing the program instead keeps it, to be resumed).
-Escape or Circle goes to the main menu, whose Tournament brings the
+Escape or Circle goes to the main menu's Multiplayer page, whose
+Tournament brings the
 bracket back; choosing another mode there leaves the tournament.
 
 **A match** with a player in it goes to the select screen of versus:
@@ -1091,7 +1116,8 @@ the game keeps behind its progress, for trying every fighter:
   the only mode that has them;
 - versus the CPU's full run: the gunners and the clan's last fighter
   among the opponents, and the ending after the twentieth;
-- **slash mode** on the main menu, which the game opens once all six
+- **slash mode** on the main menu's Singleplayer page, which the game
+  opens once all six
   stories have been finished.
 
 The weapons are not behind any progress: each fighter has his clan's
@@ -1317,7 +1343,8 @@ two programs check both before anything starts, and say what differs.
 The way the two PCs reach each other is the program's to find: a room
 at the lobby is all either player has to choose.
 
-**Online Play** on the main menu opens the online pages, pages of the
+**Online Play** on the main menu's Multiplayer page opens the online
+pages, pages of the
 game's own look (its Option Menu's, as the settings menu's), with the
 main menu's music playing on under them and the game's own menu sounds.
 Up and Down choose, Enter or Cross takes a row, Escape or Circle goes

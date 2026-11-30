@@ -9,15 +9,18 @@
  * - the options page of ReBushido's disc (rb_options.h) is not shown at
  *   boot: its settings are the window's (`bugfixes`), and the game goes
  *   straight to its opening;
- * - the game's top menu has six rows in place of its eight: Singleplayer,
- *   a page of its own with Story, Vs. CPU, Slash and Group Battle;
- *   Versus; Training, a page of its own with training against a dummy
- *   (port_training.h), the game's own training (Classic Training) and
- *   the settings menu's Training page; Online Play, the settings menu's
- *   Play online page; Tournament, the window's page of a local
- *   tournament (port_tournament.h); and Options, the settings menu, in
- *   place of the game's own options page and its memory card and key
- *   configuration;
+ * - the game's top menu has three rows in place of its eight:
+ *   Singleplayer, a page of its own with Story, Vs. CPU, Training (a
+ *   page of its own again: training against a dummy, port_training.h,
+ *   the game's own training as Classic Training, and the settings
+ *   menu's Training page), Slash and Group Battle; Multiplayer, a page
+ *   of its own with Versus, Online Play (the settings menu's Play online
+ *   page) and Tournament (the window's page of a local tournament,
+ *   port_tournament.h); and Options, the settings menu, in place of the
+ *   game's own options page and its memory card and key configuration.
+ *   Back and triangle go to the page above; back from a mode (its own
+ *   page left, the pause's Return to Main Menu, a fight's end) the menu
+ *   comes up on the page the mode was chosen on;
  * - the view is always the side view: no row offers the first person's
  *   (POV), and no fight is played in it;
  * - the game's options (Difficulty, Music, Monitor) are the window's
@@ -26,8 +29,8 @@
  *
  * The game draws the page as its own (the panel, the title, the lines
  * under the rows, the picture and the caption of the mode under the
- * cursor); the rows' names, and the captions of the three rows the game
- * has no words for, are laid over the picture by the window
+ * cursor); the rows' names, and the captions of the rows the game has no
+ * words for, are laid over the picture by the window
  * (src/port/window/top_page.c). Where the switch is off -- the program
  * without a window, every run of a play test's plan, `menu = original`
  * -- the game is the original's, the options page included.
@@ -40,18 +43,19 @@
 
 #include "common.h"
 
-/* The two pages, and what a row of one does. */
+/* The pages, and what a row of one does. */
 enum {
     PORT_TOP_PAGE_TOP = 0,
     PORT_TOP_PAGE_SINGLE = 1,   /* Singleplayer */
-    PORT_TOP_PAGE_TRAINING = 2, /* Training */
-    PORT_TOP_PAGES = 3,
+    PORT_TOP_PAGE_TRAINING = 2, /* Training, under Singleplayer */
+    PORT_TOP_PAGE_MULTI = 3,    /* Multiplayer */
+    PORT_TOP_PAGES = 4,
 };
 
 enum {
     PORT_TOP_MODE = 0,     /* a mode: the game's own row `row` is chosen */
     PORT_TOP_SINGLE = 1,   /* on to the Singleplayer page */
-    PORT_TOP_BACK = 2,     /* back to the top page */
+    PORT_TOP_BACK = 2,     /* back to the page above */
     PORT_TOP_ONLINE = 3,   /* the window's online pages */
     PORT_TOP_OPTIONS = 4,  /* the settings menu */
     PORT_TOP_TRAINING = 5, /* on to the Training page */
@@ -63,6 +67,7 @@ enum {
     /* a local tournament: the window's page of it, or its bracket where
      * one is on (port_tournament.h) */
     PORT_TOP_TOURNAMENT = 9,
+    PORT_TOP_MULTI = 10, /* on to the Multiplayer page */
 };
 
 /* Rows a page: five in the places of the game's first five, and the last
@@ -155,8 +160,9 @@ extern PortTopMenu g_port_top_menu;
  * (main.c). */
 extern s32 port_TopMenuBoot(void);
 extern s32 port_TopMenuIsOn(void);
-/* The main menu loads, not back from a fight to a mode's page: the top
- * page, its cursor where it was. */
+/* The top page again, its cursor where it was: the menu left for the
+ * opening's movie. (Back from a mode the menu comes up on the page the
+ * mode was chosen on, which is still the page.) */
 extern void port_TopMenuReset(void);
 /* The row under the cursor. */
 extern const PortTopRow *port_TopMenuRow(void);
@@ -170,6 +176,11 @@ extern s32 port_TopMenuRowIsOn(s32 row, u32 rows_on);
 extern s32 port_TopRowIsLit(const PortTopRow *of, u32 rows_on);
 /* The page changed: `page`, its cursor where it was. */
 extern void port_TopMenuOpenPage(s32 page);
+/* The page above the one up (the top page's is itself). */
+extern s32 port_TopMenuParent(void);
+/* The press of a session's own on this menu (session.c): on to
+ * Multiplayer and its Versus, back from any other page. */
+extern u16 port_TopMenuPilot(void);
 /* The cursor of the page on its row of the kind `kind` (PORT_TOP_...). */
 extern void port_TopMenuCursorOn(s32 kind);
 /* The settings menu asked for (PORT_TOP_ASK_...). */

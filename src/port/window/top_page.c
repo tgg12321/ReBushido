@@ -5,9 +5,9 @@
  * picture and caption of the mode under the cursor -- and this draws what
  * the game has no picture for: the names of the rows, each where the
  * game's own name would be (lit, dark where it cannot be chosen, bright
- * under the cursor), and for the three rows the game has no caption for
- * (Singleplayer, Online Play, Back) two lines of its own in the caption's
- * place, and "MAIN MENU" under the title's big line where the game's
+ * under the cursor), and for the rows the game has no caption for
+ * (Singleplayer, Multiplayer, Online Play, Back...) two lines of its own in the
+ * caption's place, and "MAIN MENU" under the title's big line where the game's
  * says "TOP MENU". It is drawn at the window's own resolution, the same
  * over the remastered picture and the console's (F2), and none of it is
  * in the game's video memory. The pause's and the after-fight menu's

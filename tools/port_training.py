@@ -18,7 +18,8 @@ and whose checkpoints must hold what training did.
   recording kept, the plan going on). Then the first fighter strikes
   until the dummy falls: two seconds on both start again, still in the
   fight, with no replay and nobody fallen, the count of restarts one;
-  the pause menu's Return to Main Menu leaves, training off.
+  the pause menu's Return to Main Menu leaves, training off, to the
+  Training page it was chosen on.
 - train_guard: --training-dummy guard: the first fighter walks in and
   strikes; the guard looks ahead at each blow (the fight run on unseen,
   the dummy standing): those from afar reach nothing and are let by, the
@@ -73,10 +74,11 @@ COMPARE = 'compare = ["screen", "stage", "mode", "winner", "port_training_on", "
           '"port_training_playing", "port_training_record_at", "port_training_play_at", "port_training_holds", ' \
           '"port_training_p1_shown", "port_training_p2_shown", "p1_defeated", "p2_defeated"]\n'
 
-# The main menu's third row, Training, and its page's first, Training;
-# then the first pad picks its fighter and weapon and the dummy's, each
-# under its cursor, and the stage under the stage page's.
-MENU = '''"menu+30 DOWN", "menu+60 DOWN", "menu+90 CROSS", "menu+150 CROSS",
+# The main menu's Singleplayer, its page's third row, Training, and that
+# page's first, Training; then the first pad picks its fighter and weapon
+# and the dummy's, each under its cursor, and the stage under the stage
+# page's.
+MENU = '''"menu+30 CROSS", "menu+60 DOWN", "menu+80 DOWN", "menu+110 CROSS", "menu+170 CROSS",
     "select+300 CROSS", "select+340 CROSS", "select+520 CROSS", "select+560 CROSS",
     "stages+40 CROSS"'''
 
@@ -261,7 +263,7 @@ expect = ["screen == SCREEN_FIGHT_UPDATE", "p1_defeated == 0", "p2_defeated == 0
 name = "top"
 when = "screen == SCREEN_MENU_UPDATE && menu_page == MENU_PAGE_TOP"
 within = 1500
-expect = ["port_training_on == 0"]
+expect = ["port_training_on == 0", "port_top_page == 2", "port_top_cursor_training == 0"]
 '''
 
 # The first fighter walks in and strikes: the blows from afar reach

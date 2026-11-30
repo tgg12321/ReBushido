@@ -92,6 +92,14 @@ void test_Main(void) {
     WHERE(PortMatch, cpu_row);
     WHERE(PortMatch, page_cpu);
     WHERE(PortMatch, cpu_taken);
+    WHERE(PortTopMenu, page);
+    WHERE(PortTopMenu, cursor[0]);
+    WHERE(PortTopMenu, cursor[1]);
+    WHERE(PortTopMenu, cursor[2]);
+    WHERE(PortTopMenu, cursor[3]);
+    WHERE(PortTopMenu, asks);
+    WHERE(PortTopMenu, ask_page);
+    WHERE(PortTopMenu, covered);
     WHERE(PortTournament, phase);
     WHERE(PortTournament, match);
     WHERE(PortTournament, side_entrant[0]);

@@ -449,8 +449,9 @@ relay's own cost about 290 ms round trip from here (Helsinki).
   `tmp/models/archive-2026-11-19/`); geometry-only passes from the
   game's own texture (`tools/port_models/geometry.py`); the fighters'
   near plane at 16; the model viewer (`tools/model_viewer/serve.py`).
-- **Menus**: ReBushido's top menu (Singleplayer, Versus, Training,
-  Online Play, Options), no boot options page, no POV, the settings menu
+- **Menus**: ReBushido's top menu (Singleplayer, Multiplayer, Options;
+  since 2026-11-30 Versus, Online Play and Tournament under Multiplayer,
+  Training under Singleplayer), no boot options page, no POV, the settings menu
   grouped (`menu = original` brings the old ones back; tests use it);
   one typeface everywhere; the stage page's panel (Style, Time, Music
   L2/R2, Match Circle/Start, Arenas).

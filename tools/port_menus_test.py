@@ -13,8 +13,9 @@ SDL's dummy drivers, --hidden, --fast), with ReBushido's main menu
 reads what it did from its log, its output and the WAV:
 
   menu     the main menu: Singleplayer and back (the game's own confirm
-           and cancel), the cursor down to Online Play (the game's own
-           cursor), and Online Play: the online pages open beside the
+           and cancel), the cursor over the top page (the game's own
+           cursor), Multiplayer, down to Online Play and Online Play:
+           the online pages open beside the
            game, which runs on under them. On them down, down, up, Host a
            room, back, back; then Options: the settings menu, beside the
            game too, down, down, up, a group, back, close. Then Online
@@ -111,14 +112,17 @@ shot = false
 '''
 BOOT = ["movie+300 START", "movie+600 CROSS", "movie+900 START"]
 # the game's own sounds first: Singleplayer and back (confirm, cancel),
-# the cursor down three rows to Online Play (the cursor), and Online Play
-# (confirm); after the pages, down past Tournament to Options; after the
-# menu, up to Online Play again
-MENU_PRESSES = ["menu+20 CROSS", "menu+50 TRIANGLE", "menu+80 DOWN", "menu+100 DOWN", "menu+120 DOWN",
-                "menu+160 CROSS", "menu+300 DOWN", "menu+320 DOWN", "menu+340 CROSS", "menu+480 UP",
-                "menu+500 UP", "menu+520 CROSS"]
+# the cursor down to Multiplayer, down to Options and up to Multiplayer
+# again (the cursor), Multiplayer (confirm), down to Online Play and
+# Online Play; after the pages, back to the top page, down to Options and
+# Options; after the menu, up to Multiplayer, whose page has its cursor on
+# Online Play still, and Online Play again
+MENU_PRESSES = ["menu+20 CROSS", "menu+50 TRIANGLE", "menu+80 DOWN", "menu+100 DOWN", "menu+120 UP",
+                "menu+160 CROSS", "menu+190 DOWN", "menu+220 CROSS", "menu+360 TRIANGLE", "menu+380 DOWN",
+                "menu+400 CROSS", "menu+540 UP", "menu+560 CROSS", "menu+580 CROSS"]
 # the game's own presses' sounds: (press's offset, sound)
-GAME_SOUNDS = [(20, 'confirm'), (50, 'cancel'), (80, 'cursor'), (100, 'cursor'), (120, 'cursor'), (160, 'confirm')]
+GAME_SOUNDS = [(20, 'confirm'), (50, 'cancel'), (80, 'cursor'), (100, 'cursor'), (120, 'cursor'), (160, 'confirm'),
+               (190, 'cursor'), (220, 'confirm')]
 # on the pages: down, down, up (the cursor), Host a room (confirm), back,
 # back (cancel); then, opened again, down to Join by address and Host:
 # the meeting, given up after 300 of its turns, and the message read
@@ -133,7 +137,7 @@ MENU_SOUNDS = {'cursor': 3, 'confirm': 1, 'cancel': 2}
 # counted in blanks: the pause's frames are none of the plan's
 # (ReBushido's main menu: the battle type's page first, Cross takes Single
 # fight; docs/PORT.md, "Match rules")
-VERSUS = ["menu+60 DOWN", "menu+100 CROSS", "rule+30 CROSS", "grid+60 CROSS", "grid+70 P2 CROSS",
+VERSUS = ["menu+60 DOWN", "menu+100 CROSS", "menu+140 CROSS", "rule+30 CROSS", "grid+60 CROSS", "grid+70 P2 CROSS",
           "grid+260 CROSS", "grid+300 P2 CROSS", "grid+860 CROSS"]
 # the battle type's page (ReBushido's main menu, Versus): sat on, and its
 # rows and values turned, the page's pixels drawn again at each press and
@@ -275,7 +279,7 @@ def rms(left, right, first, last):
 def case_menu(program, image, folder):
     problems = []
     said = []
-    plan = write_plan(program, folder, BOOT + MENU_PRESSES, TOP, 2400)
+    plan = write_plan(program, folder, BOOT + MENU_PRESSES, TOP, 2460)
     code, log, output = run_window(program, image, folder, plan,
                                    ['--online-keys', ONLINE_KEYS, '--menu-keys', MENU_KEYS],
                                    # (above the ports of port-net and its

@@ -165,13 +165,13 @@ name = "after"
 after = 120
 shot = false
 '''
-# The main menu's Tournament: its fifth row (Singleplayer, Versus,
-# Training, Online Play, Tournament, Options); then the settings menu's
+# The main menu's Tournament: Multiplayer (the top page's second row),
+# its page's third (Versus, Online Play, Tournament); then the settings menu's
 # presses on its page: eight entrants, double elimination, the first
 # entrant the CPU Master (Left from Player 1's pad) with Kannuki and the
 # katana, Begin (the fifth row of entrants on: the four settings, the
 # eight entrants), and Play on the bracket.
-WINDOW_PRESSES = ['"menu+30 DOWN"', '"menu+50 DOWN"', '"menu+70 DOWN"', '"menu+90 DOWN"', '"menu+130 CROSS"']
+WINDOW_PRESSES = ['"menu+30 DOWN"', '"menu+60 CROSS"', '"menu+90 DOWN"', '"menu+110 DOWN"', '"menu+150 CROSS"']
 WINDOW_KEYS = ','.join(['wait:12', 'shot', 'right', 'right', 'right', 'right', 'down', 'right', 'down', 'down',
                         'down', 'left', 'accept', 'wait:12', 'shot', 'down', 'down', 'right', 'down', 'right',
                         'wait:4', 'shot', 'back', 'wait:12', 'shot'] + ['down'] * 8 +

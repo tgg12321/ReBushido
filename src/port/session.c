@@ -2313,6 +2313,10 @@ static u16 port_SessionPress(u32 frame) {
         if (g_sys_screen_frames < PILOT_TOP_SETTLE) {
             return 0;
         }
+        if (port_TopMenuIsOn()) {
+            /* ReBushido's: Multiplayer, then its Versus */
+            return port_TopMenuPilot();
+        }
         return menu_GetTopRowMode() == FIGHT_MODE_VS ? PADRdown : PADLdown;
     }
     if (frame % PILOT_EVERY != 0) {

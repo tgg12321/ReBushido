@@ -230,7 +230,11 @@ s32 port_TournamentTopMenu(void) {
     }
     if (tournament->ask_bracket) {
         tournament->ask_bracket = FALSE;
+        /* the Multiplayer page's Tournament, the top page's cursor on
+         * Multiplayer under it */
         port_TopMenuOpenPage(PORT_TOP_PAGE_TOP);
+        port_TopMenuCursorOn(PORT_TOP_MULTI);
+        port_TopMenuOpenPage(PORT_TOP_PAGE_MULTI);
         port_TopMenuCursorOn(PORT_TOP_TOURNAMENT);
         port_TopMenuAsk(PORT_TOP_ASK_BRACKET);
     }

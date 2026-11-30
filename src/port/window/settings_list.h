@@ -42,8 +42,8 @@
 /* ---- the game ---- */
 
 /* ReBushido's main menu (include/port_top_menu.h; docs/PLAYING.md, "The
- * main menu"): 0, Singleplayer, Versus, Training, Online Play and Options,
- * seen from the side only, with no options page at boot; 1, the game's
+ * main menu"): 0, Singleplayer, Multiplayer and Options, seen from the
+ * side only, with no options page at boot; 1, the game's
  * own menus and ReBushido's options page. A run of a test's (--plan or
  * --frames) has the original's unless --menu says otherwise. */
 PORT_SETTING(top_menu,

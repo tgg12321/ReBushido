@@ -12038,12 +12038,18 @@ in the menu's Options, drop the first person's view, Link Mode becomes
 Online Play, and Group Battle, Slash, Vs. CPU and Story go under one
 Singleplayer row; Training stays on the top menu (since 2026-11-26 a
 page of its own, the game's training on it as Classic Training: above,
-"Training"). The window's setting
+"Training"). The owner, 2026-11-30: "Let's change the main menu options
+to be Singleplayer and Multiplayer": the top page is Singleplayer,
+Multiplayer and Options; Singleplayer's page Story, Vs. CPU, Training
+(its page under it), Slash and Group Battle; Multiplayer's Versus,
+Online Play and Tournament. The window's setting
 `menu` (`rebushido`, as built, or `original`; `--menu` on the command
 line), `include/port_top_menu.h`; docs/PLAYING.md, "The main menu".
 
 **What the game does.** `src/port/top_menu.c` (a state file) holds the
-two pages' rows, the page and the cursor, and a count of the times the
+four pages' rows (the top page, Singleplayer, Training under it,
+Multiplayer), the page above each, the page and a cursor a page, and a
+count of the times the
 settings menu was asked for. At boot `main` asks `port_TopMenuBoot`
 before the options page: with the switch on the page is not run, the
 Bug fixes are the window's `bugfixes` and `g_rb_page_state` is done.
@@ -12053,12 +12059,16 @@ sets the game's row (`TOP_ROW`) to the one the cursor's row stands for
 -- its picture, its caption, and what `menu_ChooseTopRow`, the game's
 own cross and triangle, chooses for a mode's row, the second pad's
 rules and the sounds included -- and draws the page as
-`menu_DrawTopRows` does, its six rows (five on the top page since the
-local tournament's, "A local tournament" above; the other pages have
-empty places) in the places of the game's first five and its last,
-without their names. Cross on Singleplayer, Back, Online Play,
-Tournament or Options is the port's: a page, or the count and
-the page asked for (`port_TopMenuAsk`). The view is the side view
+`menu_DrawTopRows` does, its six places (the game's first five and its
+last; a page's empty places are not drawn), without their names. Cross
+on Singleplayer, Multiplayer, Training, Back, Online Play, Tournament or
+Options is the port's: a page, the page above (`port_TopMenuParent`,
+as Triangle), or the count and the page asked for (`port_TopMenuAsk`).
+Coming back from a mode (`menu_Init`) the page is left as it was, so
+the menu comes up on the page the mode was chosen on; only the menu's
+wait for the opening's movie puts the top page back
+(`port_TopMenuReset`), and a tournament's bracket asked again opens
+Multiplayer's page on its Tournament. The view is the side view
 (`first_person` held at 0 there and in `fight_ApplyConfig`). The
 game's Difficulty, Music and Monitor are the window's `difficulty`,
 `music`, `monitor`, written into `g_game_settings` and the save's flags
@@ -12085,12 +12095,18 @@ after: the play tests, port-rollback, port-net, the bench and the
 provers press through the original's menus, options page included, as
 before. In a session the host's switches hold (`PORT_PLAY_BIT_TOP_MENU`,
 `_BUGFIXES` and the three options from `PORT_PLAY_OPTION_SHIFT`), and
-the session's own presses to versus select find Versus as they found
-Vs. Mode (`menu_GetTopRowMode`). Proved: a headless run of the window
+the session's own presses to versus select find Versus on ReBushido's
+menu by its rows (`port_TopMenuPilot`: Multiplayer, then its Versus,
+Triangle from any other page) and on the original's as they found Vs.
+Mode (`menu_GetTopRowMode`). Proved: a headless run of the window
 boots to the top menu and reaches Singleplayer then Vs. CPU's select
 screen, Training's page, Online Play's page and Options; port-rollback
 of that plan with `--with=--menu --with=rebushido` is the same with and
-without rollbacks.
+without rollbacks. Since the Singleplayer and Multiplayer pages
+(2026-11-30) the plans of `--menu rebushido` (`port_match.py`'s
+`RB_VS_MENU`, `port_training.py`, `port_tournament.py`,
+`port_menus_test.py`) walk the new pages, and `tools/port_top_tour.py`
+pictures every page and checks where each way back lands.
 
 ## The window's pages in the game's look
 
