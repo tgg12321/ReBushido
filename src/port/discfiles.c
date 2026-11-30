@@ -120,6 +120,7 @@ u32 port_ReadDiscFolder(const u8 *data, u32 count, const char *folder,
             u32 name_length = record[RECORD_NAME_LENGTH];
             PortDiscFile *file;
             u32 out = 0;
+            u32 name_end = 0;
             u32 i;
 
             /* the rest of the sector is empty: records do not cross into
@@ -140,19 +141,23 @@ u32 port_ReadDiscFolder(const u8 *data, u32 count, const char *folder,
             if (have >= room) {
                 return have;
             }
+            /* the path is the folder's, the name to its version, a
+             * folder's `/` and the end: one that does not fit whole is
+             * left out (no path of the game's is near as long) */
+            while (name_end < name_length &&
+                   record[RECORD_NAME + name_end] != ';') {
+                name_end++;
+            }
+            if (port_TextLength(folder) + name_end + 2 > PORT_DISC_PATH_SIZE) {
+                continue;
+            }
             file = &files[have];
-            for (i = 0; folder[i] != TEXT_END && out + 1 < PORT_DISC_PATH_SIZE;
-                 i++) {
+            for (i = 0; folder[i] != TEXT_END; i++) {
                 file->path[out++] = folder[i];
             }
             file->name_at = out;
-            for (i = 0; i < name_length && out + 2 < PORT_DISC_PATH_SIZE; i++) {
-                char letter = (char)record[RECORD_NAME + i];
-
-                if (letter == ';') {
-                    break;
-                }
-                file->path[out++] = letter;
+            for (i = 0; i < name_end; i++) {
+                file->path[out++] = (char)record[RECORD_NAME + i];
             }
             /* a name with no ending keeps a dot of its own ("NAME.") */
             if (out > file->name_at && file->path[out - 1] == '.') {

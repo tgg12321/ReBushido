@@ -2103,10 +2103,10 @@ static void port_GlSkyLookNow(SkyLookNow *now, u32 color, s32 stage) {
             }
         }
     }
-    now->clearing = is_raining ? 0.0f : at->clearing;
     /* the weather: the stage's wind drifts the clouds, its rain closes the
      * sky (gl_dressing.h) */
     port_GlDressingWeather(wind, &is_raining);
+    now->clearing = is_raining ? 0.0f : at->clearing;
     seconds = port_GlLightsClock() / FRAMES_A_SECOND;
     now->seconds = seconds;
     speed = 9.0f + 22.0f * wind[2];

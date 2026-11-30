@@ -147,6 +147,25 @@ extern void port_ReadRing(PortRing *ring, s16 *out, u32 frames);
  * rollback: sdl_net.c). Returns how many were: never more than wait. */
 extern u32 port_TakeBackRing(PortRing *ring, u32 frames);
 
+/* How long the queue is kept: `least` to begin with, a `step` longer each
+ * time the sound runs out where a longer queue would have held it, up to
+ * `most`, and a step shorter again after `calm` blanks with no running
+ * out, down to `least`, so that one hitch does not leave the sound late
+ * for the rest of the session. */
+typedef struct {
+    u32 least;
+    u32 most;
+    u32 step;
+    u32 calm;
+    u32 calm_from; /* the blank the calm is counted from */
+} PortQueueLength;
+
+/* The queue's length after `blank`, which was `target`: the sound ran out
+ * since the blank before (`ran_out`), and a longer queue would have held
+ * it (`may_grow`). */
+extern u32 port_QueueLengthAfter(
+    PortQueueLength *queue, u32 target, u32 blank, s32 ran_out, s32 may_grow);
+
 /* ---- the PC's clock and the game's (pace.c) ---- */
 
 /* Times are counted in the sound's samples, 44,100 a second, in 32 bits
@@ -648,6 +667,12 @@ extern void port_WeaponPickChoose(s32 side);
 #define PORT_TRAINING_CANVAS_STATUS 2
 #define PORT_TRAINING_CANVAS_AREAS 3
 extern void port_TrainingCanvasChoose(s32 which);
+/* Training's state copied for the canvases, and the match's for its
+ * strip and cards (match_page.c): the window's thread takes them only
+ * while the step is not running beside it, so that what is drawn is one
+ * frame's whole (sdl_window.c, port_DrawMatchPage). */
+extern void port_TrainingPageTake(void);
+extern void port_MatchPageTake(void);
 extern s32 port_TrainingPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box);
 /* The size of the pixels port_TrainingPixels last gave, where it differs

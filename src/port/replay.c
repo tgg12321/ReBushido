@@ -4387,6 +4387,10 @@ static s32 port_ReplayUnpackStartInto(
         return FALSE;
     }
     count = port_GetWord(pieces);
+    /* the snapshot is written here, not saved: one the state's pages were
+     * last saved into (a playback from boot's start) holds nothing of
+     * that save after it, and a load puts every page back */
+    port_StateForget(into);
     for (k = 0; k < port_StatePieceCount(); k++) {
         PortStatePiece piece;
 

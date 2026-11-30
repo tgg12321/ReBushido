@@ -37,6 +37,24 @@ void port_InitRing(PortRing *ring, s16 *samples, u32 capacity, u32 target) {
     ring->stretched = 0;
 }
 
+u32 port_QueueLengthAfter(
+    PortQueueLength *queue, u32 target, u32 blank, s32 ran_out, s32 may_grow) {
+    if (ran_out) {
+        queue->calm_from = blank;
+        if (may_grow && target < queue->most) {
+            target = target + queue->step < queue->most ? target + queue->step
+                                                        : queue->most;
+        }
+        return target;
+    }
+    if (target > queue->least && blank - queue->calm_from >= queue->calm) {
+        queue->calm_from = blank;
+        target = target - queue->step > queue->least ? target - queue->step
+                                                     : queue->least;
+    }
+    return target;
+}
+
 /* The newest are kept (window.h). */
 void port_WriteRing(PortRing *ring, const s16 *samples, u32 frames) {
     u32 i;

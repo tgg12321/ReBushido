@@ -82,6 +82,12 @@ typedef struct {
 static MatchCanvas g_match_page;
 static MatchCanvas *g_canvas = &g_match_page;
 
+/* The match as the step last left it (port_MatchPageTake): the strip
+ * drawn beside a running step is one frame's, not half of two. */
+static PortMatch g_seen_match;
+
+void port_MatchPageTake(void) { g_seen_match = g_port_match; }
+
 void port_MatchRuleName(char *out, s32 room, s32 rule, s32 count) {
     if (rule == PORT_MATCH_STOCK) {
         snprintf(out, (size_t)room, "Stock %d", (int)count);
@@ -900,7 +906,7 @@ u32 g_port_match_page_drawn;
 
 s32 port_MatchPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
-    const PortMatch *match = &g_port_match;
+    const PortMatch *match = &g_seen_match;
     s32 shown = port_MatchShown();
     s32 key;
     u32 need;
@@ -1084,7 +1090,7 @@ s32 port_DuoBandPixels(
         port_DuoBand(&shown);
         g_canvas = &g_match_page;
     }
-    top = g_port_match.mode == MODE_VSCPU ? DUO_BAND_Y_CPU : DUO_BAND_Y;
+    top = g_seen_match.mode == MODE_VSCPU ? DUO_BAND_Y_CPU : DUO_BAND_Y;
     *pixels = g_duo_band.pixels;
     *box = g_duo_band.box;
     box->y = top * area_h / GAME_H;

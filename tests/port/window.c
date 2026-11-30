@@ -255,6 +255,43 @@ static s32 test_LargestStep(s32 before, u32 frames) {
     return largest;
 }
 
+/* The queue's length: a step longer where the sound ran out, up to the
+ * most; a step shorter after the calm, down to where it began. */
+static void test_QueueLength(void) {
+    PortQueueLength queue = {3584, 4800, 256, 3600, 0};
+    u32 target = 3584;
+    u32 blank;
+
+    /* no running out: it stays as it began */
+    CHECK_EQ(port_QueueLengthAfter(&queue, target, 5000, FALSE, FALSE), 3584);
+    /* run out where time was let go: no longer, but the calm begins again */
+    CHECK_EQ(port_QueueLengthAfter(&queue, target, 5000, TRUE, FALSE), 3584);
+    CHECK_EQ(queue.calm_from, 5000);
+    /* run out six times: longer each, up to the most and no further */
+    for (blank = 5001; blank < 5007; blank++) {
+        target = port_QueueLengthAfter(&queue, target, blank, TRUE, TRUE);
+    }
+    CHECK_EQ(target, 4800);
+    /* a minute less a blank with none: as long */
+    CHECK_EQ(port_QueueLengthAfter(&queue, target, 5006 + 3599, FALSE, FALSE),
+             4800);
+    /* the minute: a step shorter, and the next only a minute later */
+    target = port_QueueLengthAfter(&queue, target, 5006 + 3600, FALSE, FALSE);
+    CHECK_EQ(target, 4800 - 256);
+    CHECK_EQ(port_QueueLengthAfter(&queue, target, 5006 + 3601, FALSE, FALSE),
+             4800 - 256);
+    /* and so on down to where it began, never below */
+    for (blank = 5006 + 3600; blank < 5006 + 3600 * 10; blank += 3600) {
+        target = port_QueueLengthAfter(&queue, target, blank, FALSE, FALSE);
+    }
+    CHECK_EQ(target, 3584);
+    /* the blanks' count going round */
+    queue.calm_from = 0xFFFFFF00U;
+    target = 4000;
+    CHECK_EQ(port_QueueLengthAfter(&queue, target, 3600 - 0x100, FALSE, FALSE),
+             4000 - 256);
+}
+
 static void test_Ring(void) {
     PortRing ring;
     u32 i;
@@ -1735,6 +1772,7 @@ void test_Main(void) {
     test_Film();
     test_Graphics();
     test_Pixels();
+    test_QueueLength();
     test_Ring();
     test_RingStretched();
     test_Pace();

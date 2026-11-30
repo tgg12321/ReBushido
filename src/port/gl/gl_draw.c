@@ -1623,6 +1623,14 @@ static s32 port_GlFindFunctions(void *(*getproc)(const char *name)) {
     return TRUE;
 }
 
+/* glGetGraphicsResetStatus (core from OpenGL 4.5, the least the
+ * remastered picture asks for): NULL where the driver gives none. */
+static GLenum (*g_gl_reset_status)(void);
+
+u32 port_GlResetStatus(void) {
+    return g_gl_reset_status != NULL ? (u32)g_gl_reset_status() : 0;
+}
+
 static GLuint port_GlMakeShader(GLenum kind, const char *text) {
     GLuint shader = glCreateShader(kind);
     GLint ok = GL_FALSE;
@@ -3996,6 +4004,7 @@ const char *port_GlStart(
     if (!port_GlFindFunctions(getproc)) {
         return g_gl.problem;
     }
+    g_gl_reset_status = (GLenum(*)(void))getproc("glGetGraphicsResetStatus");
     if (g_gl.vertices == NULL) {
         g_gl.vertices = malloc(VERTICES_MAX * sizeof(*g_gl.vertices));
         if (g_gl.vertices == NULL) {

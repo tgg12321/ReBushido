@@ -15,7 +15,10 @@
  * among them, a paired move's blow too) and a shot's line
  * (fighter_TestShot's). Drawn at the
  * window's own resolution, as the match's strip is (match_page.c), from
- * training's state (src/port/training.c), which the game's step alone writes.
+ * training's state (src/port/training.c), which the game's step alone writes:
+ * from a copy of it the window's thread takes while the step is still
+ * (port_TrainingPageTake), as the step may run on its own thread beside
+ * the pictures drawn.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -590,19 +593,30 @@ static void port_TrainingPress(
 
 /* ---- what is shown ---- */
 
+/* Training's state as the step last left it (port_TrainingPageTake): a
+ * picture drawn beside a running step never has half of one frame's
+ * hit areas and half of the next's. */
+static PortTraining g_seen_training;
+static PortTrainingAreas g_seen_areas;
+
+void port_TrainingPageTake(void) {
+    g_seen_training = g_port_training;
+    g_seen_areas = g_port_training_areas;
+}
+
 static s32 port_TrainingShown(void) {
-    return g_port_training.is_on && !g_port_training.in_pause &&
+    return g_seen_training.is_on && !g_seen_training.in_pause &&
            port_IsFightScreen();
 }
 
 /* A key of what a canvas shows: drawn again when it changes. */
 static u32 port_TrainingKey(s32 which) {
-    const PortTraining *training = &g_port_training;
+    const PortTraining *training = &g_seen_training;
     u32 key = 2166136261U;
     s32 i;
 
     if (which == CANVAS_AREAS) {
-        return g_port_training_areas.frame;
+        return g_seen_areas.frame;
     }
     if (which == CANVAS_STATUS) {
         key ^= (u32)training->recording | (u32)training->playing << 4 |
@@ -633,7 +647,7 @@ static u32 port_TrainingBaseKey(s32 which) {
 }
 
 static void port_TrainingColumn(s32 pad) {
-    const PortTraining *training = &g_port_training;
+    const PortTraining *training = &g_seen_training;
     s32 x = pad == 0 ? COLUMN_X_1 : COLUMN_X_2;
     s32 count =
         training->shown_count[pad] < LINES ? training->shown_count[pad] : LINES;
@@ -665,7 +679,7 @@ static void port_TrainingColumn(s32 pad) {
 static void port_TrainingAreas(void) {
     static const u32 g_fills[4] = {
         COLOR_AREA_HEAD, COLOR_AREA_BODY, COLOR_AREA_ARM, COLOR_AREA_LEG};
-    const PortTrainingAreas *areas = &g_port_training_areas;
+    const PortTrainingAreas *areas = &g_seen_areas;
     float per_unit = (float)g_canvas->area_w / GAME_W;
     s32 side;
     s32 i;
@@ -821,7 +835,7 @@ static void port_TrainingAreas(void) {
 
 /* Where the hit areas are on the game's screen, with room round them. */
 static void port_TrainingAreasBox(s32 *x, s32 *y, s32 *w, s32 *h) {
-    const PortTrainingAreas *areas = &g_port_training_areas;
+    const PortTrainingAreas *areas = &g_seen_areas;
     s32 left = 0x7FFF;
     s32 top = 0x7FFF;
     s32 right = -0x7FFF;
@@ -929,7 +943,7 @@ static void port_TrainingAreasBox(s32 *x, s32 *y, s32 *w, s32 *h) {
 static void port_TrainingStatus(void) {
     static const char * const g_dummies[PORT_TRAINING_DUMMIES] = {
         "Dummy stands", "Dummy guards", "Dummy plays back"};
-    const PortTraining *training = &g_port_training;
+    const PortTraining *training = &g_seen_training;
     char line[96];
     u32 color = COLOR_TEXT;
 
@@ -1021,10 +1035,10 @@ s32 port_TrainingPixels(
         area_w <= 0 || area_h <= 0) {
         return FALSE;
     }
-    if (which < CANVAS_STATUS && g_port_training.shown_count[which] == 0) {
+    if (which < CANVAS_STATUS && g_seen_training.shown_count[which] == 0) {
         return FALSE;
     }
-    if (which == CANVAS_AREAS && !g_port_training_areas.on) {
+    if (which == CANVAS_AREAS && !g_seen_areas.on) {
         return FALSE;
     }
     if (!g_training_font_ok) {

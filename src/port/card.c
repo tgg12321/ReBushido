@@ -519,14 +519,24 @@ static s32 port_CardCreateFile(
  * with it. Returns 1 if there was such a file. */
 static s32 port_CardDeleteFile(PortCardSlot *slot, const char *name) {
     s32 block = port_CardFindFile(slot, name);
+    s32 steps;
 
     if (block == 0) {
         return 0;
     }
-    while (block != 0) {
+    /* A card from anywhere may have a chain that comes back on itself:
+     * the walk ends at a block already free (freed here a step before,
+     * or never the file's), at the first block of another file, and
+     * after as many steps as the card has blocks, so that a delete
+     * always ends. */
+    for (steps = 0; block != 0 && steps < PORT_CARD_BLOCKS; steps++) {
         u8 *dir = port_CardDirOf(slot, block);
         s32 next = port_CardNextBlock(slot, block);
 
+        if (port_CardBlockIsFree(slot, block) ||
+            (steps > 0 && port_CardBlockIsFirst(slot, block))) {
+            break;
+        }
         dir[PORT_CARD_DIR_STATE] =
             (u8)((PORT_CARD_FREE & PORT_CARD_KIND_MASK) |
                  (dir[PORT_CARD_DIR_STATE] & PORT_CARD_PART_MASK));

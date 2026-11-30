@@ -50,6 +50,11 @@ reads what it did from its log, its output and the WAV:
   folder   the program copied into a folder whose name has an accent,
            with a cue sheet naming the disc by its whole path and a
            settings file. Held: both are found and read.
+  file     a settings file of more than 64 KB, a setting changed in the
+           menu at the main menu and the menu closed. Held: the file was
+           written again whole, its tail kept, and nothing of the write
+           left beside it (it is written beside the file and put in its
+           place).
 
 The disc image: --image, REBUSHIDO_RETAIL, or the .cue at the repository's
 root. Exits 1 if a case fails. The emulator is not used.
@@ -78,7 +83,7 @@ GAP_SECONDS = 0.1
 NO_CONTROLLERS = {'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_RAWINPUT': '0', 'SDL_XINPUT_ENABLED': '0',
                   'SDL_JOYSTICK_WGI': '0', 'SDL_DIRECTINPUT_ENABLED': '0', 'SDL_JOYSTICK_LINUX_CLASSIC': '0',
                   'SDL_JOYSTICK_DEVICE': ''}
-CASES = ['menu', 'pause', 'rule', 'settings', 'folder']
+CASES = ['menu', 'pause', 'rule', 'settings', 'folder', 'file']
 # the settings menu's groups, in the menu's order (window.h, PORT_MENU_...)
 SETTINGS_GROUPS = ['GAME', 'WINDOW', 'REMASTER', 'CONTROLS', 'MODS', 'TRAINING', 'TOURNAMENT']
 SETTINGS_LEFT_ALONE = ('updates', 'update_channel')
@@ -166,6 +171,12 @@ STRIKES = ["fight+50f RIGHT hold 20f", "fight+50f P2 LEFT hold 10f"] + \
 PAUSE_AT_FRAME = 120
 MENU_AFTER_PAUSE = 120   # blanks after the pause began
 RESUME_AFTER_PAUSE = 300
+# the settings file: lines enough for more than 64 KB, the menu opened
+# at the main menu, a group's first setting changed, closed
+FILE_LINES = 2400
+FILE_MENU_AT = 700
+FILE_KEYS = 'wait:30 accept wait:10 right wait:10 close'
+FILE_STAY = 900
 
 
 def program_path():
@@ -667,6 +678,36 @@ def replay_check(program, image, folder, path):
                                stdout=out, stderr=err, stdin=subprocess.DEVNULL, env=env, timeout=RUN_SECONDS)
 
 
+def case_file(program, image, folder):
+    """The settings file the menu writes: one of more than 64 KB (a long
+    tail of comments) has a setting changed in the menu and is closed.
+    Held: the file has the change and the whole of its tail, it was put in
+    place whole (no part of it left beside it), and the log says so."""
+    problems = []
+    said = []
+    tail = ''.join('# a line of the file kept, %05d of %05d\n' % (i, FILE_LINES) for i in range(FILE_LINES))
+    plan = write_plan(program, folder, BOOT, TOP, FILE_STAY)
+    cfg = os.path.join(folder, 'rebushido.cfg')
+    if os.path.exists(cfg + '.new'):
+        os.remove(cfg + '.new')
+    code, log, output = run_window(program, image, folder, plan,
+                                   ['--menu-at', str(FILE_MENU_AT), '--menu-keys', FILE_KEYS], tail)
+    if code != 0:
+        problems.append('the program ended %s' % code)
+    text = open(cfg, encoding='utf-8', errors='replace').read() if os.path.exists(cfg) else ''
+    if 'settings menu: the settings are kept in' not in log:
+        problems.append('the menu did not write the settings file')
+    # (the setting changed, bugfixes, is a line added after them)
+    if tail not in text or text.count('# a line of the file kept') != FILE_LINES:
+        problems.append('the settings file lost its tail: %d of its %d lines kept'
+                        % (text.count('# a line of the file kept'), FILE_LINES))
+    else:
+        said.append('a file of %d bytes written again whole, its %d lines of tail kept' % (len(text), FILE_LINES))
+    if os.path.exists(cfg + '.new'):
+        problems.append('the part written beside the file was left there')
+    return problems, said
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--image', default=playtest.RETAIL_CUE)
@@ -684,7 +725,7 @@ def main():
     for name in names:
         folder = os.path.join(WORK, name)
         os.makedirs(folder, exist_ok=True)
-        problems, said = {'menu': case_menu, 'pause': case_pause, 'rule': case_rule, 'settings': case_settings, 'folder': case_folder}[name](args.program, args.image, folder)
+        problems, said = {'menu': case_menu, 'pause': case_pause, 'rule': case_rule, 'settings': case_settings, 'folder': case_folder, 'file': case_file}[name](args.program, args.image, folder)
         for line in said:
             print('port_menus: %s: %s' % (name, line), flush=True)
         if problems:

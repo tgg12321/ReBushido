@@ -640,6 +640,7 @@ $(PROBE_DIR)/expected.h: tests/port/gte_vectors.c tests/port/asm_vectors.c tests
 		[ -x $(PROBE_HOST)/gte_vectors ] && [ -x $(PROBE_HOST)/asm_vectors ] && [ -x $(PROBE_HOST)/render_vectors ]
 	{ $(PROBE_HOST)/gte_vectors table && $(PROBE_HOST)/asm_vectors table && $(PROBE_HOST)/render_vectors table; } \
 		| grep -v '^checks ' > $@
+	python3 tools/port_agreed.py numbers $(PROBE_HOST)
 
 $(PROBE_DIR)/%.o: $(PROBE_SRC)/%.c $(PROBE_SRC)/cases.h $(PROBE_SRC)/routines.h $(PROBE_SRC)/render_cases.h \
 		$(PROBE_DIR)/expected.h $(PIPELINE_DEPS)

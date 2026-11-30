@@ -1452,6 +1452,14 @@ def main():
             rows[name] = ("FAILED", seconds[name],
                           ["%s: %s" % (os.path.relpath(test.path, REPO).replace("\\", "/"), e)])
 
+    if rows.get("gte_model", ("",))[0] == "ok":
+        # the numbers the emulator agreed to, for the host tests
+        # (tools/port_agreed.py): written by this run alone
+        import port_agreed
+        if port_agreed.take() != 0:
+            rows["gte_model"] = ("FAILED", seconds["gte_model"],
+                                 ["its numbers could not be written into tests/port/agreed.txt"])
+
     print()
     print("  %-16s %-8s %s" % ("test", "result", "time"))
     for path in paths:

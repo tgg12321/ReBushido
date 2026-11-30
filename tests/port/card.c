@@ -684,6 +684,47 @@ static void test_Files(void) {
     test_Print("\n");
 }
 
+/* ---- a chain that comes back on itself ---- */
+
+/* A card from elsewhere whose last block leads back to the first: delete
+ * frees the three blocks once and ends, and leaves the other file. */
+static void test_CyclicChain(void) {
+    char path[PORT_CARD_NAME_SIZE + 8];
+    s32 fd;
+    u8 *last;
+
+    test_OneNewCard();
+    test_Path(path, 0, 0, "LOOPED");
+    fd = open(path, (3 << 16) | O_CREAT);
+    CHECK(fd != -1);
+    CHECK_EQ(close(fd), 0);
+    test_Path(path, 0, 0, "OTHER");
+    fd = open(path, (1 << 16) | O_CREAT);
+    CHECK(fd != -1);
+    CHECK_EQ(close(fd), 0);
+    /* blocks 1, 2, 3 are LOOPED's and 4 is OTHER's; the last of LOOPED
+     * leads to block 1 again (the field counts from 0) */
+    last = port_CardDirOf(&g_port_card_slots[0], 3);
+    port_CardPutHalf(last + PORT_CARD_DIR_NEXT, 0);
+    test_Path(path, 0, 0, "LOOPED");
+    CHECK_EQ(delete (path), 1);
+    CHECK_EQ(test_CountFiles(0, 0), 1);
+    CHECK(port_CardBlockIsFree(&g_port_card_slots[0], 1));
+    CHECK(port_CardBlockIsFree(&g_port_card_slots[0], 3));
+    CHECK(!port_CardBlockIsFree(&g_port_card_slots[0], 4));
+
+    /* and one that runs into another file's first block stops there */
+    test_Path(path, 0, 0, "INTO-OTHER");
+    fd = open(path, (2 << 16) | O_CREAT);
+    CHECK(fd != -1);
+    CHECK_EQ(close(fd), 0);
+    last = port_CardDirOf(&g_port_card_slots[0], 2);
+    port_CardPutHalf(last + PORT_CARD_DIR_NEXT, 3);
+    CHECK_EQ(delete (path), 1);
+    CHECK(!port_CardBlockIsFree(&g_port_card_slots[0], 4));
+    CHECK_EQ(test_CountFiles(0, 0), 1);
+}
+
 /* ---- a full card ---- */
 
 static void test_FullCard(void) {
@@ -1004,6 +1045,7 @@ void test_Main(void) {
     test_Format();
     test_EventSequence();
     test_Files();
+    test_CyclicChain();
     test_FullCard();
     test_Unformatted();
     test_TwoSlots();

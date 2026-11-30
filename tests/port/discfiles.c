@@ -319,6 +319,46 @@ static void test_Directory(void) {
     CHECK(port_DiscFileAt(MADE_ROOT) == NULL);
 }
 
+/* Paths at the edge of a file's room: a folder's of 64 bytes with its
+ * `/` and end fits; one byte more is left out, and nothing past a path
+ * is written (the room after it is the file's own name_at). */
+static void test_LongPaths(void) {
+    char folder[PORT_DISC_PATH_SIZE];
+    u8 *sector = test_Alloc(PORT_DISC_DATA_BYTES);
+    PortDiscFile files[2];
+    u32 at;
+    u32 i;
+
+    for (i = 0; i < PORT_DISC_DATA_BYTES; i++) {
+        sector[i] = 0;
+    }
+    /* 61 letters of folder and `B`: 61 + 1 + `/` + end is 64 */
+    for (i = 0; i < 61; i++) {
+        folder[i] = 'A';
+    }
+    folder[61] = 0;
+    at = made_Record(sector, "B", 100, SECTOR, TRUE);
+    made_Record(sector + at, "CC", 101, SECTOR, TRUE);
+    for (i = 0; i < 2; i++) {
+        files[i].name_at = 0xA5A5A5A5;
+    }
+    CHECK_EQ(port_ReadDiscFolder(sector, 1, folder, files, 0, 2), 1);
+    CHECK_EQ(files[0].name_at, 61);
+    CHECK_EQ(files[0].sector, 100);
+    CHECK_EQ(files[0].path[62], '/');
+    CHECK_EQ(files[0].path[63], 0);
+    /* the second, a byte too long, was not made */
+    CHECK_EQ(files[1].name_at, 0xA5A5A5A5);
+    /* a folder of 63 letters, as long as a path is, has no room for any
+     * name under it */
+    for (i = 0; i < 63; i++) {
+        folder[i] = 'A';
+    }
+    folder[63] = 0;
+    CHECK_EQ(port_ReadDiscFolder(sector, 1, folder, files, 0, 2), 0);
+    CHECK_EQ(files[0].name_at, 61);
+}
+
 static void test_Keys(void) {
     char key[PORT_STAGE_KEY_SIZE];
 
@@ -434,6 +474,7 @@ static void test_StageMods(void) {
 void test_Main(void) {
     made_Disc();
     test_Directory();
+    test_LongPaths();
     test_Keys();
     test_StageMods();
 }

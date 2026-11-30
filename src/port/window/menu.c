@@ -9,16 +9,17 @@
 #include <string.h>
 
 #include "menu.h"
+#include "port_host.h"
 #include "port_stats.h"
 #include "port_tournament.h"
 #include "shared.h"
 #include "sdl_window.h"
 #include "update.h"
 
-/* The settings file's text, as large as the program reads one. */
-#define TEXT_BYTES 0x10000
-/* how much room the text is given to grow in, a line at a time */
-#define TEXT_ROOM (TEXT_BYTES + 0x4000)
+/* The settings file's text is read whole, with this much room beside it
+ * to grow in, a line at a time, and never less room than TEXT_ROOM. */
+#define TEXT_GROW 0x4000
+#define TEXT_ROOM (0x10000 + TEXT_GROW)
 /* a page's rows: the most is the Stats page's history, its fights and
  * Back */
 #define ROWS_MAX 256
@@ -123,6 +124,7 @@ static struct {
     char note[LABEL_BYTES];
     char path[1024];
     char *text;
+    size_t text_room; /* what `text` has room for, its zero too */
     /* each choice's value as the program started, for what waits on a
      * restart */
     s32 has_start;
@@ -353,41 +355,69 @@ static void port_MenuBuild(s32 page, s32 cursor) {
 
 /* ---- the settings file ---- */
 
+/* The file read whole, however long: what is not read would be lost as
+ * the menu writes the file again. */
 static void port_MenuReadFile(void) {
     FILE *file = fopen(g_menu.path, "rb");
+    long length = 0;
+    size_t room;
     size_t got = 0;
 
-    if (g_menu.text == NULL) {
-        g_menu.text = malloc(TEXT_ROOM);
-        if (g_menu.text == NULL) {
-            return;
+    if (file != NULL && fseek(file, 0, SEEK_END) == 0) {
+        length = ftell(file);
+        if (length < 0 || fseek(file, 0, SEEK_SET) != 0) {
+            length = 0;
         }
     }
+    room = (size_t)length + TEXT_GROW;
+    if (room < TEXT_ROOM) {
+        room = TEXT_ROOM;
+    }
+    if (g_menu.text == NULL || g_menu.text_room < room) {
+        free(g_menu.text);
+        g_menu.text = malloc(room);
+        g_menu.text_room = g_menu.text != NULL ? room : 0;
+    }
+    if (g_menu.text == NULL) {
+        /* no text: nothing is written over the file either */
+        if (file != NULL) {
+            fclose(file);
+        }
+        return;
+    }
     if (file != NULL) {
-        got = fread(g_menu.text, 1, TEXT_BYTES, file);
+        got = fread(g_menu.text, 1, (size_t)length, file);
         fclose(file);
     }
     g_menu.text[got] = 0;
     g_menu.changed = FALSE;
 }
 
+/* The text written beside the file and put in its place whole: a
+ * program stopped while it writes leaves the file as it was. */
 static void port_MenuWriteFile(void) {
+    char part[sizeof(g_menu.path) + 8];
     FILE *file;
     size_t size;
+    s32 ok;
 
     if (!g_menu.changed || g_menu.text == NULL) {
         return;
     }
     size = strlen(g_menu.text);
-    file = fopen(g_menu.path, "wb");
-    if (file == NULL || fwrite(g_menu.text, 1, size, file) != size) {
+    snprintf(part, sizeof(part), "%s.new", g_menu.path);
+    file = fopen(part, "wb");
+    ok = file != NULL && fwrite(g_menu.text, 1, size, file) == size;
+    if (file != NULL && fclose(file) != 0) {
+        ok = FALSE;
+    }
+    if (!ok || !port_HostRename(part, g_menu.path)) {
         port_Say("settings menu: %s cannot be written", g_menu.path);
         if (file != NULL) {
-            fclose(file);
+            port_HostRemove(part);
         }
         return;
     }
-    fclose(file);
     g_menu.changed = FALSE;
     port_Say("settings menu: the settings are kept in %s", g_menu.path);
 }
@@ -395,7 +425,7 @@ static void port_MenuWriteFile(void) {
 /* A line of the file changed; the note says so where it cannot be. */
 void port_MenuSetLine(const char *name, const char *value) {
     if (g_menu.text == NULL ||
-        !port_SetSettingText(g_menu.text, TEXT_ROOM, name, value)) {
+        !port_SetSettingText(g_menu.text, (u32)g_menu.text_room, name, value)) {
         snprintf(g_menu.note, sizeof(g_menu.note),
                  "The settings file is full: %s is not kept", name);
         return;
@@ -408,12 +438,17 @@ void port_MenuSetLine(const char *name, const char *value) {
  * started. The rest of the settings are left as they are. */
 static void port_MenuReadBindings(void) {
     static PortSettings g_read;
-    static char g_copy[TEXT_ROOM];
+    size_t length = strlen(g_menu.text) + 1;
+    char *copy = malloc(length);
     s32 i;
 
+    if (copy == NULL) {
+        return;
+    }
     port_SetDefaultSettings(&g_read, port_LookUpName);
-    memcpy(g_copy, g_menu.text, strlen(g_menu.text) + 1);
-    port_ReadSettings(&g_read, g_copy, port_LookUpName, NULL);
+    memcpy(copy, g_menu.text, length);
+    port_ReadSettings(&g_read, copy, port_LookUpName, NULL);
+    free(copy);
     for (i = 0; i < g_read.count; i++) {
         g_port_settings.bindings[i] = g_read.bindings[i];
     }
@@ -1102,8 +1137,10 @@ void port_MenuPress(s32 what) {
             char name[32];
 
             port_MenuButtonName(name, sizeof(name));
-            port_SetBindingText(g_menu.text, TEXT_ROOM, name, TRUE, NULL);
-            port_SetBindingText(g_menu.text, TEXT_ROOM, name, FALSE, NULL);
+            port_SetBindingText(
+                g_menu.text, (u32)g_menu.text_room, name, TRUE, NULL);
+            port_SetBindingText(
+                g_menu.text, (u32)g_menu.text_room, name, FALSE, NULL);
             g_menu.changed = TRUE;
             port_MenuReadBindings();
         }
@@ -1150,7 +1187,8 @@ void port_MenuCaptured(s32 keys, const char *value) {
                  value + 4, name);
         return;
     }
-    if (!port_SetBindingText(g_menu.text, TEXT_ROOM, name, keys, value)) {
+    if (!port_SetBindingText(
+            g_menu.text, (u32)g_menu.text_room, name, keys, value)) {
         snprintf(g_menu.note, sizeof(g_menu.note),
                  "The settings file is full: %s is not kept", name);
         return;

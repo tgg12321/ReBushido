@@ -108,6 +108,9 @@
  * queue's whole length: the silence of a stall no longer than the stall
  * and a blank or so (ring.c). */
 #define AUDIO_RESUME_FRAMES 1024
+/* ... and a step shorter again after a minute's blanks with none, down
+ * to AUDIO_QUEUE_FRAMES (port_QueueLengthAfter) */
+#define AUDIO_QUEUE_CALM 3600
 #define UNDERRUNS_TOLD 20
 #define LOST_NEAR 8
 /* A frame of the game is a blank in a menu and two in a fight; one that
@@ -359,6 +362,9 @@ static u32 g_port_underruns_noted;
 static u32 g_port_underruns_seen;
 static u32 g_port_underruns_told;
 static u32 g_port_queue_seen;
+static PortQueueLength g_port_queue_length = {
+    AUDIO_QUEUE_FRAMES, AUDIO_QUEUE_MOST, AUDIO_QUEUE_STEP, AUDIO_QUEUE_CALM,
+    0};
 /* ... and the last blank at which time was let go: the sound running out
  * within LOST_NEAR blanks of it is that, which no queue holds. */
 static u32 g_port_lost_counted;
@@ -1162,6 +1168,34 @@ static void port_SetSwapInterval(void) {
                   SDL_GetError());
     }
     SDL_GL_SetSwapInterval(g_port_vsync != 0 ? 1 : 0);
+}
+
+/* A context the driver lost as it reset the card draws nothing again: the
+ * window stays black. Said in the log once, plainly, as the program can
+ * do nothing else for it but be started again; asked every so many
+ * swaps (glGetGraphicsResetStatus waits for nothing). */
+#define GL_RESET_EVERY 60
+
+static void port_CheckGlReset(void) {
+    static u32 g_swaps;
+    static s32 g_said;
+    u32 status;
+
+    if (g_said || ++g_swaps % GL_RESET_EVERY != 0) {
+        return;
+    }
+    status = port_GlResetStatus();
+    if (status == 0) {
+        return;
+    }
+    g_said = TRUE;
+    port_Note("video: the graphics card's driver was reset (0x%04X, %s): "
+              "the OpenGL context is lost and draws nothing more; start "
+              "the program again",
+              status,
+              status == 0x8253   ? "by this program's drawing"
+              : status == 0x8254 ? "by another program's"
+                                 : "for no reason the driver gave");
 }
 
 static const char *port_StartGl(void) {
@@ -2612,9 +2646,19 @@ static void port_DrawStagePage(void) {
         &g_port_stage_page, port_StagePagePixels, &g_port_stage_page_drawn);
 }
 
+static s32 port_StepIsBeside(void);
+
 static void port_DrawMatchPage(void) {
     s32 who;
 
+    /* what the step writes of training and of the match, copied while
+     * the step is still: drawn beside a running step (port_DrawBeside,
+     * port_StepRefresh) from the copy, never from memory it is writing,
+     * as gl_record.h keeps the fighters' views */
+    if (!port_StepIsBeside()) {
+        port_TrainingPageTake();
+        port_MatchPageTake();
+    }
     port_DrawOverlay(
         &g_port_match_page, port_MatchPixels, &g_port_match_page_drawn);
     port_DrawOverlay(&g_port_duo_band, port_DuoBandPixels, NULL);
@@ -4006,6 +4050,7 @@ static void port_HandPicture(u32 for_refresh) {
     if (g_port_has_gl) {
         if (for_refresh == 0 || g_port_window_options.display_rate == 0) {
             SDL_GL_SwapWindow(g_port_window);
+            port_CheckGlReset();
         }
         /* the driver's first time of a thread ended, on the loading
          * screen (warm.c) */
@@ -4721,6 +4766,8 @@ static void port_WakeWindow(void) { SDL_SemPost(g_port_stepper_back); }
 /* A held step (g_port_step_runner): on the step's thread, its drawing
  * written down, the window's thread drawing pictures meanwhile; then its
  * record drawn here. */
+static s32 port_StepIsBeside(void) { return g_port_beside; }
+
 static void port_RunStep(void) {
     s32 state;
 
@@ -5163,6 +5210,8 @@ static s32 port_WatchSound(u32 blank, s32 is_hurried) {
     u32 underruns;
     u32 count;
     u32 target;
+    u32 next;
+    s32 grow = FALSE;
 
     if (g_port_audio == 0) {
         return 0;
@@ -5177,9 +5226,7 @@ static s32 port_WatchSound(u32 blank, s32 is_hurried) {
         g_port_lost_blank = blank;
     }
     if (underruns != g_port_underruns_seen) {
-        s32 grow = !is_hurried && blank - g_port_lost_blank > LOST_NEAR &&
-                   target < AUDIO_QUEUE_MOST;
-
+        grow = !is_hurried && blank - g_port_lost_blank > LOST_NEAR;
         if (g_port_underruns_told < UNDERRUNS_TOLD) {
             char parts[COUNTER_TEXT_BYTES * 2];
 
@@ -5192,15 +5239,18 @@ static s32 port_WatchSound(u32 blank, s32 is_hurried) {
                           : "");
             g_port_underruns_told++;
         }
-        if (grow) {
-            target += AUDIO_QUEUE_STEP;
-            SDL_LockAudioDevice(g_port_audio);
-            g_port_ring.target = target;
-            SDL_UnlockAudioDevice(g_port_audio);
-            port_Note("sound: the queue is %u long from here (%u ms)", target,
-                      target * MILLISECONDS / PORT_SPU_RATE);
-        }
-        g_port_underruns_seen = underruns;
+    }
+    next = port_QueueLengthAfter(&g_port_queue_length, target, blank,
+                                 underruns != g_port_underruns_seen, grow);
+    g_port_underruns_seen = underruns;
+    if (next != target) {
+        SDL_LockAudioDevice(g_port_audio);
+        g_port_ring.target = next;
+        SDL_UnlockAudioDevice(g_port_audio);
+        port_Note("sound: the queue is %u long from here (%u ms)%s", next,
+                  next * MILLISECONDS / PORT_SPU_RATE,
+                  next < target ? ", a minute with no running out" : "");
+        target = next;
     }
     g_port_queue_seen = count;
     return (s32)count - (s32)target;

@@ -42,9 +42,13 @@
  * port_TakeInput, the switch), a kilobyte or two. */
 #define STATE_STACK_BYTES PORT_STACK_KEPT
 #define STATE_STACK_TOP (PORT_STACK_ADDR + PORT_STACK_SIZE)
-/* Snapshots whose epochs are kept: netplay's ring, run-ahead's and the
- * self-test's two. */
-#define STATE_SLOTS_MAX 32
+/* Snapshots whose epochs are kept. The program saves into some 36
+ * buffers in all, each given once and never freed (netplay's ring of
+ * ten, online's two, the replays' fourteen or so with the playback's
+ * keyframes, the theatre's three, run-ahead's, training's...); past this
+ * many the oldest is forgotten (port_StateFindSlot), which costs its
+ * next save and load a whole copy and nothing else. */
+#define STATE_SLOTS_MAX 64
 /* Pages of a difference that are named. */
 #define ROLLBACK_NAMED_MAX 24
 
@@ -386,6 +390,8 @@ static u8 *g_port_state_page_recent;
 static u32 g_port_state_writable;
 static u32 g_port_state_epoch = 1;
 static PortStateSlot g_port_state_slots[STATE_SLOTS_MAX];
+/* the log has said the table was full */
+static s32 g_port_state_slots_said;
 static s32 g_port_state_slot_count;
 static s32 g_port_state_tracking;
 /* Writes noted by a fault, all through the run. */
@@ -682,8 +688,27 @@ static PortStateSlot *port_StateFindSlot(const void *buf, s32 is_new) {
         return NULL;
     }
     if (g_port_state_slot_count == STATE_SLOTS_MAX) {
-        port_Fail("rebushido: more than %d snapshots of the state\n",
-                  STATE_SLOTS_MAX);
+        /* the table is full: the snapshot saved into longest ago gives up
+         * its place. A snapshot with no slot is one "not taken here": a
+         * load of it puts every page back and a save into it copies
+         * every page, which is right for any snapshot, only slower. */
+        PortStateSlot *oldest = &g_port_state_slots[0];
+
+        for (i = 1; i < g_port_state_slot_count; i++) {
+            if (g_port_state_slots[i].epoch < oldest->epoch) {
+                oldest = &g_port_state_slots[i];
+            }
+        }
+        if (!g_port_state_slots_said) {
+            g_port_state_slots_said = TRUE;
+            port_Log("rebushido: more than %d snapshots of the state: the "
+                     "oldest is forgotten, and copied whole when used\n",
+                     STATE_SLOTS_MAX);
+        }
+        oldest->buf = buf;
+        oldest->epoch = 0;
+        oldest->is_vram_left = FALSE;
+        return oldest;
     }
     g_port_state_slots[g_port_state_slot_count].buf = buf;
     g_port_state_slots[g_port_state_slot_count].epoch = 0;

@@ -181,9 +181,14 @@ console. What the port took from the emulator where the two might differ
 is in `docs/PORT.md`, "How it is proved".
 
 After a change to the port's C or to the cases, the numbers the host
-tests hold on every push (`AGREED` in `tests/port/gte_vectors.py`,
-`asm_vectors.py` and `render_vectors.py`) are no longer the C's: run this test, and when it
-passes copy the new numbers in, as those files say.
+tests hold on every push (`tests/port/agreed.txt`, read by
+`tests/port/gte_vectors.py`, `asm_vectors.py` and `render_vectors.py`)
+may no longer be the C's, and those tests fail: run this test, and when
+it passes it writes the new numbers into `tests/port/agreed.txt` itself
+(`tools/port_agreed.py`: those `make gte-probe` wrote beside the table
+the probe was built with, and only if the probe is of that table); commit
+the file. The numbers are never copied in by hand, so none can stand that
+the emulator did not agree to.
 
 ## The port as a disc
 

@@ -273,6 +273,12 @@ extern void port_GlFinishFrame(void);
  * window's `low_latency`, after each swap, so that no picture waits in
  * the driver's queue behind another (docs/PORT.md, "Input lag"). */
 extern void port_GlWaitForCard(void);
+/* Whether the driver has reset the card and lost this context with it
+ * (the driver crashed, was updated, or a frame took it too long): the
+ * word of glGetGraphicsResetStatus, GL_GUILTY_CONTEXT_RESET (0x8253),
+ * GL_INNOCENT_CONTEXT_RESET (0x8254) or GL_UNKNOWN_CONTEXT_RESET
+ * (0x8255); 0 where none was, or where the driver does not say. */
+extern u32 port_GlResetStatus(void);
 
 /* ---- what the stage's own mesh needs of the picture ---- */
 
