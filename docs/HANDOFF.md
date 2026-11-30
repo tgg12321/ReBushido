@@ -6,15 +6,17 @@ lessons still holds unless this section says otherwise.
 
 ## The state
 
-- 2026-11-30: `main` holds every finished agent branch, pushed through
-  `4e0f75fe3` with the whole gate passed and baselines stored; the skies
-  (ROADMAP 17) are merged. Since then the CPU's walled stages measured
-  (CPU.md, "Walls and heights"). One agent runs: the menus' brushed
-  titles and the kill count's digits (ROADMAP 11), with the art mod
-  rebuilt with Gengoro's tour. Empty folders left in
-  `.claude/worktrees/` are harmless; remove them when nothing holds
-  them. The owner asked (2026-11-29) for no performance tuning for now,
-  only large regressions caught.
+- **2026-11-30, resume from `tmp/status/RESUME.md`** (not committed: it
+  lists eleven agent branches in worktrees, each finished or nearly,
+  none yet through a whole gate, their merge order and the steps after
+  the owner's restart; the per-branch notes are beside it). `origin/main`
+  is `b7d2183c7`; local `main` has the UI spec (`docs/UI.md`) and three
+  tool commits on top, unpushed. The owner played this day and reported
+  training at 10 FPS, music stutter, flicker, 2v2 targeting and the
+  custom UI's look: the branches fix the first four; the UI is the
+  next large piece (`docs/UI.md`). A whole-project review is in
+  `tmp/review/REVIEW.md`. The owner asked (2026-11-29) for no
+  performance tuning, only large regressions caught.
 - **The gate builds the provers' programs** (`port-gl`,
   `port-gl-windows`) since `cf2896ad5`: the replays' code sum had broken
   their link unseen, and the baseline store found it.
