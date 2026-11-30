@@ -224,7 +224,11 @@ void port_GlLightsTake(void) {
         g_lights.taken_serial = g_lights.handed_serial;
     }
     port_LightsUnlock();
-    g_lights.frames++;
+    /* the clock counts the game's frames: a picture drawn again between
+     * two of them (gl_tween.c) holds it where it is between them */
+    if (!g_lights.is_clock_held) {
+        g_lights.frames++;
+    }
 }
 
 const PortGlLight *port_GlLightsNow(s32 *count) {
@@ -326,6 +330,8 @@ void port_GlLightsHoldClock(s32 on, float clock) {
     g_lights.is_clock_held = on;
     g_lights.held_clock = clock;
 }
+
+s32 port_GlLightsIsClockHeld(void) { return g_lights.is_clock_held; }
 
 float port_GlLightsClock(void) {
     if (g_lights.is_clock_held) {

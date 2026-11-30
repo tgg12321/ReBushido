@@ -60,7 +60,9 @@ def read(path, first, last):
                 # a picture belongs to the blank whose line comes after it
                 at = (blank + 1) if blank is not None else 0
                 if first <= at <= last:
-                    pictures.append((int(words[1]), int(words[2])))
+                    # the frames written down by then, where the line says
+                    pictures.append((int(words[1]), int(words[2]),
+                                     int(words[8]) if len(words) > 8 else None))
     return parts, blanks, pictures
 
 
@@ -110,6 +112,14 @@ def report_pictures(pictures, rate):
               '(%.0f%%); the same phase twice %d times, backwards %d times'
               % (statistics.mean(speeds), statistics.pstdev(speeds),
                  100.0 * statistics.pstdev(speeds) / statistics.mean(speeds), repeats, backwards))
+    # the scene's own time of each picture between two frames: the frames
+    # written down before it and its phase. It never goes back: a picture
+    # of an earlier moment after a later one is the scene shown jerking
+    # back (the pairs' wraps above are not)
+    times = [p[2] - 1 + p[1] / 65536.0 for p in pictures if p[1] >= 0 and p[2] is not None]
+    if times:
+        back = sum(1 for a, b in zip(times, times[1:]) if b < a - 0.01)
+        print("  the scene's time of the pictures between frames: back %d times in %d" % (back, len(times)))
 
 
 def main():

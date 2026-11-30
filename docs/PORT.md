@@ -5132,6 +5132,33 @@ half that was a picture never shown. The processor's numbers of both runs
 were taken with other agents' play tests running and are not to be
 trusted; they are left for a run on a quiet machine.
 
+**The picture's clock counts the game's frames** (2026-11-30; the
+owner: "a lot more flickering"). The clock that moves the dressing's
+wind, grass and falling leaves, the clouds and a flame's flicker
+(`port_GlLightsClock`) was moved on by every picture's `begin`, the
+pictures between frames' as well: with them on it ran as fast as
+pictures were drawn, unevenly from one to the next, and a frame's own
+picture drawn again took it back. And each picture between frames took
+the lights' list again (so it was the frame after's alone, never moved
+between the two) and ran the dressing's frame (a slash's sweep of the
+grass, measured from the picture before, which was the same frame,
+came and went picture by picture). Now every picture drawn again holds
+the clock (`port_GlLightsHoldClock`): a frame's own at its own, one
+between two frames that far between their two; its `begin` takes no
+frame of the clock, no list of lights and no dressing's frame
+(`port_GlLightsIsClockHeld`, gl_draw.c). The jump at each frame, the
+pixels where the last picture between frames k and k+1 differs from
+k+1's own by more than 24 of brightness (`rebushido-gl --gl-tween 3
+--gl-strip`, scale 2, the owner's settings, CPUs fighting, blanks 900
+to 908): the terraced fields by day 10,535 to 191, the bamboo thicket by
+night (its falling leaves) 4,656 to 119; the stages with no grass or
+leaves as they were (the rest is the fighters' faces that the frame
+after has no partner for, which are drawn where they are). With
+`frame_rate original` nothing changes. `--profile` writes the frames
+written down with each picture, and `tools/port_profile.py` says how
+often the scene's own time of a picture between frames went back (none
+in a fight on the card, before and after).
+
 ### Where the time goes
 
 `--profile FILE` makes the window write, at every blank, how long each

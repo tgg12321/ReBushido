@@ -3960,15 +3960,18 @@ static void port_HandPicture(u32 for_refresh) {
          * for the clock since the picture before, when the picture
          * began to be drawn, was handed over and had been drawn by the
          * card (0: not waited for) (tools/port_bench.py: the press to the
-         * picture, part by part) */
-        fprintf(g_port_profile_file, "p %llu %d %d %u %llu %llu %llu\n",
+         * picture, part by part), and how many frames the pictures
+         * between frames had written down (which pair the phase is of:
+         * tools/port_profile.py, the scene's own time) */
+        fprintf(g_port_profile_file, "p %llu %d %d %u %llu %llu %llu %u\n",
                 (unsigned long long)swapped, g_port_profile_phase,
                 for_refresh != 0 ? 1 : 0,
                 (u32)((u64)g_port_waited * MICROSECONDS / PORT_SPU_RATE),
                 (unsigned long long)(g_port_picture_began != 0
                                          ? g_port_picture_began
                                          : handed),
-                (unsigned long long)handed, (unsigned long long)drawn);
+                (unsigned long long)handed, (unsigned long long)drawn,
+                port_TweenGeneration());
     }
     g_port_picture_began = 0;
     g_port_waited = 0;

@@ -106,11 +106,18 @@ extern void port_GlLightsSetPhase(s32 phase);
 /* The picture's clock, in game frames: the frames taken, and the phase of
  * this picture between two of them (the dressing's wind, gl_dressing.h). */
 extern float port_GlLightsClock(void);
-/* A frame's own picture drawn again (gl_tween.c, port_TweenDrawOwn): the
- * clock is `clock`, what it was as the frame came, until this is called
- * with `on` FALSE, and the frames taken meanwhile (the picture's own
- * `begin`) are given back: the picture drawn again is no frame of it. */
+/* A picture drawn again (gl_tween.c, port_TweenReplay): a frame's own,
+ * or one between two frames. The clock is `clock` -- what it was as the
+ * frame came, or that far between the two frames' clocks -- until this is
+ * called with `on` FALSE, and the picture's own `begin` takes no frame of
+ * it: the clock counts the game's frames, not the pictures drawn, so that
+ * what it moves (the dressing's wind, the clouds, a flame's flicker) moves
+ * evenly and never back however many pictures a frame is shown as. */
 extern void port_GlLightsHoldClock(s32 on, float clock);
+/* Whether the clock is held: the picture being drawn is one drawn again,
+ * and no frame of the game's (gl_draw.c: the dressing's frame is not run
+ * for it). */
+extern s32 port_GlLightsIsClockHeld(void);
 /* A picture begins: what was worked out for the last is forgotten. */
 extern void port_GlLightsNewPicture(void);
 /* This picture's lights as they were sent to the card (once prepared):

@@ -1990,9 +1990,23 @@ static void port_TweenReplay(
         port_TweenHoldVram(shown);
     }
     is_held = port_GlMirrorHold();
-    /* a frame's own picture at the clock it came at, as it was drawn then */
+    /* a frame's own picture at the clock it came at, as it was drawn then;
+     * one between two frames at that far between their clocks. The clock
+     * is held for every picture drawn again, so that it counts the game's
+     * frames and not the pictures: counted by the pictures it ran as fast
+     * as they were drawn, unevenly, and a frame's own picture drawn again
+     * took it back (the grass's sway and the clouds jumped back and forth
+     * between pictures) */
+    {
+        float clock = shown->clock;
+
+        if (!is_own && after->clock > shown->clock) {
+            clock += (after->clock - shown->clock) * (float)phase /
+                     (float)PORT_TWEEN_ONE;
+        }
+        port_GlLightsHoldClock(TRUE, clock);
+    }
     if (is_own) {
-        port_GlLightsHoldClock(TRUE, shown->clock);
         port_GlSkySetStageFrame(shown->sky_stage);
     }
     port_TweenBegin();
@@ -2082,8 +2096,8 @@ static void port_TweenReplay(
         port_PaintLetGo();
     }
     port_GlLoadCounts(aside);
+    port_GlLightsHoldClock(FALSE, 0.0f);
     if (is_own) {
-        port_GlLightsHoldClock(FALSE, 0.0f);
         port_GlSkySetStageFrame(was_sky);
     }
     port_GlSetAside(was_aside);

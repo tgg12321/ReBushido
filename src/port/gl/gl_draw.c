@@ -3500,12 +3500,21 @@ static void port_GlBegin(void) {
     /* the lighting's passes forget the view of a part of video memory a
      * frame painted with no ground (gl_post.h) */
     port_GlPostNewFrame();
-    /* the frame's lights, from the stage's files and the effects, handed
-     * over and taken as the frame's (gl_lights.h) */
-    port_GlLightListFrame();
-    port_GlLightsTake();
-    /* the fighters' steps and slashes in the dressing (gl_dressing.h) */
-    port_GlDressingFrame();
+    /* A frame of the game's, not a picture drawn again (gl_tween.c, which
+     * holds the lights' clock for it): the frame's lights, from the
+     * stage's files and the effects, handed over and taken as the frame's
+     * (gl_lights.h), and the fighters' steps and slashes in the dressing
+     * (gl_dressing.h). A picture drawn again between two frames keeps the
+     * two frames' lists, which it is drawn between, and the dressing's
+     * pushes of the frame: taken again for each picture, the lights were
+     * the frame after's alone, and a slash measured from the picture
+     * before was still, so that its sweep of the grass came and went
+     * picture by picture. */
+    if (!port_GlLightsIsClockHeld()) {
+        port_GlLightListFrame();
+        port_GlLightsTake();
+        port_GlDressingFrame();
+    }
 }
 
 /* ---- what the stage's own mesh asks of the picture (gl.h) ---- */
