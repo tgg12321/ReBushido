@@ -1008,6 +1008,129 @@ and none of the port's fights went to the clock.
 The determinism check (`--check`, the master against the veteran) passes
 on both sizes; the rollback self-test (`port-rollback`) passes.
 
+### Walls and heights (2026-11-30, round five)
+
+Round four left it that the master's better choices did not show on the
+stages with walls and heights. Measured again with many more fights, they
+do, and the walls and the heights are not what keeps the master's lead
+there a little smaller. Nothing of the CPU changed in this round; what was
+tried is below.
+
+**The fights.** The 23 stages of the 31 that are not the bench's open
+eight (`--stages shainto-hq bus-stop lost-bridge tatara-shrine-path
+future-dump-site snake-cliff castle-rooftop under-lost-bridge
+under-railway water-tower-dam lighthouse kabuki-stage abandoned-ship
+ferry-dock shainto-gate purple-cavern abandoned-station railway
+abandoned-tunnel abandoned-shipyard building-rooftop building-parking-lot
+shainto-cemetery`), the master against the veteran. A fight's fighters,
+weapons, places and seed come from its number alone, so fight k on these
+stages is fight k of the open bench on another stage, a pairing of its
+own:
+
+| The master against the veteran | master won, veteran won | rate |
+|---|---|---|
+| the 23 stages, fights 0 to 2,303 | 1,487, 817 | 64.5% |
+| the 23 stages, fights 2,304 to 4,607 | 1,474, 830 | 64.0% |
+| the 23 stages, all 4,608 | 2,961, 1,647 | 64.3% |
+| the open eight, fights 0 to 863 | 591, 273 | 68.4% |
+| the 23 stages, fights 0 to 863 | 556, 308 | 64.4% |
+
+Of the 864 fights played on both, 178 the master won on the open ground
+and lost on the other stage, 143 the other way: a gap of some four points,
+two standard errors. With 4,608 fights a rate is good to about a point and
+a half either way.
+
+**Round four there.** Its four switches off (`--tune
+4:reads_leads=0,4:reads_moves=0,4:lead_busy=0,4:guards_once=0`, round
+three's master), the same 864 fights on the 23 stages come to 530 (61.3%)
+against 556 (84 fights went otherwise one way, 110 the other), and fights
+2,304 to 4,607 to 1,421 (61.7%) against 1,474 (216 and 269, two and a half
+standard errors). Its strings help on the walled stages, by some three
+points, about as much as on the open ground (64% to 68%); the 384 fights
+of "Round four measured" (61% before and after) were too few to see
+three points.
+
+**Where the ground comes into it.** `--cpu-log` now ends each line with
+the ground (`src/port/cpu_run.c`): the fighter's height and the ground's
+under him, the CPU's eight probes and the corners left of its way round an
+obstacle. Over the 864 fights on the 23 stages, of the frames of the
+fights:
+
+- either fighter was going round an obstacle 0.1% of the time (the kabuki
+  stage 6%, Shainto cemetery 3.5%, the rest none or nearly);
+- the two stood more than 1,000 apart in height 0.1% of the time (on the
+  open eight 0.8%: the terraced and the orange-tree fields);
+- the master's way back was not clear 16.8% of the time, on the open eight
+  17.1%, and it circled off an edge 7.4% of the time, 6.9% there;
+- of its circles, more than half begin with the arena's bound behind it
+  and to a side (`CPU_FOUND_BLOCKED_NO_FLOOR`) on both kinds of stage.
+
+The bench's fighters begin a fight close together in the middle of the
+stage and its fights are short (a median of 658 frames, 22 seconds), so
+the walls, the ledges and the heights seldom come between them. Stage by
+stage (about 100 fights each, a rate good to ten points) the master's
+rate has nothing to do with any of those: on the castle rooftop, circling
+off its drops 55% of the time, 65%; on the abandoned ship, its back to a
+rail 36% of the time, 70%; the worst, Shainto cemetery (55%) and the
+abandoned tunnel (59%), are not the most walled. The open eight range as
+widely, from Kimigaura coast (56%) to the bamboo thicket (80%): three of
+them (the bamboo thicket, the orange-tree and the terraced fields, 77% to
+80%) make the open bench's lead, the other five come to 63%, as the 23
+do. (The bench's open eight also give each stage one place for the master
+and one weapon for the first fighter, since the stage is the fight's
+number by eight: `fight_args`' first weapon is katana or broadsword by
+the number's evenness.)
+
+**What does differ, wound by wound** (the same 864 fights): the veteran
+was hurt 853 times on the 23 stages and 952 on the open ground, the master
+682 and 618. Most of the difference is the master's blows at an opening
+(631 of the veteran's wounds against 723): fewer falls of his to strike
+at as he gets up (406 such blows against 465), landing less (42% against
+50%), and its blows at an opening whose man is free again before its blade
+comes and sidles round it off an edge (of 211 such, 1.4% landed; about
+10% on the open ground). Those are of every stage; the walled ones only
+have them a little more often.
+
+Every opening's blow by the distance it was struck from (all 2,304
+fights; at a man who by then was walking, standing or getting up): from
+1,500 to 2,500 off, 43% to 56% of those at a man walking or getting up
+landed; from 2,500 to 3,000, 12% to 44%; from 3,000 and further, 4% to
+14%, with the master hurt 8% to 14% of the time. Those far ones are the blows that crouch first, slow, and
+seen coming.
+
+Tried and left off (the 864 fights on the 23 stages, 556 before; within
+two standard errors is within some 20 fights either way):
+
+- the opening judged and its blow picked by where he will be as the blade
+  comes, by how it saw him moving, 8, 16 and 24 frames ahead (a man
+  getting up slides as he rises): 560, 547, 553;
+- an opening struck at only with a blow it knows to come before he is
+  free (`times_openings`, with 4 frames' grace and with 6): 58% of the
+  first 359 against 65%, and 527;
+- an opening from 2,500 off or further gone in on first by a step and the
+  blow after it: 228 against 256 of 401; from 3,000 or further let go: 486
+  against 500 of 777; walked in on first when there are 12 frames or more
+  of it to go: 564, and on fights 864 to 1,250 253 against 254;
+- never circling off an edge (`circles` 0): 564, on fights 864 to 2,303
+  947 against 931; on the open eight 344 against 367 of 533 (three
+  standard errors worse): circling there is worth it. Circling only off a
+  drop or the floor's end, not a wall: on the open eight 392 against 401
+  of 581;
+- not going in on a man with his back to a wall or a drop: 558;
+- down near him with the way back walled, rolling to a clear side, not up
+  towards him: 562, and on fights 864 to 2,303 932 against 931;
+- a man seen sidling across its front met with a quick blow, as one who
+  walks into its reach is: 543;
+- a thing thrown stepped aside from only once it is seen in flight, not
+  as the throw is wound up (of the veteran's throws at it a step aside
+  was followed by a hit 54% of the time, none 29%, but that is which
+  throws are aimed): 1,473 against 1,487 of 2,304, and the veteran's
+  throws hit it 87 times of 168 against 69 of 166: the step at the
+  wind-up is in time, the one at the flight is not;
+- its level's numbers: `aggression` 32 and 96, 561 and 561; `margin` 0
+  and 300, 560 and 532; `punish_frames` 6 and 14, 561 and 558; `lunge` 0,
+  two fights otherwise of 383.
+
 ## 4. What is left
 
 - Getting about: it walks round the stage's obstacles, on over a drop or
@@ -1016,8 +1139,11 @@ on both sizes; the rollback self-test (`port-rollback`) passes.
   the bench's stages drops a fighter from an edge, so what a fall would do
   is not measured.
 - The master over the veteran: 68% of 864 (64% before round four, 58%
-  before round three, on the same fights), and 61% on all 31 stages, where
-  round four gained nothing (above). What the master still loses most by:
+  before round three, on the same fights), and 64% of 4,608 on the 23
+  stages that are not the bench's open ones, where round four gained three
+  points as well ("Walls and heights"): there the walls and heights seldom
+  come between them, and the bench's open eight are lifted by three stages
+  where the master wins 77% to 80%. What the master still loses most by:
   its blows at an opening the veteran recovers from and guards (the
   veteran's guard a blow that kills), a guard of the wrong kind against a
   crouching step that leads to one of two blows (it staggers), the
