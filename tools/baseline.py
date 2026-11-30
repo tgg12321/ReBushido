@@ -45,6 +45,7 @@ import datetime
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -412,6 +413,12 @@ def store(args):
         failed = failed or not stored
     print('baseline: %s in %.0f min: %s' % ('FAILED' if failed else 'stored', (time.time() - started) / 60,
                                             folder))
+    # the provers' pictures are only their working (gigabytes); what is kept
+    # is the folder's .json, so a stored run's pictures go (a failed one's
+    # stay to be looked at)
+    runs = os.path.join(REPO, 'build', 'baseline-runs')
+    if not failed and os.path.isdir(runs):
+        shutil.rmtree(runs, ignore_errors=True)
     return 1 if failed else 0
 
 
