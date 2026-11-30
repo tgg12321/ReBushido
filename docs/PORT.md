@@ -5966,8 +5966,7 @@ being fill the depth test had mostly stopped already. The picture: the
 `port_game`'s flat screens: no block uneven), and a fight on the card
 differs from the supersampled one in 1.1% of its pixels by more than 8
 of 255, at edges and inside textures, which multisampling shades once a
-pixel; the pair is in the owner's `ReBushido Screenshots\Performance
-2026-11-18`.
+pixel (the pair of pictures was not kept).
 
 Every case, with the fighters' agent's work of the same day merged
 (`f10dcbdda`; the card's medians and 95th centiles, ms): `run_ahead 0`
