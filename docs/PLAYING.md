@@ -40,7 +40,9 @@ say.
 **Windows.** Put your `.cue` and `.bin` in the folder with
 `rebushido.exe` and double-click `rebushido.exe`. A console window opens
 with it and says which keys are which. If there is no image beside the
-program, it asks for one with a file dialog. Or, from a terminal:
+program, it asks for one with a file dialog, and keeps the one you choose
+in `rebushido.cfg` (`image = ...`), so the next start does not ask
+again. Or, from a terminal:
 
 ```
 rebushido.exe --image "C:\Games\Bushido Blade 2 (USA).cue"

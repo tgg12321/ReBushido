@@ -299,6 +299,9 @@ typedef struct {
 #define PORT_NET_LOBBY_DEFAULT "135.181.108.74:7845"
 #define PORT_NET_ROOM_BYTES 25
 #define PORT_NET_PLAYER_BYTES 17
+/* The longest path of a disc image the settings keep (`image`), its 0
+ * with it. */
+#define PORT_IMAGE_PATH_BYTES 240
 
 /* net_role's places */
 enum {
@@ -373,6 +376,9 @@ typedef struct {
     char net_room[PORT_NET_ROOM_BYTES];
     char net_player[PORT_NET_PLAYER_BYTES];
     char net_punch_to[PORT_NET_ADDRESS_BYTES];
+    /* the disc image chosen when none was beside the program (`image`),
+     * "" for none */
+    char image[PORT_IMAGE_PATH_BYTES];
     /* the rest, each the member of an entry of settings_list.h */
 #define PORT_SETTING(member, ...) s32 member;
 #define PORT_SETTING_CUSTOM(...)

@@ -632,6 +632,27 @@ static s32 port_ReadNetPlayer(PortSettings *settings, const char *value,
         value, settings->net_player, sizeof(settings->net_player));
 }
 
+/* `image`: a path as it is written, "" for none; one too long for the
+ * settings is none of them. */
+static s32 port_ReadImagePath(PortSettings *settings, const char *value,
+                              PortNameLookup lookup, const char **why) {
+    u32 length = 0;
+
+    (void)lookup;
+    (void)why;
+    while (value[length] != 0) {
+        length++;
+    }
+    if (length >= sizeof(settings->image)) {
+        return FALSE;
+    }
+    for (length = 0; value[length] != 0; length++) {
+        settings->image[length] = value[length];
+    }
+    settings->image[length] = 0;
+    return TRUE;
+}
+
 /* `controls`: a layout's bindings, which say why not themselves. */
 static s32 port_ReadControls(PortSettings *settings, const char *value,
                              PortNameLookup lookup, const char **why) {
@@ -892,6 +913,7 @@ void port_SetDefaultSettings(PortSettings *settings, PortNameLookup lookup) {
     settings->net_room[0] = 0;
     settings->net_player[0] = 0;
     settings->net_punch_to[0] = 0;
+    settings->image[0] = 0;
     /* each setting's value as its line of the built-in text has it; a
      * name the window's library does not know leaves that binding out */
     for (i = 0; i < g_port_setting_count; i++) {

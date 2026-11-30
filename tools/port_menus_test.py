@@ -603,6 +603,23 @@ def case_folder(program, image, folder):
     if not problems:
         said.append('in "%s": the image (its cue naming the sectors by their whole path) and the settings read'
                     % os.path.basename(place))
+    # no image beside it now, and the settings keeping the one chosen
+    # before (`image`, as the window that asks for one writes it)
+    kept = os.path.join(folder, 'kept.cue')
+    os.replace(os.path.join(place, 'game.cue'), kept)
+    # (the path in the code page the program's own calls take, as the
+    # window that asks writes it)
+    with open(os.path.join(place, 'rebushido.cfg'), 'ab') as f:
+        f.write(b'image = %s\n' % kept.encode('mbcs' if os.name == 'nt' else 'utf-8'))
+    proc = subprocess.run([os.path.join(place, os.path.basename(program)), '--hidden', '--fast', '--no-cards',
+                           '--graphics', 'original', '--frames', '60'], cwd=folder, capture_output=True,
+                          stdin=subprocess.DEVNULL, env=env, timeout=RUN_SECONDS)
+    errors = proc.stderr.decode('utf-8', 'replace')
+    if proc.returncode != 0 or 'the disc image the settings keep:' not in errors:
+        problems.append('the image the settings keep (image = ...) was not played: ended %s; %s'
+                        % (proc.returncode, errors.strip().splitlines()[-2:]))
+    else:
+        said.append('with none beside it, the image the settings keep played')
     shutil.rmtree(folder)
     return problems, said
 

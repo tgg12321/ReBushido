@@ -192,6 +192,18 @@ PORT_SETTING(update_channel,
     .help = "Releases only, or the prereleases (beta) as well",
     .shown = {"Release", "Beta"})
 
+/* The disc image chosen in the window that asks for one where none is
+ * beside the program (sdl_main.c, port_FindImage), kept so that it is
+ * not asked for at every start; --image and an image beside the program
+ * come first. Not in the menu. */
+PORT_SETTING_CUSTOM(
+    .name = "image", .value = "",
+    .note = "your disc image, where it is not beside the\n"
+            "program: kept when it is chosen in the window\n"
+            "that asks for it",
+    .read = PORT_READ_BY, .reader = port_ReadImagePath,
+    .is = "a file's path")
+
 /* ---- the window ---- */
 
 PORT_SETTING(scale,

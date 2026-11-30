@@ -408,9 +408,56 @@ static s32 port_AskForImage(char *path, size_t room) {
 }
 #endif
 
+/* Whether a file is there to be read. */
+static s32 port_FileIsThere(const char *path) {
+    FILE *file = fopen(path, "rb");
+
+    if (file == NULL) {
+        return FALSE;
+    }
+    fclose(file);
+    return TRUE;
+}
+
+/* The image the player chose kept in the settings file (`image`), so
+ * that the next start does not ask again. A path the file could not read
+ * back (a #, which begins a comment, or one too long) is not kept. */
+static void port_KeepImage(const char *path) {
+    static char text[SETTINGS_BYTES_MAX + PATH_BYTES_MAX + 64];
+    FILE *file;
+    size_t got = 0;
+    size_t size;
+
+    if (g_port_settings_written == NULL || strchr(path, '#') != NULL ||
+        strlen(path) >= sizeof(g_port_settings.image)) {
+        return;
+    }
+    file = fopen(g_port_settings_written, "rb");
+    if (file != NULL) {
+        got = fread(text, 1, SETTINGS_BYTES_MAX, file);
+        fclose(file);
+    }
+    text[got] = 0;
+    if (!port_SetSettingText(text, sizeof(text), "image", path)) {
+        return;
+    }
+    size = strlen(text);
+    file = fopen(g_port_settings_written, "wb");
+    if (file == NULL || fwrite(text, 1, size, file) != size) {
+        port_Say(
+            "the image chosen cannot be kept in %s", g_port_settings_written);
+    } else {
+        port_Say("the image chosen is kept in %s (image = ...)",
+                 g_port_settings_written);
+    }
+    if (file != NULL) {
+        fclose(file);
+    }
+}
+
 /* The image when nothing names one: a .cue beside the program, a .bin
- * beside it, or the player is asked. Ends the program if there is
- * none. */
+ * beside it, the one chosen before (`image`), or the player is asked.
+ * Ends the program if there is none. */
 static const char *port_FindImage(const char *beside) {
     static char path[PATH_BYTES_MAX];
 
@@ -418,6 +465,15 @@ static const char *port_FindImage(const char *beside) {
         port_FindFileEnding(beside, ".bin", TRUE, path, sizeof(path))) {
         port_Say("the disc image beside the program: %s", path);
         return path;
+    }
+    if (g_port_settings.image[0] != 0) {
+        if (port_FileIsThere(g_port_settings.image)) {
+            port_Say(
+                "the disc image the settings keep: %s", g_port_settings.image);
+            return g_port_settings.image;
+        }
+        port_Say("the disc image the settings keep is not there: %s",
+                 g_port_settings.image);
     }
     if (port_FindFileEnding(beside, ".cue", FALSE, path, sizeof(path))) {
         char sectors[PATH_BYTES_MAX];
@@ -430,6 +486,7 @@ static const char *port_FindImage(const char *beside) {
         }
     }
     if (port_AskForImage(path, sizeof(path))) {
+        port_KeepImage(path);
         return path;
     }
     port_Say("no disc image. The game is read from your own image of the");
