@@ -486,7 +486,8 @@ def main():
     if os.name != 'nt':
         print('port_update_test: skipped: it runs on Windows, with Windows\' own Python (the program it tests '
               'is the Windows one)')
-        return 0
+        # (3: it tested nothing, which tools/gate.py says)
+        return 3
     image = find_image(args.image)
     cases = args.only.split(',') if args.only else CASES
     for name in cases:

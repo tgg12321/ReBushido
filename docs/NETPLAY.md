@@ -1357,7 +1357,8 @@ socket on 127.0.0.1:
   `window` pair below keeps the game's own menu and its Rematch.) 64-bit: about 2,490 frames, 82 hashes the same on both;
   67 and 79 rollbacks, the longest 8 frames; 32-bit: 69 and 77, the same
   82 hashes on both (each size's own, section 7). Then two more
-  sessions of each size, begun in the running program with the host's
+  sessions (the 64-bit program's; both sizes with `port_net.py
+  --all-sizes`), begun in the running program with the host's
   `menu = rebushido` (PORT.md, "Match rules", "The rule first"), play a
   **Crew** match of two and a **Stock** match of two, the rule turned on
   the page by the host's pad: the crews picked at the grid, of different

@@ -325,7 +325,7 @@ typedef struct {
 static struct {
     s32 is_started;
     s32 is_on;
-    s32 is_every; /* on for every stage, whatever g_stage_proved says */
+    s32 is_every; /* on for an arena the mesh is not measured good on too */
     char problem[256];
     /* which stage the last line of news was about, and the line itself
      * (port_GlStageNews): -1 before there has been one */
@@ -397,10 +397,8 @@ static struct {
     s32 is_drawn;
     u32 drawn_vertices;
     u32 draws;
-    /* the stage's pieces in the mesh (gl_stage.h, `stage_props_mesh`):
-     * the setting, and every stage whatever g_stage_props_proved says */
+    /* the stage's pieces in the mesh (gl_stage.h, `stage_props_mesh`) */
     s32 is_props_on;
-    s32 is_props_every;
     s32 is_props_hidden; /* left out of the picture altogether: a mask */
     GLint at_pieces;
     GLint at_far;
@@ -1369,49 +1367,25 @@ void port_GlStageSetOn(s32 on) {
     g_stage.said_stage = -1;
 }
 
-/* The stages the mesh is measured good on, stage by stage: the prover's
- * own verdict, a number a stage (tools/port_stage_prove.py writes it
- * into `verdict.txt`; docs/PORT.md, "How it is proved"). Every stage the
- * game can load is measured, the 32 a fight can be set on and the six
- * the modes have of their own. A 0 here -- a stage whose ground the mesh
- * draws other than the game does -- draws the game's own tiles instead,
- * whatever the setting says, and the run's log says so. */
-static const u8 g_stage_proved[STAGE_COUNT] = {
-    1, 1, 1, 1, 1, 1, 1, 1, /* 0 to 7 */
-    1, 1, 1, 1, 1, 1, 1, 1, /* 8 to 15 */
-    1, 1, 1, 1, 1, 1, 1, 1, /* 16 to 23 */
-    1, 1, 1, 1, 1, 1, 1, 1, /* 24 to 31 */
-    1, 1, 1, 1, 1, 1,       /* the modes' and the practice's own */
-};
-
-/* The stages the pieces are measured good on as meshes, stage by stage:
- * the prover's own verdict (tools/port_stage_prove.py --props; docs/PORT.md,
- * "The stage's pieces as meshes"). A 0 here draws that stage's pieces from
- * the game's own primitives whatever the setting says. */
-static const u8 g_stage_props_proved[STAGE_COUNT] = {
-    1, 1, 1, 1, 1, 1, 1, 1, /* 0 to 7 */
-    1, 1, 1, 1, 1, 1, 1, 1, /* 8 to 15 */
-    1, 1, 1, 1, 1, 1, 1, 1, /* 16 to 23 */
-    1, 1, 1, 1, 1, 1, 1, 1, /* 24 to 31 */
-    1, 1, 1, 1, 1, 1,       /* the modes' and the practice's own */
-};
+/* Every stage the game can load, the 32 a fight can be set on and the six
+ * the modes have of their own, is measured good with the mesh, its ground
+ * and its pieces: tools/port_stage_prove.py (and --props) fails on a stage
+ * whose mesh draws other than the game does (docs/PORT.md, "How it is
+ * proved"). A stage that failed is a fault to mend, not a stage left to
+ * the game's own tiles. */
 
 void port_GlStageSetEdgeOn(s32 on) { g_stage.is_edge_on = on != 0; }
 
 void port_GlStageSetPropsOn(s32 on) {
     g_stage.is_props_on = on != 0;
-    g_stage.is_props_every = on > 1;
     g_stage.is_props_hidden = on == PORT_GL_PROPS_HIDE;
     g_stage.said_stage = -1;
 }
 
 /* Whether this stage's pieces are drawn from the mesh: the ground's mesh
- * first, then the setting and the measurements. */
+ * first, then the setting. */
 static s32 port_GlStagePropsAreOn(s32 stage) {
-    if (!g_stage.is_props_on || stage < 0 || stage >= STAGE_COUNT) {
-        return FALSE;
-    }
-    return g_stage.is_props_every || g_stage_props_proved[stage];
+    return g_stage.is_props_on && stage >= 0 && stage < STAGE_COUNT;
 }
 
 /* The custom arenas the mesh is measured good on (docs/MODS.md, "Custom
@@ -1441,13 +1415,14 @@ static const PortArena *port_GlStageArena(s32 stage) {
 }
 
 /* Whether the mesh is measured good on what is loaded as this stage: the
- * arena in play by its own verdict, else the stage by g_stage_proved. */
+ * arena in play by its own verdict, else the stage, every one of which
+ * is. */
 static s32 port_GlStageProved(s32 stage) {
     const PortArena *arena = port_GlStageArena(stage);
     u32 i;
 
     if (arena == NULL) {
-        return g_stage_proved[stage];
+        return TRUE;
     }
     for (i = 0; i < sizeof(g_arena_proved) / sizeof(g_arena_proved[0]); i++) {
         if (strcmp(g_arena_proved[i].key, arena->key) == 0 &&
@@ -1497,13 +1472,8 @@ static void port_GlStageTellPath(s32 stage) {
     } else if (arena != NULL) {
         how = "one static mesh of its own, measured good on the arena in "
               "play";
-    } else if (g_stage_proved[stage]) {
-        how = "one static mesh of its own";
-    } else if (g_stage.is_every) {
-        how = "one static mesh of its own, the setting saying every stage";
     } else {
-        how = "the game's own tile primitives: the mesh is not measured "
-              "good on this stage";
+        how = "one static mesh of its own";
     }
     if (stage < 0) {
         snprintf(g_stage.news, sizeof(g_stage.news),

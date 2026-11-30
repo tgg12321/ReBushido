@@ -27,15 +27,14 @@
 extern const char *port_GlStageStart(void *(*getproc)(const char *name));
 
 /* Whether the ground is drawn as one mesh: the setting, and a backend
- * that can. 0 off; 1 on, which is the stages the mesh is measured good
- * on; 2 on for every stage whatever the measurements say (gl.h,
+ * that can. 0 off; 1 on, which is every stage and the custom arenas the
+ * mesh is measured good on; 2 on for every arena as well (gl.h,
  * `is_stage_mesh`). */
 extern void port_GlStageSetOn(s32 on);
 /* Whether what stands on the ground -- the stage's pieces: railings,
  * fences, walls, roofs -- is drawn from the mesh as well
- * (`stage_props_mesh`): 0 off, 1 on the stages it is measured good on, 2
- * on every stage. Nothing comes of it where the ground is not the
- * mesh's. */
+ * (`stage_props_mesh`): 0 off, anything else on. Nothing comes of it where
+ * the ground is not the mesh's. */
 extern void port_GlStageSetPropsOn(s32 on);
 
 /* The ground carried on past its edge (`stage_edge`; gl_edge.h): drawn

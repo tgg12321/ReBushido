@@ -13,7 +13,11 @@ For each play test's plan it runs build/port-gl/rebushido-gl twice:
     (--gl-exact: the corners where the PlayStation held them, the
     texture flat across a polygon, five bits a channel with the chip's
     dither), comparing every picture with the software GPU's own,
-    pixel for pixel;
+    pixel for pixel. Some pixels differ, the card's rasterising rules not
+    being the chip's (docs/PORT.md, "Remastered"); the share that differs
+    is held to a ceiling a plan (EXACT_DIFFER_MOST), a little over what it
+    has measured on both ways of drawing, so that a change that draws
+    more of the picture otherwise fails;
   - at the scale asked for, writing the hardware's picture and the
     software GPU's side by side as PNGs;
   - at two scales unlike each other with the wider shape, holding every
@@ -38,7 +42,8 @@ window is opened. `--gpu llvmpipe` (in Linux) draws with Mesa in
 software, the exact reference; `--gpu card` (the default on Windows,
 `python tools/port_gl_prove.py`) runs the Windows prover on the
 machine's own card. What it holds is the same on both: the traces, the
-flat screens' blocks and the fighters' places. The plans are written from tests/play/*.toml for this
+pixels at scale 1 under their ceiling, the flat screens' blocks, the
+fighters' places and their models. The plans are written from tests/play/*.toml for this
 program's own addresses (tools/playtest.py writes them).
 
 `--against REV` holds what it measured, plan by plan, to the baseline
@@ -198,6 +203,24 @@ def numbers_of(log):
 BLOCK_WORST_MAX = 16
 
 
+# The most of a plan's pixels at scale 1 that may differ from the software
+# GPU's (--gl-exact): what main measured on the card and on llvmpipe
+# (tools/baseline.py's stored runs, 2.25% to 2.37%, 23.22% to 23.28% for
+# port_other_fight, whose cave is one texture across the screen close
+# to the camera: docs/PORT.md, "At scale 1"), and a tenth more. A plan not here is held to EXACT_DIFFER_ANY.
+EXACT_DIFFER_MOST = {'port_game': 0.025, 'port_bugfixes': 0.026, 'port_other_fight': 0.256}
+EXACT_DIFFER_ANY = 0.30
+
+
+def exact_holds(name, got):
+    """Whether the run at scale 1 compared pictures, every kind of
+    primitive the game sent was drawn, and the pixels that differ from
+    the software GPU's are no more than the plan's ceiling."""
+    most = EXACT_DIFFER_MOST.get(name, EXACT_DIFFER_ANY)
+    return (got['pictures'] > 0 and got['pixels'] > 0 and not got['missing']
+            and got['different'] <= most * got['pixels'])
+
+
 def blocks_hold(got):
     """Whether a run's flat screens are the console's own picture: no
     block of one of its pixels is broken up, and none is further from
@@ -313,6 +336,11 @@ def main():
               % (name, exact['blanks'], exact['pictures'], exact['pixels'], exact['different'],
                  exact['close'], exact['worst'], exact['per_frame_us'],
                  'yes (%d lines)' % lines if same else 'NO'))
+        print('    at scale 1: %.2f%% of the pixels differ, at most %.1f%%: %s'
+              % (100.0 * exact['different'] / max(exact['pixels'], 1),
+                 100.0 * EXACT_DIFFER_MOST.get(name, EXACT_DIFFER_ANY),
+                 'ok' if exact_holds(name, exact)
+                 else 'NO (more of the picture differs from the software GPU\'s, or nothing was compared)'))
         if exact['missing']:
             print('    primitives the hardware did not draw: %s' % ', '.join(exact['missing']))
         print('    kinds: %s' % ', '.join('%s %d' % (kind, seen) for kind, seen, _ in exact['kinds']))
@@ -350,10 +378,11 @@ def main():
              ', ' + drawn['problem'] if drawn['problem'] else '',
              'ok' if models_hold(drawn) else 'NO (the fighters\' models are not drawn)'))
     traces_agree = all(row[2] for row in rows)
+    exact_agree = all(exact_holds(row[0], row[1]) for row in rows)
     blocks_agree = all(blocks_hold(row[1]) for row in rows)
     fighters_agree = all(fighters_hold(row[1]) for row in rows)
     held.finish(units)
-    return 0 if traces_agree and blocks_agree and fighters_agree and models_hold(drawn) else 1
+    return 0 if traces_agree and exact_agree and blocks_agree and fighters_agree and models_hold(drawn) else 1
 
 
 if __name__ == '__main__':

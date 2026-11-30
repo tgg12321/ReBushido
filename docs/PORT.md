@@ -2584,8 +2584,8 @@ the first picture the game's own to the pixel, every corner between its
 own ends, the same one frame out of order by the pixels and explained.
 Of its time on the card most is the game and the read-back of five
 pictures a frame, not the drawing (0.3 ms a picture inside the renderer
-against 11 to 19 ms on llvmpipe). `port_stage_prove.py`'s verdicts come
-to the same `g_stage_proved` on both: all 38 stages keep the mesh, every trace the same both ways, and the stages' shares of pixels that differ, of areas plainly another colour and of black within a tenth of a per cent of each other (the most that differs on any stage: 76.9% and 77.0%; black 0.599% on both). Its measures of
+against 11 to 19 ms on llvmpipe). `port_stage_prove.py`'s verdicts are
+the same on both: all 38 stages keep the mesh, every trace the same both ways, and the stages' shares of pixels that differ, of areas plainly another colour and of black within a tenth of a per cent of each other (the most that differs on any stage: 76.9% and 77.0%; black 0.599% on both). Its measures of
 pixels are each GPU's own -- which of two texels a ground read half a
 texel along takes is the last bit of each one's arithmetic -- and the
 bar it holds them to (areas of 16 by 16 pixels plainly another colour)
@@ -3146,9 +3146,9 @@ whose data is in the arena (`resource_GetStage`) and not the fight's own
 every one of them keeps the mesh.
 
 **What falls back to the tiles**, so that nothing is drawn wrongly where
-anything is uncertain: **a stage the mesh is not measured good on**
-(`g_stage_proved` in `gl_stage.c`, one line per stage, built from the
-prover's `verdict.txt`); no stage loaded at all; the setting off; the
+anything is uncertain: **a custom arena the mesh is not measured good
+on** (`g_arena_proved` in `gl_stage.c`; every stage of the game is, and
+the prover fails if one stops holding it); no stage loaded at all; the setting off; the
 original picture; the comparison with the software GPU (`--gl-exact`,
 which wants the game's own primitives); a stage with more tiles than the
 mesh holds; a stage whose tiles or meshes have moved and not been read
@@ -3222,11 +3222,9 @@ tests and no poke -- but both runs of a pair have the same poke, so what
 they say about the ground holds.
 
 **`--stage-mesh every`** is what the run with the mesh is told: it draws
-the mesh on whatever stage the run reaches, whatever `g_stage_proved`
-says, which is what measuring a stage needs -- `on` would leave out a
-stage the table does not hold yet and measure nothing at all. `on` is
-what the player gets, and running the prover with `--mesh on` is how to
-check that the table itself says what it should.
+the mesh on whatever stage the run reaches, a custom arena not
+measured yet too, which is what measuring one needs -- `on` would leave
+it out and measure nothing at all. `on` is what the player gets.
 
 **How a difference is counted.** Counting the pixels that differ at all
 says nothing: 41% of them do, and a ground of noise read half a texel
@@ -3260,10 +3258,9 @@ where its trace is the same, its areas of plainly other colour are under
 1% of the pixels are black where the tiles drew (`verdict_of`). The whole
 measured range is 0.00% to 1.12%, and the one picture known to be wrong
 measures 45%: the bar sits between them, not at the edge of what passes.
-**All 38 stages pass it**, and `g_stage_proved` in `gl_stage.c` says so
-stage by stage; a stage that stopped passing would be a 0 there and would
-keep the game's own tiles with nothing else changed, and say so in the
-log. (The bar is not slack: the fog mixed from one band's edge to the
+**All 38 stages pass it**, and the game draws every stage from the
+mesh; a stage that stopped passing fails the prover (exit 1), a fault
+to mend rather than a stage quietly left to the game's own tiles. (The bar is not slack: the fog mixed from one band's edge to the
 next instead of about the band's middle put the abandoned shipyard at
 5.08% and it fell out, which is how that was found.)
 
@@ -3444,7 +3441,7 @@ pieces too, by the ground's own bar, four pictures of each stage's tour at
 
 | | |
 |---|---|
-| Stages | **38, every one kept** (`g_stage_props_proved`, `build/stageprops/verdict.txt`) |
+| Stages | **38, every one kept** (`build/stageprops/verdict.txt`) |
 | **The trace, pieces from the mesh and from the game** | **the same on all 38** |
 | Pixels that differ at all | 3.00% |
 | In areas of plainly other colour | 0.14% on the mean; the most the railway's 1.04%, the largest one area the purple cavern's 40,192 pixels (the bar: 5% and 60,000) |
@@ -3492,8 +3489,8 @@ of each is the same.
 
 `stage_props_mesh` is **on with nothing said**, and needs the ground's
 mesh: where the ground is the game's tiles the pieces are too. A stage
-the measurements did not hold is a 0 in `g_stage_props_proved` and keeps
-the game's faces, and the log says which path a stage's pieces took.
+the measurements did not hold fails `port_stage_prove.py --props`, and
+the log says which path a stage's pieces took.
 `--stage-props every|on|off|hide` is the prover's (`hide` leaves them
 out, for the mask).
 

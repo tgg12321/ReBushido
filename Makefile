@@ -406,14 +406,16 @@ port-stage-select:
 # state hashes; a session set up by --host and --join through versus
 # select, a fight, a rematch and the guest's leaving; and the same
 # between two of the window's programs, headless and in real time, and
-# from the settings menu's Play online page. Both sizes; the four at
-# once, each on UDP ports of its own from PORT_NET_BASE up (96 of them);
-# it needs the disc's image, as port-rollback does, and runs what make
-# port and make port-sdl built (the window's part is skipped where there
-# is none).
+# from the settings menu's Play online page. Every case on the 64-bit
+# program, rollback and one session on the 32-bit one too
+# (PORT_NET_SIZES=--all-sizes: every case on both); all at once, each on
+# UDP ports of its own from PORT_NET_BASE up; it needs the disc's image,
+# as port-rollback does, and runs what make port and make port-sdl built
+# (without the disc or the window's program it exits 3: skipped).
 PORT_NET_BASE ?= 47000
+PORT_NET_SIZES ?=
 port-net:
-	python3 tools/port_net.py all --port-base $(PORT_NET_BASE)
+	python3 tools/port_net.py all --port-base $(PORT_NET_BASE) $(PORT_NET_SIZES)
 
 # The native port with a window (docs/PORT.md, "The window"): the same
 # program with SDL 2 and a C library, for a person to play, into

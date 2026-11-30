@@ -225,7 +225,8 @@ def main():
     if not os.path.isfile(playtest.RETAIL_CUE):
         print('port_rollback: skipped: no %s (your own image of the retail disc; REBUSHIDO_RETAIL names it)'
               % playtest.RETAIL_CUE)
-        return 0
+        # (3: it tested nothing, which tools/gate.py says)
+        return 3
     if args.program:
         program = os.path.abspath(args.program)
         programs = [(os.path.basename(os.path.dirname(program)), program)]

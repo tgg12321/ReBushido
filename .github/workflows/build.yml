@@ -4,6 +4,14 @@ on:
   push:
     branches: [main, decomp]
   pull_request:
+  # by hand, from the Actions page: `release` packs the players' zip as a
+  # release's (RB_RELEASE=1: a clean tree, the version without -dev)
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Pack the players' zip as a release's (unsigned)"
+        type: boolean
+        default: false
 
 # Every check the project has, each a step of its own so that a failure names
 # itself. A check that fails does not stop the ones after it (`!cancelled()`),
@@ -16,9 +24,18 @@ on:
 # build's (docs/REBUSHIDO.md), and the last is the native port's link
 # (docs/PORT.md).
 #
-# Nothing here needs the disc, the virtualenv or a Python package: the tools
-# use the standard library, and the two tests that read the disc say they
-# are skipped.
+# After the eleven, on `main`, the programs players run are built as well,
+# none of them run (no disc, no card): the window's program for Linux and
+# for Windows, the renderer's prover for both, and the players' package,
+# kept as the run's artifact. These are not checks of tools/checks.sh: the
+# gate builds them as steps of its own (port-sdl, port-sdl-windows,
+# port-gl, port-gl-windows). The package is not signed here: the release
+# key stays on the owner's PC, and tools/release_publish.py signs what is
+# published (BUILD.md, "Publishing a release").
+#
+# Nothing here needs the disc or the virtualenv: the tools use the
+# standard library and numpy and Pillow (from apt), and the tests that read
+# the disc say they are skipped.
 
 jobs:
   build:
@@ -60,7 +77,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y binutils-mipsel-linux-gnu cpp-mipsel-linux-gnu python3-numpy python3-pil
+          sudo apt-get install -y binutils-mipsel-linux-gnu cpp-mipsel-linux-gnu python3-numpy python3-pil \
+            libsdl2-dev libegl-dev gcc-mingw-w64-x86-64
 
       - name: Cache the compiler
         if: ${{ !cancelled() }}
@@ -109,6 +127,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: make rebushido-test
 
+      # (with the window's and the renderer's files, which read SDL 2's and
+      # EGL's headers: libsdl2-dev, libegl-dev above)
       - name: ReBushido through a modern gcc (make rebushido-modern)
         if: ${{ !cancelled() }}
         run: make rebushido-modern
@@ -129,3 +149,44 @@ jobs:
       - name: The native port links, both sizes (make port)
         if: ${{ !cancelled() }}
         run: make port
+
+      # ---- the programs players run, built but not run ----
+
+      - name: The window's program for Linux (make port-sdl)
+        if: ${{ !cancelled() }}
+        run: make port-sdl
+
+      - name: The renderer's prover for Linux (tools/port_gl_build.py)
+        if: ${{ !cancelled() }}
+        run: python3 tools/port_gl_build.py
+
+      # SDL 2's MinGW package, CPython for Windows with numpy and Pillow, and
+      # the upscaler the package ships, each held to its SHA-256
+      - name: What the Windows build and the package take from others (tools/ci_windows_deps.py)
+        id: deps
+        if: ${{ !cancelled() }}
+        run: python3 tools/ci_windows_deps.py >> "$GITHUB_ENV"
+
+      - name: The window's program for Windows (make port-sdl-windows)
+        id: windows
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: make port-sdl-windows
+
+      - name: The renderer's prover for Windows (make port-gl-windows)
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: make port-gl-windows
+
+      - name: The players' package, unsigned (tools/port_release.py)
+        id: package
+        if: ${{ !cancelled() && steps.windows.outcome == 'success' }}
+        run: python3 tools/port_release.py --no-build ${{ inputs.release && '--release' || '' }}
+
+      - name: Keep the package
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rebushido-pc
+          path: |
+            build/release/ReBushido-PC-*.zip
+            build/release/ReBushido-PC-*.zip.sha256
+          if-no-files-found: error

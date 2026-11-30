@@ -452,10 +452,28 @@ is linked against a library). CI has no disc, so there two of the thirteen
 tests are skipped, saying so, and two more do the part that needs none; with
 the disc in the checkout all thirteen run. `make modern`'s baseline is gcc
 13.3's (Ubuntu 24.04's, which CI runs on too); under another gcc it says so,
-since another analyser finds other things. Not checked by CI: anything that
+since another analyser finds other things. `make rebushido-modern` reads
+the window's and the renderer's files too (`src/port/window/`,
+`src/port/gl/`), as the host's 64-bit C with SDL 2's and EGL's headers
+(`libsdl2-dev`, `libegl-dev`). Not checked by CI: anything that
 needs the game running, and the source's layout
 (`python tools/format.py --check --all`, which needs clang-format from
 `requirements.txt`).
+
+After the eleven, CI builds what players run, none of it run there (no
+disc, no card): the window's program for Linux (`make port-sdl`) and for
+Windows (`make port-sdl-windows`), the renderer's prover for both
+(`tools/port_gl_build.py`, `make port-gl-windows`), and the players'
+package (`tools/port_release.py --no-build`), kept as the run's artifact
+`rebushido-pc`. What the Windows build and the package take from others
+(SDL 2's MinGW package, CPython for Windows with numpy and Pillow, the
+upscaler) `tools/ci_windows_deps.py` fetches, each held to its SHA-256,
+at the versions of the owner's PC. Run by hand from the Actions page
+with `release` ticked, the package is a release's (`RB_RELEASE=1`). It
+is never signed there: the release key stays on the owner's PC, and
+`tools/release_publish.py` signs what is published ("Publishing a
+release"). These builds are not checks of `tools/checks.sh`: the gate
+makes them as steps of its own.
 
 ## The gate
 
@@ -463,8 +481,12 @@ What a change to `main` passes before it is pushed: the eleven checks,
 the window's two builds, the play tests' discs, the layout, the port's
 rollback self-test, ReBushido's main menu walked (`tools/port_top_tour.py`:
 its pages, every row, and where each way back lands; docs/PORT.md,
-"ReBushido's main menu"), `make port-net` (and from Windows `port-net-windows`,
-below), the window's pages and their sound (`tools/port_menus_test.py`:
+"ReBushido's main menu"), `port-net` (`tools/port_net.py all`; and from
+Windows `port-net-windows`, below), the renderer's prover
+(`tools/port_gl_prove.py --quick`: port_game, on the card from Windows
+and on llvmpipe elsewhere; it fails on the traces, the share of the
+picture at scale 1 over its ceiling, the flat screens' blocks and the
+fighters), the window's pages and their sound (`tools/port_menus_test.py`:
 the settings menu and the online pages beside the running game, the
 game's music and menu sounds held by the WAV, and a paused fight's
 replay with them; docs/PORT.md, "The window's pages in the game's
@@ -489,6 +511,23 @@ python tools/gate.py --owner --push  # then the owner's copy (tools/owner_copy.p
 python tools/gate.py --changed main  # only the play tests the change reaches (tests/play/README.md)
 python tools/gate.py --list          # the steps and what each waits for
 ```
+
+A step that could test nothing on this machine (no disc, no card, not
+Windows: `port-bench`, `port-pause`, `port-budget`, `port-update`,
+`port-rollback`, `port-net` and its lobby cases) says `skipped: ...` and
+exits 3, which the summary shows as `skipped` (`by itself: it tested
+nothing here`), never `ok`, and counts (`24 ok, 3 skipped`); a step left
+out with `--skip` is `skipped` too. With `--owner` a skipped step fails
+the gate, and no owner's copy is made: that comes only from a gate that
+ran every step.
+
+`port-net` plays every case on the 64-bit program and on the 32-bit
+one only rollback and the first session (`BOTH_SIZES` of
+`tools/port_net.py`), where a size's mistake in the game's state would
+show as hashes that differ; `make port` already holds the two sizes'
+layouts, casts and orders to each other. `tools/port_net.py all
+--all-sizes` (`make port-net PORT_NET_SIZES=--all-sizes`) plays every
+case on both, for a change to the port's state or to its pointers.
 
 The checks are read from `tools/checks.sh`, so the list is CI's. What
 each step waits for is `WAITS` in `tools/gate.py`: a step waits for the
@@ -523,7 +562,12 @@ or disc, or a test skipped, fails the gate rather than passing it with no
 play test run (`REBUSHIDO_EMULATOR` names the emulator from a worktree). The builds and checks run in the copy on WSL's
 disk ("Where the build runs"), each bringing `build/` back as it ends, so
 the play tests and the steps that run the programs (`IN_PLACE`) find them
-here. Each step's output is `build/gate/<step>.log`
+here. The sources are copied into that copy once, by the gate's first
+step (`mirror`, `tools/mirror.sh in`), and every step that builds waits
+for it and builds there without copying them again
+(`RB_MIRROR_SYNCED=1`): one copying a step had the steps queue behind
+one another's on the copy's lock, a pure Python check three minutes in
+the gate. Each step's output is `build/gate/<step>.log`
 and the summary `build/gate/summary.txt`; after the first failure no step
 is started, those running finish, and the summary says which were not
 run. `port-budget`, `port-bench` and `port-pause` run last, one after

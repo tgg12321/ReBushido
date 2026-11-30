@@ -15,6 +15,7 @@
  * state it was left in. Never online, nor over a link cable: there the
  * other machine would not wait. */
 #include <SDL.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -260,8 +261,15 @@ static s32 port_TheatreReadPath(const char *words, PortPath *path) {
     return TRUE;
 }
 
-static void port_TheatreSays(const char *format, const char *what) {
-    snprintf(g_theatre.said, sizeof(g_theatre.said), format, what);
+static void port_TheatreSays(const char *format, ...)
+    __attribute__((format(printf, 1, 2)));
+
+static void port_TheatreSays(const char *format, ...) {
+    va_list args;
+
+    va_start(args, format);
+    vsnprintf(g_theatre.said, sizeof(g_theatre.said), format, args);
+    va_end(args);
     g_theatre.said_at = SDL_GetTicks();
     port_Say("theatre: %s", g_theatre.said);
 }

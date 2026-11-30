@@ -853,10 +853,10 @@ s32 port_GlEdgeBuild(const float *place, const float *texture, s32 stride,
     for (j = 0; j + 1 < h; j++) {
         for (i = 0; i + 1 < w; i++) {
             s32 others[SEAM_OTHERS];
-            s32 count = port_GlEdgeOthers(i, j, others);
+            s32 other_count = port_GlEdgeOthers(i, j, others);
             s32 o;
 
-            for (o = 0; o < count; o++) {
+            for (o = 0; o < other_count; o++) {
                 PortGlEdgeQuad *quad;
                 s32 k;
 

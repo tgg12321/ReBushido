@@ -1791,7 +1791,7 @@ fight), and a stage file whose collision does not match what is drawn
 lets a fighter walk through a wall or fall through the floor. The
 remastered picture's ground as one mesh (`stage_mesh`,
 `src/port/gl/gl_stage.c`) is proved stage by stage on the disc's
-grounds (`g_stage_proved`): a stage whose ground is replaced should be
+grounds (`tools/port_stage_prove.py`): a stage whose ground is replaced should be
 looked at with `stage_mesh = off` until it is measured again.
 
 ### Replacing a stage's files
@@ -2009,7 +2009,8 @@ with the gameplay mods: a guest whose arenas differ, or who has none
 where the host has some, is turned away, "the other player's mods that
 change how the game plays (weapons, motions, stages, the arena in play)
 or --weapon and --arena are not the same as this one's" (`make
-port-net`'s session check runs it, both sizes).
+port-net`'s session check runs it, on the 64-bit program; both sizes
+with `tools/port_net.py session --all-sizes`).
 
 **The validator.** `python3 tools/arena_validate.py FILE.arena` fails
 an arena a fight cannot be fought on, saying where:

@@ -87,6 +87,8 @@ import baseline  # noqa: E402
 import port_budget  # noqa: E402
 
 PROGRAM = os.path.join(REPO, 'build', 'port-sdl', 'windows', 'rebushido.exe')
+# (port_budget.SKIPPED: a run that could measure nothing)
+SKIPPED = port_budget.SKIPPED
 OUT_DIR = os.path.join(REPO, 'build', 'bench')
 WINDOW = '2560x1440'
 # The fight's blanks of port_game's plan, at the latest: the run ends
@@ -1106,7 +1108,7 @@ def main():
                         ('the disc image (REBUSHIDO_RETAIL)', image)):
         if there is None:
             print('port-bench: skipped: there is no %s' % what)
-            return 0
+            return SKIPPED
     os.makedirs(OUT_DIR, exist_ok=True)
     mods, missing = make_mods(main_repo, args.mod)
     if missing:

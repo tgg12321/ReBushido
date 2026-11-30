@@ -49,3 +49,20 @@ return-type	src/main/fighter_hit.c	fighter_TryDropSecondSword	*	ours	the same (f
 return-type	src/main/eff.c	eff_SetUpParticles	*	ours	the same; no caller uses one
 function-called	src/main/hud.c	hud_DrawBestTimes	*	ours	a FAKE note: AddPrim called as if it were undeclared, for the bytes
 shadow	include/math.h	hit_FrameTriangle	*	ours	MATH_SQRT's own `lz` inside a function that has one for the same thing; neither is read for the other
+analyzer-malloc-leak	src/port/gl/gl_fighter_file.c	port_JsonAdd	*	tool	the grown array is kept in json->token, which its caller frees
+analyzer-null-argument	src/port/gl/gl_dressing.c	port_DressMakeOrders	*	tool	the loop runs only while g_dress.is_ordered, which is set only when both allocations succeeded
+analyzer-null-dereference	src/port/gl/gl_dressing.c	port_DressMakeOrders	*	tool	the same: g_dress.is_ordered guards every use of copy and along
+analyzer-possible-null-argument	src/port/gl/gl_dressing.c	port_DressMakeOrders	*	tool	the same
+analyzer-possible-null-dereference	src/port/gl/gl_dressing.c	port_DressMakeOrders	*	tool	the same
+analyzer-out-of-bounds	src/port/gl/gl_dressing.c	port_DressMakeOrders	*	tool	along holds thing_count entries and a span is a run of the things, so span->count is at most thing_count
+analyzer-out-of-bounds	src/port/gl/gl_draw.c	port_GlLitText	*	tool	the strncmp above it returns early unless the text begins with `was`, so length is at least its size
+analyzer-null-dereference	src/port/window/menu_online.c	port_Start	*	tool	the rooms role starts only from a listed room (port_ChooseRoom); its items have no Start (port_OnlineItems), the one caller with NULL
+analyzer-use-of-uninitialized-value	src/port/gl/gl_dressing.c	port_DressReadObj	*	tool	corner[0..corners-1] are written by the loop above and k + 1 < corners
+analyzer-use-of-uninitialized-value	src/port/gl/gl_dressing.c	port_DressPlaceMesh	*	tool	n[0..2] are all written by the loop above
+analyzer-use-of-uninitialized-value	src/port/gl/gl_fighter.c	port_GlFighterMixRotation	*	tool	every row[i][j] is written by the first loop
+analyzer-use-of-uninitialized-value	src/port/gl/gl_shadow.c	port_GlShadowProject	*	tool	d[0..2] are all written by the loop above
+analyzer-use-of-uninitialized-value	src/port/gl/gl_shadow.c	port_GlShadowCast	*	tool	port_GlShadowRotation writes all nine of r
+analyzer-use-of-uninitialized-value	src/port/window/page_look.c	port_LookCut	*	tool	its one caller (port_LookFit) gives it a copy of the text and a `keep` no longer than it
+analyzer-use-of-uninitialized-value	src/port/window/sdl_export.c	port_ExportPicture	*	tool	picture is set just above it on every path that reaches the read
+logical-op	src/port/gl/gl_stage.c	port_GlStageDressingView	*	tool	PORT_STAGE_PIECE_WORDS is 2 today: the second bound keeps the copy inside out's two words if it grows
+logical-op	src/port/window/portmap.c	portmap_LastError	*	tool	EAGAIN and EWOULDBLOCK are one number on Linux, two on other systems

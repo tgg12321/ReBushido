@@ -127,9 +127,12 @@ together.
 Not a gate in CI, but kept clean: `python tools/format.py --check --all`.
 
 On `main` the whole gate before a push (the eleven checks, the window's builds, the layout,
-port-rollback, port-net and the play tests) is one command, its steps side by side where they share
-no output: `python tools/gate.py` (BUILD.md, "The gate"). It reads the checks from
-`tools/checks.sh`; a new check there gets its place in gate.py's `WAITS`.
+port-rollback, port-net, the renderer's prover `--quick` and the play tests) is one command, its
+steps side by side where they share no output: `python tools/gate.py` (BUILD.md, "The gate"). It
+reads the checks from `tools/checks.sh`; a new check there gets its place in gate.py's `WAITS`. A
+step that could test nothing (no disc, no card) exits 3 and is shown as skipped, not ok. CI also
+builds the window's programs, the renderer's provers and the players' package (unsigned), none of
+them run.
 
 ### PowerShell-first scripting
 

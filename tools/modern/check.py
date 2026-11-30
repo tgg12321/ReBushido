@@ -17,12 +17,20 @@
                                                The port's switch is on too (RB_PORT, docs/PORT.md):
                                                the C beside each piece of assembly is read, with
                                                src/port/*.c, and Sony's GTE macros are C on the
-                                               port's GTE (tools/port_gte_macros.py)
+                                               port's GTE (tools/port_gte_macros.py). And
+                                               the window's and the remastered renderer's
+                                               files (src/port/window/, src/port/gl/): their
+                                               arithmetic as the port's own, the rest as
+                                               the host's own 64-bit C with SDL 2's and
+                                               EGL's headers (libsdl2-dev, libegl-dev),
+                                               as tools/port_sdl_build.py and
+                                               port_gl_build.py build them for Linux
 
 `make modern` and `tools/build.sh modern` run `--check`; `make
 rebushido-modern` runs `--check --rebushido`. Run it in WSL: it
 needs the host's gcc and nothing else (no 32-bit libc: nothing is linked and
-no host header is read).
+no host header is read), but for the window's files of --rebushido, which
+read the host's C library's, SDL 2's and EGL's headers.
 
 The game is built by GCC 2.7.2, which warns about little. Here the same
 source (src/main/*.c and movovl/src/*.c; not Sony's library code) is
@@ -145,6 +153,38 @@ def sources(rebushido=False):
                                        '-I' + folder.replace(os.sep, '/')]))
     files = sorted(f for f in os.listdir('movovl/src') if f.endswith('.c'))
     out += [('movovl/src/' + f, ['-Imovovl/include', '-Iinclude']) for f in files]
+    if rebushido:
+        out += window_sources()
+    return out
+
+
+# The window's and the remastered renderer's files (src/port/window/,
+# src/port/gl/), as tools/port_sdl_build.py builds them for Linux: its
+# arithmetic as the port's own files, the rest with SDL 2 and the host's C
+# library (HOSTED).
+HOSTED = '-hosted'
+HOSTED_BASE = ['-std=gnu99', '-D_FILE_OFFSET_BITS=64', '-D_REENTRANT', '-S', '-o', '/dev/null', '-x', 'c',
+               '-fdiagnostics-plain-output']
+# ... and, as that build has it, a path or a line cut short by snprintf is
+# what snprintf is used for there (port_sdl_build.HOSTED_FLAGS)
+HOSTED_AFTER = ['-Wno-format-truncation']
+
+
+def window_sources():
+    import port_gl_build  # noqa: E402  (here: they import this file)
+    import port_sdl_build  # noqa: E402
+    window, gl = port_sdl_build.WINDOW_DIR.rstrip('/'), port_sdl_build.GL_DIR.rstrip('/')
+    # the source is given on standard input: `-iquote` its folder, where a
+    # quoted header beside it is looked for first when the file is named
+    plain = ['-iquote', window, '-I' + port_gte_macros.OUT_DIR, '-Iinclude', '-Imovovl/include',
+             '-Imovovl/sdk/libcd', '-I.', '-I' + window]
+    hosted = [HOSTED, '-Iinclude', '-I' + window, '-I' + gl, '-I/usr/include/SDL2']
+    out = [(window + '/' + f, plain) for f in port_sdl_build.WINDOW_PLAIN + port_sdl_build.WINDOW_GAME]
+    out += [(window + '/' + f, ['-iquote', window] + hosted)
+            for f in port_sdl_build.WINDOW_HOSTED + ['host_posix.c']]
+    # (the prover's own main, gl_main.c, with EGL: tools/port_gl_build.py)
+    files = sorted(set(port_sdl_build.GL_HOSTED + port_gl_build.GL_HOSTED))
+    out += [(gl + '/' + f, ['-iquote', gl] + hosted) for f in files]
     return out
 
 
@@ -219,11 +259,14 @@ def compile_one(path, includes, analyzer, plain=True, defs=()):
     if analyzer:
         runs.append(['-O0'] + ANALYZER_FLAGS)
     out = ''
+    hosted = HOSTED in includes
+    includes = [i for i in includes if i != HOSTED]
     for flags in runs:
-        cmd = ['gcc'] + BASE_FLAGS + flags
+        # a file of the window's: the host's own C, not the PlayStation's
+        cmd = ['gcc'] + (HOSTED_BASE if hosted else BASE_FLAGS) + flags
         port = [i for i in includes if i == '-I' + port_gte_macros.OUT_DIR]
         cmd += port + ['-I' + OUT_DIR + '/include'] + [i for i in includes if i not in port]
-        cmd += DEFS + list(defs) + ['-']
+        cmd += (HOSTED_AFTER if hosted else DEFS + list(defs)) + ['-']
         if not plain:
             cmd.remove('-fdiagnostics-plain-output')
         env = dict(os.environ, LC_ALL='C')

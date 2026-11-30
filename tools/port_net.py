@@ -3,7 +3,7 @@
 (docs/NETPLAY.md, sections 11 and 12), headless:
 
     python3 tools/port_net.py link|rollback|session|window|inprocess|four|resync
-                              [--bits 32|64]
+                              [--bits 32|64 | --all-sizes]
                               [--out FOLDER] [--latency MS] [--loss PERCENT]
                               [--delay N] [--port-base PORT] [--stress N]
                               [--burn K] [--cpus LIST] [--pause MS]
@@ -65,7 +65,7 @@ without, which the host must turn away for its arenas; and a Stock match
 of two on the sample arena, both with it as a mod, the host choosing it
 on the stage select's arenas' page (Select, then Cross), both fights on
 it with the same state hashes and both machines' replays played back.
-And two more headless sessions of each size, begun in the
+And two more headless sessions (64-bit: BOTH_SIZES below), begun in the
 running program with ReBushido's top menu, play a Crew match of two and a
 Stock match of two with the rule chosen by the host before the first
 select (PORT.md, "Match rules", "The rule first"): the crews of different
@@ -100,7 +100,12 @@ and window bases that far apart): nothing
 listens on any other address. The programs are the ones `make port` built
 (build them again first), and the retail disc's image is needed
 (REBUSHIDO_RETAIL, or the .cue at the checkout's root); no emulator.
-Without the image it says so and passes, as the play tests do."""
+Without the image it says so and exits 3, which tools/gate.py shows as
+skipped, not passed.
+
+Both sizes of the program: every case is played by the 64-bit one, and
+by the 32-bit one only rollback and the first session (BOTH_SIZES);
+--all-sizes plays every case on both."""
 import argparse
 import os
 import random
@@ -2292,6 +2297,30 @@ def stale_window():
     return built, head
 
 
+# A part of a run that tested nothing (the window's, with no window
+# program): the run exits SKIPPED if nothing failed
+SKIPPED_PARTS = []
+# (3: a run that tested nothing, which tools/gate.py says)
+SKIPPED = 3
+# What the 32-bit program plays when both sizes are asked: the full matrix
+# is the 64-bit program's; the 32-bit one plays a rollback session and one
+# session set up by --host and --join, which is where a size's mistake in
+# the game's state would show as a desync between the two sizes' hashes
+# (make port already holds the two sizes' layouts, casts and orders to
+# each other: tools/port_layout.py, port_casts.py, port_order.py).
+# --all-sizes: every case at both sizes.
+BOTH_SIZES = ('rollback', 'session')
+
+
+def sizes_of(args):
+    """The sizes of program `args.what` is played on."""
+    if args.what == 'window':
+        return []
+    if args.bits:
+        return [args.bits]
+    return [64, 32] if args.all_sizes or args.what in BOTH_SIZES else [64]
+
+
 def run_checks(args, base):
     """The checks of `args.what` once, on ports from `base` up: the
     problems found."""
@@ -2301,6 +2330,7 @@ def run_checks(args, base):
         program = os.path.join(REPO, WINDOW_PROGRAM)
         if not os.path.isfile(program):
             print('port_net: window: skipped: no %s (make port-sdl)' % WINDOW_PROGRAM)
+            SKIPPED_PARTS.append('window')
         elif stale_window():
             # make port-net builds neither program: an older window
             # program's menus are not this commit's, and its key paths miss
@@ -2311,8 +2341,11 @@ def run_checks(args, base):
             if not args.stress:
                 problems += check_menu(program, args, (base + 22, base + 23))
                 problems += check_pages(args)
-    for n, bits in enumerate([] if args.what == 'window' else [args.bits] if args.bits else [64, 32]):
+    for n, bits in enumerate(sizes_of(args)):
         program = os.path.join(REPO, PROGRAMS[bits])
+        # the 32-bit program's session is the one session alone, unless
+        # every case is asked of both sizes (--all-sizes)
+        whole = bits == 64 or args.bits or args.all_sizes
         if not os.path.isfile(program):
             problems.append('%d-bit: no %s (make port)' % (bits, PROGRAMS[bits]))
             continue
@@ -2336,7 +2369,7 @@ def run_checks(args, base):
             continue
         if args.what == 'session':
             problems += check_session('%d-bit' % bits, program, args, (ports[0] + 10, ports[1] + 10), False)
-            if not args.stress:
+            if not args.stress and whole:
                 problems += check_arena_refused('%d-bit' % bits, program, args,
                                                 (ports[0] + 14, ports[1] + 14))
                 problems += check_arena_refused('%d-bit' % bits, program, args,
@@ -2432,21 +2465,35 @@ def run_all(args):
             for flag, value in (('--bits', args.bits), ('--latency', args.latency), ('--loss', args.loss)):
                 if value is not None:
                     cmd += [flag, str(value)]
+            if args.all_sizes:
+                cmd.append('--all-sizes')
         log = open(os.path.join(args.out, what + '.log'), 'wb')
         runs.append((what, log, time.time(), subprocess.Popen(cmd, cwd=REPO, stdout=log, stderr=subprocess.STDOUT,
                                                                 stdin=subprocess.DEVNULL)))
-    failed = []
+    failed, skipped, ended = [], [], {}
+    # each one's own time: the first to end is not the first started
+    while len(ended) < len(runs):
+        for what, log, start, proc in runs:
+            if what not in ended and proc.poll() is not None:
+                ended[what] = time.time() - start
+        time.sleep(0.5)
     for what, log, start, proc in runs:
-        code = proc.wait()
+        code = proc.returncode
         log.close()
         with open(os.path.join(args.out, what + '.log'), encoding='utf-8', errors='replace') as f:
             sys.stdout.write(f.read())
-        print('port_net: %s: %s (%.0fs)' % (what, 'ok' if code == 0 else 'FAILED', time.time() - start))
-        if code != 0:
+        state = 'ok' if code == 0 else 'skipped' if code == SKIPPED else 'FAILED'
+        print('port_net: %s: %s (%.0fs)' % (what, state, ended[what]))
+        if state == 'FAILED':
             failed.append(what)
+        elif state == 'skipped':
+            skipped.append(what)
     if failed:
         print('FAILED: port_net: %s' % ' '.join(failed))
         return 1
+    if skipped:
+        print('port_net: all: skipped in part: %s tested nothing' % ' '.join(skipped))
+        return SKIPPED
     print('OK: port_net all')
     return 0
 
@@ -2460,6 +2507,9 @@ def main():
                     "inprocess sessions begun in the running program; all of them at once (make port-net), "
                     "each with ports of its own")
     ap.add_argument('--bits', type=int, choices=(32, 64), help='one size only')
+    ap.add_argument('--all-sizes', action='store_true',
+                    help='every case on both sizes (without it the 32-bit program plays only %s: BOTH_SIZES)'
+                    % ' and '.join(BOTH_SIZES))
     ap.add_argument('--case', action='append', choices=tuple(FOUR_CASES) + tuple(RESYNC_CASES),
                     help='four or resync: this case only (again for more)')
     ap.add_argument('--out', default=os.path.join(REPO, 'build', 'net'), help='where the runs go')
@@ -2495,10 +2545,13 @@ def main():
     if not os.path.isfile(playtest.RETAIL_CUE):
         print('port_net: skipped: no %s (your own image of the retail disc; REBUSHIDO_RETAIL names it)'
               % playtest.RETAIL_CUE)
-        return 0
+        return SKIPPED
     problems = stress(args) if args.stress else run_checks(args, args.port_base)
     for problem in problems:
         print('FAILED: port_net: ' + problem)
+    if not problems and SKIPPED_PARTS:
+        print('port_net: %s: skipped in part: %s' % (args.what, ' '.join(SKIPPED_PARTS)))
+        return SKIPPED
     if not problems:
         print('OK: port_net %s' % args.what)
     return 1 if problems else 0

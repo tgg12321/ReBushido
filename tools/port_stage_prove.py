@@ -32,15 +32,15 @@ right round -- once with the mesh and once without, and reports:
     unforgivable fault) or the other way about (ground the tiles left
     out, which is what the mesh is for);
   - what the frame cost each way;
-  - the verdict: whether the stage keeps the mesh by the bar
+  - the verdict: whether the stage holds the mesh by the bar
     (verdict_of), written as a table into `verdict.txt` beside the
-    measurements, with the line of `g_stage_proved` it comes to
-    (src/port/gl/gl_stage.c).
+    measurements. The game draws every stage from the mesh
+    (src/port/gl/gl_stage.c): a stage that does not hold it fails the
+    run (exit 1), and is a fault to mend.
 
 --mesh says what the run with the mesh is told: `every` draws it on
 whatever stage the run reaches, which is what measuring a stage needs,
-and `on` is what the player gets, which is how to check the table
-itself. --other says what the other run draws: `tiles` is the game's
+and `on` is what the player gets. --other says what the other run draws: `tiles` is the game's
 own ground, and `nodepth` is the mesh with the scene not held against
 its depth, which is how to see what that test alone changed.
 
@@ -55,8 +55,8 @@ fences, walls and roofs drawn from the ground's mesh as well
 (`stage_props_mesh`; docs/PORT.md, "The stage's pieces as meshes"): both
 runs draw the ground from the mesh, one the pieces from it too
 (`--stage-props every`) and the other from the game's own primitives,
-by the same bar, into build/stageprops/ unless --out says, and the
-verdict's line is g_stage_props_proved's. Without it both runs leave
+by the same bar, into build/stageprops/ unless --out says. Without it
+both runs leave
 the pieces to the game's primitives, so that what is measured is the
 ground alone.
 
@@ -163,10 +163,8 @@ def arena_of(path, folder):
 
 
 def write_verdict(path, rows, props=False, arena=None):
-    """The table a reader looks at, and the line of g_stage_proved (or,
-    with --props, g_stage_props_proved; with --arena, g_arena_proved) it
-    comes to (src/port/gl/gl_stage.c)."""
-    table = 'g_stage_props_proved' if props else 'g_stage_proved'
+    """The table a reader looks at, and with --arena the line of
+    g_arena_proved it comes to (src/port/gl/gl_stage.c)."""
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         if props:
             f.write('The stage\'s pieces drawn from the mesh, held against '
@@ -201,13 +199,9 @@ def write_verdict(path, rows, props=False, arena=None):
                     % ('{"%s", 0x%016XULL},' % (arena['key'], arena['hash']) if kept
                        else '(none: the arena keeps the tiles)'))
             return path
-        f.write('\n%s, a stage a number, for the stages measured '
-                'here\n(a stage this run did not reach is left as it was):\n'
-                % table)
-        line = []
-        for stage in sorted(seen_stages):
-            line.append('%d' % (1 if stage in kept else 0))
-        f.write('  %s\n' % ', '.join(line))
+        failed = sorted(seen_stages - kept)
+        f.write('\nthe stages that do not hold the mesh, which the game draws '
+                'from it all the same: %s\n' % (', '.join('%d' % stage for stage in failed) or 'none'))
     return path
 
 
@@ -366,7 +360,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--image', default='Bushido Blade 2 (USA).cue')
     # every stage the game can load (the module's words), not the 32 a
-    # fight's menus offer: g_stage_proved has a number for each
+    # fight's menus offer: the game draws each from the mesh
     ap.add_argument('--stages', default='0-%d' % (remaster.ALL_STAGES - 1))
     ap.add_argument('--scale', type=int, default=2)
     ap.add_argument('--tall', type=int, default=0)
@@ -379,9 +373,8 @@ def main():
     ap.add_argument('--mark', type=int, default=0)
     # What the run with the mesh on is told. `every` draws the mesh on
     # whatever stage the run reaches, which is what measuring a stage
-    # needs: `on` would leave out any stage g_stage_proved does not hold
-    # yet and measure nothing at all. `on` is what the player gets, and
-    # is how to check that the table itself says what it should.
+    # needs: `on` leaves out a custom arena not measured yet and would
+    # measure nothing at all. `on` is what the player gets.
     ap.add_argument('--mesh', default='every', choices=('on', 'every'))
     # What the other run draws with. `tiles` is the game's own
     # ground, which is the proof that the mesh draws the stage;
@@ -543,6 +536,11 @@ def main():
     print()
     print('port_stage_prove: %d stages; %s; %s' % (len(rows), table, said))
     held.finish(units)
+    failed = [row['name'] for row in rows if verdict_of(row) is not None]
+    if failed:
+        print('FAILED: port_stage_prove: %d of %d do not hold the mesh: %s'
+              % (len(failed), len(rows), ', '.join(failed)))
+        return 1
     return 0
 
 

@@ -9,8 +9,9 @@
     python tools/lint.py --update           write the baseline from the tree as it is
 
 It reads the game's own files: src/main/*.c, include/*.h, movovl/src/*.c and
-movovl/include/*.h, and ReBushido's, src/rebushido/*.c and src/port/*.c. Sony's library code
-is not looked at. It needs no build.
+movovl/include/*.h, and ReBushido's, src/rebushido/*.c, src/port/*.c and the window's and the
+remastered renderer's src/port/window/ and src/port/gl/ (.c and .h). Sony's library code and
+what the port ships of others' (VENDOR, src/port/vendor/) are not looked at. It needs no build.
 
 A file is read with both sides of every `#if RB_NAME` block in it (the
 switches of include/rebushido.h): the lines that ask the switch are taken
@@ -163,9 +164,15 @@ PROTO = re.compile(
 BII = set(['bb2.h'])
 
 
+# Code of others' that the port ships as it is (src/port/vendor/ is not read)
+VENDOR = ['src/port/window/stb_truetype.h']
+
+
 def game_files():
-    return C.files('src/main/*.c', 'src/rebushido/*.c', 'src/port/*.c', 'include/*.h', 'movovl/src/*.c',
-                   'movovl/include/*.h')
+    return [f for f in C.files('src/main/*.c', 'src/rebushido/*.c', 'src/port/*.c', 'src/port/gl/*.c',
+                               'src/port/gl/*.h', 'src/port/window/*.c', 'src/port/window/*.h', 'include/*.h',
+                               'movovl/src/*.c', 'movovl/include/*.h')
+            if f not in VENDOR]
 
 
 def read(f):

@@ -12,11 +12,18 @@ they share no output (BUILD.md, "The gate"):
 
 From Windows or inside WSL; a step of the builds runs in WSL (`wsl -e`
 from Windows), the play tests in Windows' Python, which runs the
-emulator. The steps are the eleven checks of tools/checks.sh, read from
+emulator. The sources are copied to the build's copy of the checkout
+once, by the first step (mirror: tools/mirror.sh in), and every step
+that builds builds there and brings build/ back. The steps are the
+eleven checks of tools/checks.sh, read from
 it, so that the list is the one CI runs; the window's two builds; the
 play tests' discs; `format.py --check --all`; port-rollback; port-stage-select;
 port-top-tour (tools/port_top_tour.py: ReBushido's main menu walked, its
-pages and the ways back); port-net;
+pages and the ways back);
+port-net (tools/port_net.py all: every case on the 64-bit program, rollback
+and a session on the 32-bit one too);
+port-gl-prove (tools/port_gl_prove.py --quick: the remastered renderer's
+prover on port_game, on the card from Windows and on llvmpipe elsewhere);
 port-net-windows (tools/port_net_lobby.py windows: the Windows programs
 playing each other directly and through a lobby server run here, the
 menu's restart and every refusal on the screen; from Windows only);
@@ -38,7 +45,11 @@ what it writes (WAITS).
 Each step's output goes to build/gate/<step>.log, and the summary to
 build/gate/summary.txt. At the first step that fails no step is started
 any more; those running are let finish, and the summary says which were
-not run. Exits 1 if a step failed.
+not run. A step that could test nothing here (no disc, no card, not
+Windows) exits SKIPPED and is shown as skipped, never as ok; a step left
+out by --skip likewise. With --owner a skipped step fails the gate: the
+owner's copy is made only from a gate that ran every step. Exits 1 if a
+step failed.
 """
 import argparse
 import os
@@ -53,10 +64,17 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(REPO, 'build', 'gate')
 CHECKS = os.path.join(REPO, 'tools', 'checks.sh')
 
+# What a step that could test nothing exits with (tools/port_bench.py and
+# the others say `skipped: ...` and exit 3).
+SKIPPED = 3
+
 # What each step waits for: the steps whose outputs it reads or whose
 # outputs it writes too. A check of tools/checks.sh that is not here
-# waits for every build (BUILDS).
+# waits for every build (BUILDS). Every step that builds in tools/
+# mirror.sh's copy waits for `mirror` as well (MIRRORED).
 WAITS = {
+    # the sources copied into the build's copy once, for every step
+    'mirror': [],
     'counts': [],
     'lint': [],
     'modern': [],
@@ -86,6 +104,8 @@ WAITS = {
     # the provers' programs build from the sources alone, beside the rest
     'port-gl': [],
     'port-gl-windows': [],
+    # the renderer's prover, --quick: on the card (Windows) or llvmpipe
+    'port-gl-prove': ['port-gl-windows'] if os.name == 'nt' else ['port-gl'],
     'port-net': ['port', 'port-sdl'],
     # the Windows programs meeting each other, by address and through a
     # lobby server run here, the menu's restart and the refusals
@@ -115,12 +135,17 @@ WAITS = {
 ALONE = ['port-budget', 'port-bench', 'port-pause']
 # Steps that run what was built, in the checkout itself: the others build in
 # tools/mirror.sh's copy of it.
-IN_PLACE = ['port-rollback', 'port-stage-select', 'port-top-tour', 'port-net', 'port-net-windows', 'port-update', 'port-menus',
-            'port-budget',
-            'port-bench', 'port-pause']
+IN_PLACE = ['mirror', 'port-rollback', 'port-stage-select', 'port-top-tour', 'port-net', 'port-net-windows',
+            'port-update', 'port-menus', 'port-gl-prove', 'port-budget', 'port-bench', 'port-pause']
 BUILDS = ['game', 'rb-build', 'discs', 'port', 'port-sdl', 'port-sdl-windows']
 # The steps of the gate's own beside the checks: (name, command, where).
 OWN = [
+    # the sources into the build's copy, once: each step that builds then
+    # builds there without copying them again (RB_MIRROR_SYNCED), and
+    # brings build/ back. One copy for all, not one a step: seventeen steps
+    # queued behind one another's copying (one lock a checkout), the pure
+    # Python checks three minutes each
+    ('mirror', ['bash', 'tools/mirror.sh', 'in'], 'wsl'),
     # from Windows by Windows' Python, which lists the files with the
     # checkout's own git and runs clang-format in WSL
     ('format', [None, 'tools/format.py', '--check', '--all'], 'host'),
@@ -133,10 +158,12 @@ OWN = [
     # baselines found it)
     ('port-gl', ['python3', 'tools/port_gl_build.py'], 'wsl'),
     ('port-gl-windows', ['make', 'port-gl-windows'], 'wsl'),
+    # (port-gl-prove: steps_of, by the system)
+    ('port-gl-prove', None, 'host'),
     ('port-rollback', ['make', 'port-rollback'], 'wsl'),
     ('port-stage-select', ['make', 'port-stage-select'], 'wsl'),
     ('port-top-tour', ['python3', 'tools/port_top_tour.py'], 'wsl'),
-    ('port-net', None, 'wsl'),  # with its ports (net_base)
+    ('port-net', None, 'wsl'),  # with its ports (net_base); not through make, which hides SKIPPED
     ('port-net-windows', None, 'host'),  # with its ports (net_base) and Windows' Python
     # skips itself off Windows
     ('port-update', [None, 'tools/port_update_test.py'], 'host'),
@@ -209,10 +236,11 @@ def net_base():
 
 def in_wsl(cmd, mirror=True):
     """The command as this program starts it, in WSL with the venv; a build
-    where the build runs (tools/mirror.sh: a copy on WSL's own disk, build/
-    brought back when the step ends), what runs the built programs here."""
+    where the build runs (tools/mirror.sh: a copy on WSL's own disk, the
+    sources copied in by the mirror step, build/ brought back when the step
+    ends), what runs the built programs here."""
     script = '[ -f .venv/bin/activate ] && source .venv/bin/activate; exec %s"$@"' % (
-        'bash tools/mirror.sh run ' if mirror else '')
+        'env RB_MIRROR_SYNCED=1 bash tools/mirror.sh run ' if mirror else '')
     if os.name == 'nt':
         return ['wsl', '-e', 'bash', '-c', script, 'gate'] + cmd
     return ['bash', '-c', script, 'gate'] + cmd
@@ -223,16 +251,26 @@ class Step:
         self.name, self.cmd, self.where = name, cmd, where
         self.waits = WAITS.get(name, BUILDS)
         self.state = 'waiting'  # running, ok, FAILED, not run, skipped
+        self.by_itself = False  # skipped: by itself (SKIPPED), not by --skip
         self.seconds = 0.0
         self.log = os.path.join(OUT_DIR, name + '.log')
 
 
 def steps_of(args):
-    steps = [Step(name, cmd, 'wsl') for name, cmd in checks_of()]
+    # (the mirror's copy first, which every step that builds waits for)
+    steps = [Step(name, cmd, where) for name, cmd, where in OWN if name == 'mirror']
+    steps += [Step(name, cmd, 'wsl') for name, cmd in checks_of()]
     python = sys.executable if os.name == 'nt' else 'python3'
     for name, cmd, where in OWN:
+        if name == 'mirror':
+            continue
         if name == 'port-net':
-            cmd = ['make', 'port-net', 'PORT_NET_BASE=%d' % args.net_base]
+            cmd = ['python3', 'tools/port_net.py', 'all', '--port-base', str(args.net_base)]
+        elif name == 'port-gl-prove':
+            if os.name == 'nt':
+                cmd = [python, 'tools/port_gl_prove.py', '--quick', '--gpu', 'card']
+            else:
+                cmd, where = ['python3', 'tools/port_gl_prove.py', '--quick', '--gpu', 'llvmpipe'], 'wsl'
         elif name == 'port-net-windows':
             if os.name != 'nt':
                 continue
@@ -250,6 +288,8 @@ def steps_of(args):
         if step.name in ALONE:
             before = ALONE[:ALONE.index(step.name)]
             step.waits = [s.name for s in steps if s.name not in ALONE or s.name in before]
+        elif step.where == 'wsl' and step.name not in IN_PLACE:
+            step.waits = ['mirror'] + step.waits
         step.waits = [w for w in step.waits if w in names]
         if step.name in args.skip:
             step.state = 'skipped'
@@ -283,13 +323,14 @@ def run_all(steps, say):
     def worker(step):
         code = run_step(step)
         with lock:
-            step.state = 'ok' if code == 0 else 'FAILED'
-            if code != 0:
+            step.state = 'ok' if code == 0 else 'skipped' if code == SKIPPED else 'FAILED'
+            step.by_itself = code == SKIPPED
+            if step.state == 'FAILED':
                 failed.append(step)
             lock.notify_all()
         say('%-17s %s (%ds)' % (step.name, step.state, step.seconds))
         if code != 0:
-            say('\n'.join('    | ' + line for line in tail(step.log)))
+            say('\n'.join('    | ' + line for line in tail(step.log, 25 if code != SKIPPED else 3)))
 
     threads = []
     with lock:
@@ -347,8 +388,15 @@ def main():
     say('gate: %d steps, logs in build/gate/' % len(steps))
     passed = run_all(steps, say)
     lines = ['', '  %-17s %-8s %s' % ('step', 'result', 'time')]
-    lines += ['  %-17s %-8s %4ds' % (s.name, s.state, s.seconds) for s in steps]
-    lines.append('  %ds in all' % (time.time() - start))
+    lines += ['  %-17s %-8s %4ds%s' % (s.name, s.state, s.seconds, '  (by itself: it tested nothing here)'
+                                      if s.by_itself else '') for s in steps]
+    counts = dict((state, sum(1 for s in steps if s.state == state)) for state in ('ok', 'skipped'))
+    lines.append('  %ds in all; %d ok, %d skipped' % (time.time() - start, counts['ok'], counts['skipped']))
+    skipped = [s.name for s in steps if s.state == 'skipped']
+    if passed and args.owner and skipped:
+        # the owner's copy comes only from a gate that ran every step
+        lines.append('  --owner: skipped, which the owner\'s gate needs: %s' % ', '.join(skipped))
+        passed = False
     if passed and args.owner:
         code = subprocess.call([sys.executable, 'tools/owner_copy.py'], cwd=REPO)
         lines.append('  owner copy: %s' % ('ok' if code == 0 else 'FAILED'))
@@ -357,7 +405,8 @@ def main():
         code = subprocess.call(['git', 'push'], cwd=REPO)
         lines.append('  push: %s' % ('ok' if code == 0 else 'FAILED'))
         passed = code == 0
-    lines.append('OK: the gate passes' if passed else 'FAILED: see build/gate/<step>.log')
+    lines.append(('OK: the gate passes' + (', but %d steps tested nothing (skipped)' % len(skipped) if skipped else ''))
+                 if passed else 'FAILED: see build/gate/<step>.log')
     say('\n'.join(lines))
     with open(os.path.join(OUT_DIR, 'summary.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(lines).lstrip('\n') + '\n')

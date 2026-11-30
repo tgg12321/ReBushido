@@ -189,7 +189,7 @@ def main():
                         ('the disc image (REBUSHIDO_RETAIL)', image)):
         if there is None:
             print('port-pause: skipped: there is no %s' % what)
-            return 0
+            return port_bench.SKIPPED
     os.makedirs(OUT_DIR, exist_ok=True)
     mods, missing = port_bench.make_mods(main_repo)
     if missing:

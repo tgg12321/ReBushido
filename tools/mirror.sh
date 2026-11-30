@@ -14,6 +14,11 @@
 #   bash tools/mirror.sh out              only bring build/ back
 #   bash tools/mirror.sh path             the copy's path
 #
+# RB_MIRROR_SYNCED=1 bash tools/mirror.sh run ... leaves the sources as
+# they are in the copy (tools/gate.py copies them once, by its first step,
+# for all its steps that build: one copying a step queued them all behind
+# one lock) and only brings build/ back.
+#
 # Only the sources go in (rsync: what changed since the last time, deleted
 # files deleted); build/ is the copy's own and comes back by what changed
 # in it, never deleting anything here. The disc image, the virtualenv and
@@ -133,7 +138,9 @@ case "$1" in
         if in_place || [ "${RB_RELEASE:-0}" = 1 ]; then
             cd "$ROOT" && exec "$@"
         fi
-        sync_in || { echo "mirror: could not copy the sources to $MIRROR" >&2; exit 1; }
+        if [ "${RB_MIRROR_SYNCED:-0}" != 1 ] || [ ! -d "$MIRROR" ]; then
+            sync_in || { echo "mirror: could not copy the sources to $MIRROR" >&2; exit 1; }
+        fi
         export RB_GIT_HASH="${RB_GIT_HASH:-$(git_hash)}"
         (cd "$MIRROR" && "$@")
         status=$?

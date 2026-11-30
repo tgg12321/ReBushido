@@ -46,10 +46,12 @@ planned in [docs/ROADMAP.md](docs/ROADMAP.md)).
   with no window (`tests/play/README.md`); run it before pushing a change
   to the game. It is not one of the eleven checks.
 - The whole gate before a push (the checks, the window's builds, the
-  layout, port-rollback, port-net, the play tests), its steps side by
-  side: `python tools/gate.py [--owner] [--push]` (BUILD.md, "The
-  gate"); logs in `build/gate/`. A new check of `tools/checks.sh` gets
-  its place in gate.py's `WAITS`.
+  layout, port-rollback, port-net, the renderer's prover `--quick`, the
+  play tests), its steps side by side: `python tools/gate.py [--owner]
+  [--push]` (BUILD.md, "The gate"); logs in `build/gate/`. A new check
+  of `tools/checks.sh` gets its place in gate.py's `WAITS`. A step that
+  could test nothing here (no disc, no card) exits 3 and shows as
+  `skipped`, never `ok`; `--owner` fails on any skipped step.
 - To try a change quickly: `wsl bash tools/build.sh quickboot-disc QB_...`
   (`docs/REBUSHIDO.md`, "Booting straight into a fight").
 - `wsl bash tools/build.sh rebushido-patch` makes a trial patch in
@@ -102,9 +104,13 @@ planned in [docs/ROADMAP.md](docs/ROADMAP.md)).
   proved with `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy
   LIBGL_ALWAYS_SOFTWARE=1` (the dummy driver has no OpenGL);
   `--tap-window FOLDER` writes the window's own pixels.
-- A change to `src/port/gl/` is held by `tools/port_gl_prove.py`: it
-  fails if a flat screen is not the console's own picture block for
-  block at large scales. Two ways, the same holds: `python3` in WSL
+- A change to `src/port/gl/` is held by `tools/port_gl_prove.py` (the
+  gate runs `--quick`, port_game alone; the three plans by hand): it
+  fails if the game's trace differs with Remastered on, if more of the
+  picture at scale 1 differs from the software GPU's than the plan's
+  ceiling (`EXACT_DIFFER_MOST`), if a flat screen is not the console's
+  own picture block for block at large scales, or if a fighter or his
+  model is not drawn whole. Two ways, the same holds: `python3` in WSL
   draws on llvmpipe (`build/port-gl/`, the exact reference; the prover
   sets `LIBGL_ALWAYS_SOFTWARE=1`), and `python` on Windows on the card
   (`--gpu card`, `wsl bash tools/build.sh port-gl-windows` first; a
@@ -115,9 +121,9 @@ planned in [docs/ROADMAP.md](docs/ROADMAP.md)).
   More pictures a second is `frame_rate` and `src/port/gl/gl_tween.c`,
   held by `tools/port_fps_prove.py`.
 - The ground as one mesh is `stage_mesh` and `src/port/gl/gl_stage.c`;
-  `tools/port_stage_prove.py` measures it on all 38 stages and
-  writes `build/stagemesh/verdict.txt`, where `g_stage_proved` comes
-  from. The fighters' shadows are `src/port/gl/gl_shadow.c`
+  `tools/port_stage_prove.py` measures it on all 38 stages, writes
+  `build/stagemesh/verdict.txt` and fails if a stage does not hold the
+  mesh (every stage is drawn from it: a failure is a fault to mend). The fighters' shadows are `src/port/gl/gl_shadow.c`
   (`shadows = original|soft`, `original` until the owner says).
 - Don't run the provers or the bench on unchanged `main` for a
   baseline: `--against main` on `port_gl_prove.py`, `port_fps_prove.py`,
@@ -156,8 +162,10 @@ planned in [docs/ROADMAP.md](docs/ROADMAP.md)).
   sizes with the same `--plan` and `--no-cards` and compare the traces.
   On Windows capture a program's output with `pwsh`, not Windows
   PowerShell 5.1, whose `>` rewrites the bytes as UTF-16.
-- `tools/lint.py` and `tools/count.py` read `src/port/*.c`, not
-  `src/port/window/`.
+- `tools/lint.py` and `tools/modern/check.py --rebushido` read
+  `src/port/*.c`, `src/port/window/` and `src/port/gl/` (not the
+  vendored `stb_truetype.h`); `tools/count.py` reads `src/port/*.c`
+  alone.
 - New agents are Opus, in parallel, each in its own worktree. Play
   tests of several checkouts may run at once, and a suite's runs run
   side by side; a run's folder is locked while it runs, and a suite only

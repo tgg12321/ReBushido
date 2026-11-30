@@ -64,6 +64,9 @@ sys.path.insert(0, os.path.join(REPO, 'tools'))
 
 PROGRAM = os.path.join('build', 'port-sdl', 'linux', 'rebushido')
 OUT_DIR = os.path.join('build', 'budget')
+# What a run that could test nothing exits with (no program, disc or
+# card here): not 0, which tools/gate.py would count as passed
+SKIPPED = 3
 # The fight of port_game's plan, in blanks: it begins at about 2900.
 FIGHT_FROM = 3100
 FIGHT_TO = 3500
@@ -291,7 +294,7 @@ def main():
                        ('the disc image (REBUSHIDO_RETAIL)', image), ('a mods folder (mods/)', mods)):
         if path is None:
             print('port-budget: skipped: there is no %s' % what)
-            return 0
+            return SKIPPED
     if args.reuse:
         profiles = [os.path.join(OUT_DIR, 'ra%d' % r, 'profile.txt') for r in RUN_AHEADS]
     else:

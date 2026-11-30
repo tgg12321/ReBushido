@@ -424,9 +424,9 @@ PORT_SETTING_CUSTOM(
 /* The stage's ground drawn as one static mesh instead of from the game's
  * tile primitives, which is what Remastered means by the stage now: it
  * has been seen on a real card and is measured stage by stage
- * (src/port/gl/gl_stage.h, g_stage_proved). A stage the measurements do
- * not hold keeps the game's own tiles of its own accord, and the run's
- * log says which path each stage took. */
+ * (tools/port_stage_prove.py). A custom arena the measurements do not
+ * hold keeps the game's own tiles of its own accord, and the run's log
+ * says which path each stage took. */
 PORT_SETTING(stage_mesh,
     .name = "stage_mesh", .value = "on",
     .note = "the stage's ground drawn from one static\n"

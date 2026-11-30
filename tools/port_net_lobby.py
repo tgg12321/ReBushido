@@ -141,6 +141,8 @@ IS_WINDOWS = os.name == 'nt'
 HEADLESS = os.path.join(REPO, 'build/port-sdl/windows/rebushido-headless.exe' if IS_WINDOWS else 'build/port/rebushido')
 WINDOW = os.path.join(REPO, 'build/port-sdl/windows/rebushido.exe' if IS_WINDOWS else 'build/port-sdl/linux/rebushido')
 BASE_PORT = 45000
+# (3: a run that could test nothing, which tools/gate.py says)
+SKIPPED = 3
 PORTS_PER_CASE = 10
 # How long a host is waited for to say its room's code: a window's program
 # on a loaded machine can take half a minute to open its window, inside its
@@ -3126,7 +3128,7 @@ def main():
     args = ap.parse_args()
     if not os.path.isfile(playtest.RETAIL_CUE):
         print('port_net_lobby: skipped: no %s' % playtest.RETAIL_CUE)
-        return 0
+        return SKIPPED
     if args.what == 'internet':
         if not args.lobby:
             ap.error('internet needs --lobby')

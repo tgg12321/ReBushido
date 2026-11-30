@@ -10,7 +10,9 @@
 #
 # A check that fails does not stop the ones after it. What each printed is in
 # build/checks/<name>.log; its last lines are shown when it fails. Exits 1 if
-# any failed. Keep the list the same as the workflow's. tools/gate.py reads
+# any failed. Keep the list the same as the workflow's (whose steps after
+# these, the window's programs and the players' package, are builds the
+# gate makes as steps of its own, not checks). tools/gate.py reads
 # the `check NAME COMMAND` lines below and runs them side by side: keep each
 # on one line, and give a new one its place in gate.py's WAITS.
 cd "$(dirname "$0")/.." || exit 1
