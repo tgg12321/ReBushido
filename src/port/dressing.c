@@ -57,6 +57,8 @@
 /* water: what shows through it, how much it mirrors the stage */
 #define WATER_CLARITY 350
 #define WATER_REFLECT 600
+/* a fraction's thousandths in a stage's hundredths (`floor`) */
+#define STAGE_HUNDREDTH 10
 /* the fastest a water flows, world units a second */
 #define FLOW_MOST 4000
 /* a shafts block's opening, as wide as high, if it says nothing, and its
@@ -73,7 +75,7 @@ static struct {
 
 static const char * const g_dress_kind_names[PORT_DRESS_KINDS] = {
     "grass",     "bush", "reeds", "flowers", "water",
-    "particles", "mesh", "wind",  "shafts"};
+    "particles", "mesh", "wind",  "shafts",  "stage"};
 
 static const char * const g_particles_kind_names[PORT_PARTICLES_KINDS] = {
     "dust", "leaves", "embers", "snow",  "petals", "fireflies",
@@ -286,6 +288,27 @@ static s32 port_DressingWhich(
 }
 
 /* ---- a block ---- */
+
+/* The current stage's `[stage]` block that says `what` (port_dressing.h). */
+const PortDressDef *port_DressingStageSays(s32 stage, s32 what) {
+    const PortDressSet *set;
+    s32 i;
+
+    if (stage < 0 || stage != port_RemasterStageNumber()) {
+        return NULL;
+    }
+    set = port_DressingOfStage(stage);
+    if (set == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < set->count; i++) {
+        if (set->block[i].kind == PORT_DRESS_STAGE &&
+            (set->block[i].says & what) != 0) {
+            return &set->block[i];
+        }
+    }
+    return NULL;
+}
 
 const char *port_DressKindName(s32 kind) {
     return kind >= 0 && kind < PORT_DRESS_KINDS ? g_dress_kind_names[kind]
@@ -680,6 +703,68 @@ static const char *port_DressingSetMore(
     return "";
 }
 
+/* A `[stage]` block's words (port_dressing.h): `open`, `edge`, `floor`,
+ * `sun_shadows`; NULL, or why not. */
+static const char *port_DressingSetStage(
+    PortDressDef *block, const char *name, u32 name_length, const char *value,
+    const char *end) {
+    static const char * const opens[] = {"no", "yes", "sea"};
+    static const char * const edges[] = {"none", "land"};
+    const char *word;
+    const char *more;
+    u32 length;
+    s32 which;
+    s32 numbers[2];
+
+    if (block->kind != PORT_DRESS_STAGE) {
+        return "not a word a dressing block has";
+    }
+    if (port_TextWordIs(name, name_length, "open") ||
+        port_TextWordIs(name, name_length, "edge")) {
+        s32 is_open = port_TextWordIs(name, name_length, "open");
+
+        length = port_DressingWord(&value, end, &word);
+        which = port_DressingWhich(
+            word, length, is_open ? opens : edges, is_open ? 3 : 2);
+        if (which < 0 || port_DressingWord(&value, end, &more) != 0) {
+            return is_open ? "`open` is no, yes or sea"
+                           : "`edge` is none or land";
+        }
+        if (is_open) {
+            block->open = which;
+            block->says |= PORT_STAGE_SAYS_OPEN;
+        } else {
+            block->edge = which;
+            block->says |= PORT_STAGE_SAYS_EDGE;
+        }
+        return NULL;
+    }
+    if (port_TextWordIs(name, name_length, "floor")) {
+        const char *second = value;
+
+        port_DressingWord(&second, end, &word);
+        if (!port_DressingFractionIn(
+                value, second, &numbers[0], 0, PORT_DRESSING_ONE) ||
+            !port_DressingFractionIn(
+                second, end, &numbers[1], 0, PORT_DRESSING_ONE)) {
+            return "`floor` is how much it reflects and how rough it is, "
+                   "each 0 to 1";
+        }
+        block->floor_reflect = numbers[0] / STAGE_HUNDREDTH;
+        block->floor_rough = numbers[1] / STAGE_HUNDREDTH;
+        block->says |= PORT_STAGE_SAYS_FLOOR;
+        return NULL;
+    }
+    if (port_TextWordIs(name, name_length, "sun_shadows")) {
+        if (!port_DressingYesOrNo(value, end, &block->sun_shadows)) {
+            return "`sun_shadows` is yes or no";
+        }
+        block->says |= PORT_STAGE_SAYS_SUN;
+        return NULL;
+    }
+    return "not a word a dressing block has";
+}
+
 /* `name = value` of a block: NULL, or what is wrong with it. */
 static const char *port_DressingSet(
     PortDressDef *block, const char *name, u32 name_length, const char *value,
@@ -840,7 +925,7 @@ static const char *port_DressingSet(
                    ? NULL
                    : "`gusts` is a number of 0 to 1";
     }
-    return "not a word a dressing block has";
+    return port_DressingSetStage(block, name, name_length, value, end);
 }
 
 /* `[KIND NAME]`: the block the lines that follow are of, new or of the same
@@ -868,12 +953,13 @@ static s32 port_DressingOpen(
         port_DressingWord(&rest, close, &more) != 0 ||
         name_length + 1 > PORT_DRESSING_NAME_SIZE) {
         *why = "a block begins `[KIND NAME]`: grass, bush, reeds, flowers, "
-               "water, particles, mesh, wind or shafts, the name one word "
+               "water, particles, mesh, wind, shafts or stage, the name one "
+               "word "
                "of at most 31 letters";
         return -1;
     }
     if (name_length == 0) {
-        /* `[wind]`: the one wind of the stage */
+        /* `[wind]`, `[stage]`: the one of the stage */
         name = kind_word;
         name_length = kind_length;
     }

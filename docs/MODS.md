@@ -1345,6 +1345,19 @@ The world's units, the world's y running down, as the light files'.
 | `shafts` | the light of the stage's own lights through a door or a window, as shafts in the air, with motes hanging in them | `light`, `at`, `size`, `count`, `glow` |
 | `mesh` | a scenery mesh of the mods' (`file`); **looks solid** | `file`, `at`, `turn`, `scale`, `sit`, `piece`, `culms`, `color`, `tint` |
 | `wind` | the stage's wind | `strength`, `direction`, `gusts` |
+| `stage` | the stage's own look in the remastered picture, where it is to differ from the program's (below) | `open`, `edge`, `floor`, `sun_shadows` |
+
+**The stage's own look.** One `[stage]` block, with no name, says what
+the program otherwise knows of each stage itself (its tables in
+`src/port/gl/`): `open = no|yes|sea` (the sky drawn over it, and over
+the sea), `edge = none|land` (the ground's far edge kept dark, or land
+drawn on beyond it), `floor = REFLECT ROUGH` (how much its level floor
+mirrors and how rough that mirror is, each 0 to 1; `0 0` none) and
+`sun_shadows = yes|no` (whether the sun's shadows fall on it, no under a
+roof). A word not said, or no block, keeps the program's own value, so
+the shipped files say none of it and nothing changes without them; a
+mod's `[stage]` overrides an earlier one's word by word. It is read for
+the stage being fought, dressed (not Classic).
 
 What every kind may say: `area`, `avoid`, `count`, `color` (`#RRGGBB`,
 three numbers, or `ground`: the stage's own colour under each place),

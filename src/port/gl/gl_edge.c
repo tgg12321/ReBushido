@@ -28,6 +28,7 @@
  * quad over it mixes that face's texture in by how much of the land about
  * each corner is that face's, so the land's texture changes across two
  * cells and not along a line. */
+#include "port_dressing.h"
 #include "gl_edge.h"
 
 /* The grid's spacing and how far past the ground it reaches, in the
@@ -142,7 +143,16 @@ static const u8 g_edge_kind[EDGE_STAGES] = {
     PORT_GL_EDGE_NONE, /* stage 37: a model seen from afar */
 };
 
+/* (gl_edge.h) A stage's far edge. */
 s32 port_GlEdgeKind(s32 stage) {
+    /* the stage's dressing's `[stage]` block's `edge` where it says */
+    const PortDressDef *own =
+        port_DressingStageSays(stage, PORT_STAGE_SAYS_EDGE);
+
+    if (own != NULL) {
+        return own->edge == PORT_STAGE_EDGE_LAND ? PORT_GL_EDGE_LAND
+                                                 : PORT_GL_EDGE_NONE;
+    }
     return stage >= 0 && stage < EDGE_STAGES ? g_edge_kind[stage]
                                              : PORT_GL_EDGE_NONE;
 }

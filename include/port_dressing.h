@@ -42,6 +42,7 @@ enum {
     PORT_DRESS_MESH = 6,      /* a scenery mesh, a file of the mods' */
     PORT_DRESS_WIND = 7,      /* the stage's wind (one block) */
     PORT_DRESS_SHAFTS = 8, /* light through a door or a window, and its motes */
+    PORT_DRESS_STAGE = 9,  /* the stage's own look: its sky, edge, floor, sun */
     PORT_DRESS_KINDS
 };
 
@@ -155,7 +156,34 @@ typedef struct {
     s32 light_count;
     char light[PORT_DRESSING_LIGHTS][PORT_DRESSING_NAME_SIZE];
     s32 glow;
+    /* stage (`[stage]`): which of its words were given (PORT_STAGE_SAYS_),
+     * and theirs: the sky open over it (`open`: PORT_STAGE_OPEN_), its far
+     * edge (`edge`: PORT_STAGE_EDGE_), how much its level floor reflects
+     * and how rough it is, in hundredths (`floor`), whether the sun's
+     * shadows fall on it (`sun_shadows`) */
+    s32 says;
+    s32 open;
+    s32 edge;
+    s32 floor_reflect;
+    s32 floor_rough;
+    s32 sun_shadows;
 } PortDressDef;
+
+/* A stage block's words (`says`). */
+#define PORT_STAGE_SAYS_OPEN 1
+#define PORT_STAGE_SAYS_EDGE 2
+#define PORT_STAGE_SAYS_FLOOR 4
+#define PORT_STAGE_SAYS_SUN 8
+
+/* `open = no | yes | sea`: no sky, the sky, the sky over the sea */
+enum {
+    PORT_STAGE_OPEN_NO = 0,
+    PORT_STAGE_OPEN_YES = 1,
+    PORT_STAGE_OPEN_SEA = 2
+};
+
+/* `edge = none | land`: the ground's far edge kept dark, or land beyond */
+enum { PORT_STAGE_EDGE_NONE = 0, PORT_STAGE_EDGE_LAND = 1 };
 
 typedef struct {
     s32 count;
@@ -184,6 +212,14 @@ extern void port_DressingStageKey(s32 stage, char *key, u32 room);
  * NULL for no stage, a custom arena, or a stage fought Classic
  * (port_StageIsDressed). */
 extern const PortDressSet *port_DressingOfStage(s32 stage);
+
+/* The current stage's `[stage]` block, where its dressing (every mod's
+ * files layered) has one that says `what` (PORT_STAGE_SAYS_): NULL where
+ * none does, and the remastered picture keeps its own value for the
+ * stage (docs/MODS.md, "The stage's own look"). Only the stage being
+ * fought is asked (port_RemasterStageNumber): another is never loaded for
+ * it. */
+extern const PortDressDef *port_DressingStageSays(s32 stage, s32 what);
 
 /* The kind's word (`grass`, ...), and a particles kind's. */
 extern const char *port_DressKindName(s32 kind);

@@ -24,6 +24,12 @@
 
 s32 resource_GetStage(void) { return 8; }
 
+/* The stage the remastered picture fights on (port_remaster.h): the
+ * dressing's `[stage]` block is asked of it alone. */
+static s32 g_test_fought = 8;
+
+s32 port_RemasterStageNumber(void) { return g_test_fought; }
+
 /* The fight's kind of stage (include/port_stage_choice.h): Classic has
  * none of a stage's dressing. */
 static s32 g_test_classic;
@@ -496,8 +502,41 @@ static void test_Fuzz(void) {
     }
 }
 
+/* A `[stage]` block: its words, kept with which were given; another
+ * stage's than the one fought, or none, asked for nothing. */
+static void test_Stage(void) {
+    static PortDressSet set;
+    char problem[PROBLEM_SIZE];
+    const PortDressDef *block;
+
+    set.count = 0;
+    CHECK_EQ(test_Parse("format = 1\n[stage]\nopen = sea\nedge = land\n"
+                        "floor = 0.45 0.3\nsun_shadows = no\n",
+                        &set, problem),
+             0);
+    CHECK_EQ(set.count, 1);
+    block = &set.block[0];
+    CHECK_EQ(block->kind, PORT_DRESS_STAGE);
+    CHECK_EQ(block->says, PORT_STAGE_SAYS_OPEN | PORT_STAGE_SAYS_EDGE |
+                              PORT_STAGE_SAYS_FLOOR | PORT_STAGE_SAYS_SUN);
+    CHECK_EQ(block->open, PORT_STAGE_OPEN_SEA);
+    CHECK_EQ(block->edge, PORT_STAGE_EDGE_LAND);
+    CHECK_EQ(block->floor_reflect, 45);
+    CHECK_EQ(block->floor_rough, 30);
+    CHECK_EQ(block->sun_shadows, 0);
+    /* a word of it is its alone, and a value it does not have is said */
+    set.count = 0;
+    CHECK_EQ(test_Parse("[grass g]\nopen = yes\n", &set, problem), 1);
+    set.count = 0;
+    CHECK_EQ(test_Parse("[stage]\nopen = maybe\n", &set, problem), 1);
+    CHECK_EQ(test_Parse("[stage]\nfloor = 2 0\n", &set, problem), 1);
+    /* a stage not being fought is not loaded for it */
+    CHECK(port_DressingStageSays(9, PORT_STAGE_SAYS_OPEN) == NULL);
+}
+
 void test_Main(void) {
     test_File();
+    test_Stage();
     test_Weather();
     test_Layers();
     test_Shipped();

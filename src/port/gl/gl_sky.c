@@ -43,6 +43,7 @@
 #include <string.h>
 
 #include "common.h"
+#include "port_dressing.h"
 #include "gl.h"
 #include "gl_api.h"
 #include "gl_dressing.h"
@@ -210,9 +211,19 @@ static const u8 g_sky_open[SKY_STAGES] = {
     0, /* stage 37: a small model of a castle town, seen from afar */
 };
 
-s32 port_GlSkyIsOpen(s32 stage) {
-    return stage >= 0 && stage < SKY_STAGES && g_sky_open[stage];
+/* Whether the sky is open over `stage`, and over the sea (SKY_SEA): its
+ * dressing's `[stage]` block's `open` where it says, or this file's. */
+static s32 port_GlSkyOpenOf(s32 stage) {
+    const PortDressDef *own =
+        port_DressingStageSays(stage, PORT_STAGE_SAYS_OPEN);
+
+    if (own != NULL) {
+        return own->open;
+    }
+    return stage >= 0 && stage < SKY_STAGES ? g_sky_open[stage] : 0;
 }
+
+s32 port_GlSkyIsOpen(s32 stage) { return port_GlSkyOpenOf(stage) != 0; }
 
 /* ---- each time's sky ---- */
 
@@ -2044,7 +2055,7 @@ static void port_GlSkyLookNow(SkyLookNow *now, u32 color, s32 stage) {
     now->look[0] = at->vivid;
     now->look[1] = at->scattered;
     now->look[2] = is_raining ? 0.0f : at->rays;
-    now->look[3] = g_sky_open[stage] == SKY_SEA ? 1.0f : 0.0f;
+    now->look[3] = port_GlSkyOpenOf(stage) == SKY_SEA ? 1.0f : 0.0f;
     now->stars = is_raining ? 0.0f : look->on ? look->stars : 1.0f;
     if (now->night) {
         /* the moon: pale, a little of the stage's light's hue in it */
@@ -2191,13 +2202,14 @@ void port_GlSkyCleared(s32 x, s32 y, s32 w, s32 h, u32 color) {
     if (stage != g_sky.said_stage) {
         g_sky.said_stage = stage;
         snprintf(g_sky.news, sizeof(g_sky.news),
-                 g_sky_open[stage] ? "sky: stage %d is open: the sky"
-                                   : "sky: stage %d is closed: the game's "
-                                     "colour of the distance",
+                 port_GlSkyOpenOf(stage)
+                     ? "sky: stage %d is open: the sky"
+                     : "sky: stage %d is closed: the game's "
+                       "colour of the distance",
                  (int)stage);
         g_sky.has_news = TRUE;
     }
-    if (!g_sky_open[stage]) {
+    if (!port_GlSkyOpenOf(stage)) {
         return;
     }
     /* a mod's picture of the sky is the stage's own time's */

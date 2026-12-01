@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "common.h"
+#include "port_dressing.h"
 #include "gl.h"
 #include "gl_api.h"
 #include "gl_bench.h"
@@ -392,9 +393,17 @@ static const u8 g_sun_stage_casts[PORT_SUN_STAGES] = {
     /* 30: the building's parking lot; 34: the chanbara hall */
     0, 1, 1, 1, 0, 1, 1, 1};
 
+/* Whether the sun's shadows fall on the stage being fought. */
 static s32 port_SunStageCasts(void) {
     s32 stage = port_RemasterStageNumber();
+    /* the stage's dressing's `[stage]` block's `sun_shadows` where it
+     * says */
+    const PortDressDef *own =
+        port_DressingStageSays(stage, PORT_STAGE_SAYS_SUN);
 
+    if (own != NULL) {
+        return own->sun_shadows;
+    }
     return stage < 0 || stage >= PORT_SUN_STAGES || g_sun_stage_casts[stage];
 }
 

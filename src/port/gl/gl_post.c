@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include "common.h"
+#include "port_dressing.h"
 #include "gl.h"
 #include "gl_api.h"
 #include "gl_bench.h"
@@ -170,6 +171,22 @@ static const PostFloor g_post_floors[POST_STAGES] = {
     {0, 0},   /* 37: a model of a castle town */
 };
 
+/* A stage's floor: its dressing's `[stage]` block's `floor` where it
+ * says, or this file's. */
+static PostFloor port_GlPostFloorOf(s32 stage) {
+    const PortDressDef *own =
+        port_DressingStageSays(stage, PORT_STAGE_SAYS_FLOOR);
+    PostFloor floor = {0, 0};
+
+    if (own != NULL) {
+        floor.percent = (u8)own->floor_reflect;
+        floor.rough = (u8)own->floor_rough;
+    } else if (stage >= 0 && stage < POST_STAGES) {
+        floor = g_post_floors[stage];
+    }
+    return floor;
+}
+
 /* How rough the dressing's water is, mirrored (port_GlPostRough). */
 #define POST_WATER_ROUGH 0.45f
 
@@ -180,8 +197,7 @@ float port_GlPostReflectance(s32 stage, const float *normal) {
     float length;
     float up;
 
-    if (stage < 0 || stage >= POST_STAGES ||
-        g_post_floors[stage].percent == 0) {
+    if (port_GlPostFloorOf(stage).percent == 0) {
         return 0.0f;
     }
     length =
@@ -195,7 +211,7 @@ float port_GlPostReflectance(s32 stage, const float *normal) {
     if (up < POST_LEVEL * POST_LEVEL) {
         return 0.0f;
     }
-    return (float)g_post_floors[stage].percent / 100.0f;
+    return (float)port_GlPostFloorOf(stage).percent / 100.0f;
 }
 
 /* ---- the floor's plane ---- */
@@ -1906,7 +1922,7 @@ static float port_GlPostRough(void) {
         return POST_WATER_ROUGH;
     }
     return stage >= 0 && stage < POST_STAGES
-               ? (float)g_post_floors[stage].rough / 100.0f
+               ? (float)port_GlPostFloorOf(stage).rough / 100.0f
                : 0.5f;
 }
 

@@ -59,7 +59,7 @@ HEIGHT_MOST = 20000
 WORLD_MOST = 40000
 # a water may be the sea, carried out past the stage's edge (src/port/dressing.c)
 SEA_MOST = 150000
-KINDS = ['grass', 'bush', 'reeds', 'flowers', 'water', 'particles', 'mesh', 'wind', 'shafts']
+KINDS = ['grass', 'bush', 'reeds', 'flowers', 'water', 'particles', 'mesh', 'wind', 'shafts', 'stage']
 PARTICLES = ['dust', 'leaves', 'embers', 'snow', 'petals', 'fireflies', 'rain', 'smoke', 'motes',
              'spray', 'mist', 'gulls']
 ONS = ['any', 'green', 'earth', 'sand', 'stone', 'snow', 'blue']
@@ -80,6 +80,7 @@ DEFAULTS = {
     'mesh': dict(count=0, height=(0, 0), solid=True),
     'water': dict(count=0, height=(0, 0), solid=False),
     'wind': dict(count=0, height=(0, 0), solid=False),
+    'stage': dict(count=0, height=(0, 0), solid=False),
     'shafts': dict(count=120, height=(2000, 2000), solid=False),
 }
 
@@ -256,6 +257,20 @@ def set_value(block, name, value):
         if not 1 <= len(words) <= 4 or any(len(w) > NAME_MOST for w in words):
             raise Problem("`light` is up to 4 names of the stage's lights")
         block['lights'] = [w.lower() for w in words]
+    elif block['kind'] == 'stage' and name in ('open', 'edge'):
+        choices = ('no', 'yes', 'sea') if name == 'open' else ('none', 'land')
+        if value.strip().lower() not in choices:
+            raise Problem('`%s` is %s' % (name, ' or '.join(choices)))
+        block[name] = value.strip().lower()
+    elif block['kind'] == 'stage' and name == 'floor':
+        words = value.split()
+        if len(words) != 2 or not all(0 <= number(w) <= 1 for w in words):
+            raise Problem('`floor` is how much it reflects and how rough it is, each 0 to 1')
+        block['floor'] = [number(w) for w in words]
+    elif block['kind'] == 'stage' and name == 'sun_shadows':
+        if value.strip().lower() not in ('yes', 'no'):
+            raise Problem('`sun_shadows` is yes or no')
+        block['sun_shadows'] = value.strip().lower() == 'yes'
     else:
         raise Problem('not a word a dressing block has: %s' % name)
 
@@ -414,7 +429,7 @@ def obj_box(folder, key):
 def solid_footprints(block, folder):
     """The rectangles x0 z0 x1 z1 a solid-looking block may stand in, each
     grown by how far it reaches about its place."""
-    if not block['solid'] or block['kind'] in ('water', 'particles', 'wind', 'grass', 'flowers'):
+    if not block['solid'] or block['kind'] in ('water', 'particles', 'wind', 'stage', 'grass', 'flowers'):
         if not (block['solid'] and block['kind'] in ('grass', 'flowers')):
             return []
     if block['kind'] == 'mesh':
