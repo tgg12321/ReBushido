@@ -21,20 +21,11 @@ import os
 import struct
 import sys
 import wave
-import zlib
+from port_png import write_png  # (one PNG writer, tools/port_png.py)
 
 RATE = 44100
 PER_BLANK = 737 + 341 / 2500.0
 SECTIONS = ['page', 'movie', 'menu', 'select', 'fight', 'kill', 'replay', 'after_fight', 'menu_again']
-
-
-def write_png(path, width, height, rgb):
-    def chunk(tag, data):
-        return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data) & 0xFFFFFFFF)
-    raw = b''.join(b'\x00' + bytes(rgb[y * width * 3:(y + 1) * width * 3]) for y in range(height))
-    with open(path, 'wb') as f:
-        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0))
-                + chunk(b'IDAT', zlib.compress(raw, 6)) + chunk(b'IEND', b''))
 
 
 def fft(values):
