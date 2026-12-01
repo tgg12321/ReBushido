@@ -23,6 +23,7 @@
 #include "common.h"
 #include "port_disc.h"
 #include "port_discfiles.h"
+#include "port_dressing.h"
 #include "port_host.h"
 #include "port_mods.h"
 #include "port_text.h"
@@ -65,6 +66,8 @@
 #define CHAIN_CORNERS_MIN 2
 /* the ground's header, at the least: its count and seven offsets */
 #define GROUND_WORD 4
+/* a floor's reflection and roughness, in hundredths, at the most */
+#define HUNDRED 100
 #define GROUND_HEADER_BYTES (8 * GROUND_WORD)
 #define BYTE_BITS 8
 
@@ -276,6 +279,50 @@ static const char *port_ArenaLine(
         arena->chain_count++;
         return NULL;
     }
+    if (NAME("open") || NAME("edge") || NAME("sun_shadows")) {
+        /* its own look (port_dressing.h, `[stage]`): a word each */
+        static const char * const opens[] = {"no", "yes", "sea"};
+        static const char * const edges[] = {"none", "land"};
+        static const char * const yes_no[] = {"no", "yes"};
+        const char * const *words =
+            NAME("open")   ? opens
+            : NAME("edge") ? edges
+                           : yes_no;
+        s32 choices = NAME("open") ? 3 : 2;
+
+        for (i = 0; i < choices; i++) {
+            if (port_ArenaNameIs(value, value_length, words[i])) {
+                break;
+            }
+        }
+        if (i == choices) {
+            return NAME("open")   ? "is no, yes or sea"
+                   : NAME("edge") ? "is none or land"
+                                  : "is yes or no";
+        }
+        if (NAME("open")) {
+            arena->look_open = i;
+            arena->look_says |= PORT_STAGE_SAYS_OPEN;
+        } else if (NAME("edge")) {
+            arena->look_edge = i;
+            arena->look_says |= PORT_STAGE_SAYS_EDGE;
+        } else {
+            arena->look_sun_shadows = i;
+            arena->look_says |= PORT_STAGE_SAYS_SUN;
+        }
+        return NULL;
+    }
+    if (NAME("floor")) {
+        count = port_ArenaNumbers(value, value_length, numbers, NUMBERS_MAX);
+        if (count != 2 || numbers[0] < 0 || numbers[0] > HUNDRED ||
+            numbers[1] < 0 || numbers[1] > HUNDRED) {
+            return "is how much it reflects and how rough, each 0 to 100";
+        }
+        arena->look_floor_reflect = numbers[0];
+        arena->look_floor_rough = numbers[1];
+        arena->look_says |= PORT_STAGE_SAYS_FLOOR;
+        return NULL;
+    }
     if (!NAME("stands_in_for") && !NAME("light") && !NAME("format") &&
         !NAME("fog_span") && !NAME("fog_farthest") && !NAME("music") &&
         !NAME("sounds") &&
@@ -385,6 +432,7 @@ s32 port_ArenaParse(
     arena->music = PORT_ARENA_UNSET;
     arena->sounds = PORT_ARENA_UNSET;
     arena->chain_count = PORT_ARENA_UNSET;
+    arena->look_says = 0;
     arena->ground_at = 0;
     arena->ground_bytes = 0;
     arena->preview_at = 0;

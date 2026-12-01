@@ -59,6 +59,8 @@
 #define WATER_REFLECT 600
 /* a fraction's thousandths in a stage's hundredths (`floor`) */
 #define STAGE_HUNDREDTH 10
+/* the stage block's name, `stage`: its letters */
+#define STAGE_WORD 5
 /* the fastest a water flows, world units a second */
 #define FLOW_MOST 4000
 /* a shafts block's opening, as wide as high, if it says nothing, and its
@@ -291,11 +293,28 @@ static s32 port_DressingWhich(
 
 /* The current stage's `[stage]` block that says `what` (port_dressing.h). */
 const PortDressDef *port_DressingStageSays(s32 stage, s32 what) {
+    static PortDressDef own;
+    const PortArena *arena = port_ArenaInPlay();
     const PortDressSet *set;
     s32 i;
 
     if (stage < 0 || stage != port_RemasterStageNumber()) {
         return NULL;
+    }
+    if (arena != NULL) {
+        /* a custom arena's own look (its file's `open`, `edge`, `floor`,
+         * `sun_shadows`); what it does not say, its host's */
+        if ((arena->look_says & what) == 0) {
+            return NULL;
+        }
+        port_DressDefault(&own, PORT_DRESS_STAGE, "stage", STAGE_WORD);
+        own.says = arena->look_says;
+        own.open = arena->look_open;
+        own.edge = arena->look_edge;
+        own.floor_reflect = arena->look_floor_reflect;
+        own.floor_rough = arena->look_floor_rough;
+        own.sun_shadows = arena->look_sun_shadows;
+        return &own;
     }
     set = port_DressingOfStage(stage);
     if (set == NULL) {

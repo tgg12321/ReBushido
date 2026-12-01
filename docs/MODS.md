@@ -1945,6 +1945,10 @@ music = 0                       # one of the stages' five pieces (0 to 4)
 sounds = 0                      # the stage whose sound file, echo and
                                 # ambience are heard (LOADSE's STAGEnn.BIN)
 lights = courtyard-noon         # the remastered light's key (lights/)
+open = yes                      # its own look in the remastered picture,
+edge = land                     # as a dressing file's [stage] block
+floor = 0 0                     # ("The stage's own look"; the floor's two
+sun_shadows = yes               # in hundredths): not said, the host's
 chain = ring 6 37 -500 -500 500 -500 500 500 -500 500
                                 # the CPU's obstacles (cpu.h, NavChain):
                                 # ring or open, a kind, a margin, corners

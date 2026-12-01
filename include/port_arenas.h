@@ -75,6 +75,15 @@ typedef struct {
     s32 sounds;       /* the stage whose sound file, reverb and ambience
                        * are heard; UNSET: the host's */
     s32 chain_count;  /* PORT_ARENA_UNSET: the host's own obstacles */
+    /* its own look in the remastered picture, as a dressing file's
+     * `[stage]` block says it (port_dressing.h): which words it gave
+     * (PORT_STAGE_SAYS_; 0: all the host's), and theirs */
+    s32 look_says;
+    s32 look_open;
+    s32 look_edge;
+    s32 look_floor_reflect; /* hundredths */
+    s32 look_floor_rough;   /* hundredths */
+    s32 look_sun_shadows;
     PortArenaChain chains[PORT_ARENA_CHAINS_MAX];
     u64 hash;      /* FNV-1a of the whole file, for netplay's set-up */
     u32 ground_at; /* where the ground is in the file, and how long */

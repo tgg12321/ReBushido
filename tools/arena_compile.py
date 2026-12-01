@@ -18,6 +18,10 @@ SOURCE_FOLDER has `arena.txt`:
     sounds = 21
     fog = on
     fog_span = 32000
+    open = yes                 # its own look in the remastered picture
+    floor = 0 0                # (open, edge, floor, sun_shadows: as a
+                               # dressing file's [stage] block, the floor
+                               # in hundredths; not said: the host's)
     light = 0xC8C0B0 0x403C48 0xB8B0A0 0x383440 0x0CA20E9F 0x000000
     texture flagstone = flagstone.png   # a material's picture, if the
                                         # scene does not name it
@@ -110,7 +114,8 @@ SURFACES.update({'wall': 0, 'edge': 2})
 
 # the text lines arena.txt may have that go into the .arena as they are
 TABLE_NAMES = ('name', 'stands_in_for', 'start1', 'start2', 'start3', 'start4', 'light',
-               'fog', 'fog_span', 'fog_farthest', 'music', 'sounds', 'chain', 'lights')
+               'fog', 'fog_span', 'fog_farthest', 'music', 'sounds', 'chain', 'lights',
+               'open', 'edge', 'floor', 'sun_shadows')
 
 
 class ArenaError(Exception):

@@ -137,6 +137,30 @@ static s32 test_Parse(const char *text, PortArena *arena, char *problem) {
     return port_ArenaParse(made.bytes, made.size, arena, problem, 160);
 }
 
+/* An arena's own look (port_dressing.h, `[stage]`): its words kept, a
+ * value it does not have refused. */
+static void test_Look(void) {
+    PortArena arena;
+    char problem[160];
+
+    CHECK(test_Parse("RBARENA 1\nstart1 = 0 0 0 4000 0 0\nopen = sea\n"
+                     "edge = land\nfloor = 45 30\nsun_shadows = no\n",
+                     &arena, problem));
+    CHECK_EQ(arena.look_says, PORT_STAGE_SAYS_OPEN | PORT_STAGE_SAYS_EDGE |
+                                  PORT_STAGE_SAYS_FLOOR | PORT_STAGE_SAYS_SUN);
+    CHECK_EQ(arena.look_open, PORT_STAGE_OPEN_SEA);
+    CHECK_EQ(arena.look_edge, PORT_STAGE_EDGE_LAND);
+    CHECK_EQ(arena.look_floor_reflect, 45);
+    CHECK_EQ(arena.look_floor_rough, 30);
+    CHECK_EQ(arena.look_sun_shadows, 0);
+    CHECK(test_Parse("RBARENA 1\nstart1 = 0 0 0 4000 0 0\n", &arena, problem));
+    CHECK_EQ(arena.look_says, 0);
+    CHECK(!test_Parse(
+        "RBARENA 1\nstart1 = 0 0 0 4000 0 0\nopen = maybe\n", &arena, problem));
+    CHECK(!test_Parse("RBARENA 1\nstart1 = 0 0 0 4000 0 0\nfloor = 101 0\n",
+                      &arena, problem));
+}
+
 /* A ground whose header's places are wrong is refused, and said. */
 static void test_BrokenGround(void) {
     static MadeArena made;
@@ -428,5 +452,6 @@ void test_Main(void) {
     g_stage_hooks[STAGE_BUS_STOP].init = test_Nothing;
     test_File();
     test_BrokenGround();
+    test_Look();
     test_Answers();
 }
