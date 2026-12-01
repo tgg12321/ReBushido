@@ -13,20 +13,11 @@
 
 #include "common.h"
 #include "gl.h"
+#include "gl_api.h"
 #include "gl_bench.h"
 #include "gl_lights.h"
 
 /* ---- GL, as much of it as this file uses ---- */
-
-typedef unsigned int GLenum;
-typedef int GLint;
-typedef unsigned int GLuint;
-typedef int GLsizei;
-typedef unsigned long long GLuint64;
-
-#define GL_TIMESTAMP 0x8E28
-#define GL_QUERY_RESULT 0x8866
-#define GL_QUERY_RESULT_AVAILABLE 0x8867
 
 #define PORT_GL_BENCH_FUNCTIONS                                                \
     GL(void, glGenQueries, (GLsizei, GLuint *))                                \

@@ -24,6 +24,7 @@
 
 #include "common.h"
 #include "gl.h"
+#include "gl_api.h"
 #include "gl_bench.h"
 #include "gl_dressing.h"
 #include "gl_fighter.h"
@@ -49,17 +50,6 @@
 
 /* ---- GL, as much of it as this file uses ---- */
 
-typedef unsigned int GLenum;
-typedef unsigned char GLboolean;
-typedef unsigned int GLbitfield;
-typedef int GLint;
-typedef unsigned int GLuint;
-typedef int GLsizei;
-typedef float GLfloat;
-typedef char GLchar;
-typedef ptrdiff_t GLsizeiptr;
-typedef ptrdiff_t GLintptr;
-
 /* what of a mod's pictures read beside the game is sent to the card a
  * frame, at the most (gl_load.h): 32 MB, a page of the stage and its levels
  * several times over */
@@ -72,84 +62,6 @@ typedef ptrdiff_t GLintptr;
 #define HOST_IN_FLIGHT 3
 /* the card's starts (port_GlShowKept: a kept texture is of one of them) */
 static u32 g_port_gl_starts;
-
-#define GL_FALSE 0
-#define GL_TRUE 1
-#define GL_NO_ERROR 0
-#define GL_TRIANGLES 0x0004
-#define GL_LINES 0x0001
-#define GL_UNSIGNED_BYTE 0x1401
-#define GL_SHORT 0x1402
-#define GL_UNSIGNED_SHORT 0x1403
-#define GL_FLOAT 0x1406
-#define GL_RGBA 0x1908
-#define GL_RGBA8 0x8058
-#define GL_R16UI 0x8234
-#define GL_COLOR 0x1800
-#define GL_DEPTH 0x1801
-#define GL_DEPTH_WRITEMASK 0x0B72
-#define GL_RED_INTEGER 0x8D94
-#define GL_TEXTURE_2D 0x0DE1
-#define GL_TEXTURE0 0x84C0
-#define GL_TEXTURE1 0x84C1
-#define GL_TEXTURE2 0x84C2
-#define GL_TEXTURE_MIN_FILTER 0x2801
-#define GL_TEXTURE_MAG_FILTER 0x2800
-#define GL_TEXTURE_WRAP_S 0x2802
-#define GL_TEXTURE_WRAP_T 0x2803
-#define GL_NEAREST 0x2600
-#define GL_LINEAR 0x2601
-#define GL_CLAMP_TO_EDGE 0x812F
-#define GL_FRAMEBUFFER 0x8D40
-#define GL_COLOR_ATTACHMENT0 0x8CE0
-#define GL_COLOR_ATTACHMENT1 0x8CE1
-#define GL_DEPTH_ATTACHMENT 0x8D00
-#define GL_RENDERBUFFER 0x8D41
-#define GL_DEPTH_COMPONENT24 0x81A6
-#define GL_DEPTH_TEST 0x0B71
-#define GL_LESS 0x0201
-#define GL_ALWAYS 0x0207
-#define GL_FRAMEBUFFER_COMPLETE 0x8CD5
-#define GL_COLOR_BUFFER_BIT 0x00004000
-#define GL_ARRAY_BUFFER 0x8892
-#define GL_STREAM_DRAW 0x88E0
-#define GL_VERTEX_SHADER 0x8B31
-#define GL_FRAGMENT_SHADER 0x8B30
-#define GL_GEOMETRY_SHADER 0x8DD9
-#define GL_COMPILE_STATUS 0x8B81
-#define GL_LINK_STATUS 0x8B82
-#define GL_BLEND 0x0BE2
-#define GL_SCISSOR_TEST 0x0C11
-#define GL_ZERO 0
-#define GL_ONE 1
-#define GL_SRC_ALPHA 0x0302
-#define GL_ONE_MINUS_SRC_ALPHA 0x0303
-#define GL_FUNC_ADD 0x8006
-#define GL_FUNC_REVERSE_SUBTRACT 0x800B
-#define GL_MAX 0x8008
-#define GL_MIN 0x8007
-#define GL_R16F 0x822D
-#define GL_COLOR_ATTACHMENT2 0x8CE2
-#define GL_UNPACK_ROW_LENGTH 0x0CF2
-#define GL_UNPACK_ALIGNMENT 0x0CF5
-#define GL_PACK_ALIGNMENT 0x0D05
-#define GL_VERSION 0x1F02
-#define GL_RENDERER 0x1F01
-#define GL_VENDOR 0x1F00
-/* The window's own framebuffer, and the order the host's pixels are in. */
-#define GL_WINDOW_FRAMEBUFFER 0
-#define GL_READ_FRAMEBUFFER 0x8CA8
-#define GL_DRAW_FRAMEBUFFER 0x8CA9
-#define GL_MAX_SAMPLES 0x8D57
-#define GL_MAX_INTEGER_SAMPLES 0x9110
-#define GL_SCISSOR_BOX 0x0C10
-#define GL_TEXTURE_2D_MULTISAMPLE 0x9100
-#define GL_MULTISAMPLE 0x809D
-#define GL_R32F 0x822E
-#define GL_RED 0x1903
-#define GL_BGRA 0x80E1
-#define GL_TEXTURE_BUFFER 0x8C2A
-#define GL_DYNAMIC_DRAW 0x88E8
 
 /* Every GL function this file calls: the name, and the type of the
  * pointer it is kept in. */

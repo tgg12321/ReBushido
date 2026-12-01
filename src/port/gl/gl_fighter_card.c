@@ -30,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "gl_api.h"
 #include "common.h"
 #include "gl_bench.h"
 #include "gl_cloth.h"
@@ -37,31 +38,6 @@
 #include "gl_fighter_file.h"
 #include "gl_joints.h"
 #include "port_fighter.h"
-
-typedef unsigned int GLenum;
-typedef unsigned int GLbitfield;
-typedef int GLint;
-typedef unsigned int GLuint;
-typedef int GLsizei;
-typedef float GLfloat;
-typedef char GLchar;
-typedef ptrdiff_t GLsizeiptr;
-typedef ptrdiff_t GLintptr;
-
-#define GL_FALSE 0
-#define GL_TRUE 1
-#define GL_INT 0x1404
-#define GL_UNSIGNED_INT 0x1405
-#define GL_R32I 0x8235
-#define GL_R32UI 0x8236
-#define GL_RED_INTEGER 0x8D94
-#define GL_SHADER_STORAGE_BUFFER 0x90D2
-#define GL_SHADER_STORAGE_BARRIER_BIT 0x00002000
-#define GL_COMPUTE_SHADER 0x91B9
-#define GL_COMPILE_STATUS 0x8B81
-#define GL_LINK_STATUS 0x8B82
-#define GL_DYNAMIC_COPY 0x88EA
-#define GL_STATIC_DRAW 0x88E4
 
 #define PORT_GL_CARD_FUNCTIONS                                                 \
     GL(GLuint, glCreateShader, (GLenum))                                       \

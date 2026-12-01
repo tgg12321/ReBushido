@@ -33,6 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "gl_api.h"
 #include "common.h"
 #include "gl_load.h"
 #include "gl_scene.h"
@@ -44,37 +45,6 @@
 #include "port_stage_choice.h"
 
 /* ---- GL, as much of it as this file uses ---- */
-
-typedef unsigned int GLenum;
-typedef int GLint;
-typedef unsigned int GLuint;
-typedef int GLsizei;
-typedef float GLfloat;
-
-#define GL_NO_ERROR 0
-#define GL_TEXTURE_2D 0x0DE1
-#define GL_TEXTURE_2D_ARRAY 0x8C1A
-#define GL_TEXTURE0 0x84C0
-#define GL_TEXTURE_MIN_FILTER 0x2801
-#define GL_TEXTURE_MAG_FILTER 0x2800
-#define GL_TEXTURE_WRAP_S 0x2802
-#define GL_TEXTURE_WRAP_T 0x2803
-#define GL_TEXTURE_BASE_LEVEL 0x813C
-#define GL_TEXTURE_MAX_LEVEL 0x813D
-#define GL_TEXTURE_MAX_ANISOTROPY 0x84FE
-#define GL_MAX_TEXTURE_MAX_ANISOTROPY 0x84FF
-#define GL_NEAREST 0x2600
-#define GL_LINEAR 0x2601
-#define GL_LINEAR_MIPMAP_LINEAR 0x2703
-#define GL_CLAMP_TO_EDGE 0x812F
-#define GL_RGBA 0x1908
-#define GL_RGBA8 0x8058
-#define GL_R16UI 0x8234
-#define GL_RED_INTEGER 0x8D94
-#define GL_UNSIGNED_BYTE 0x1401
-#define GL_UNSIGNED_SHORT 0x1403
-#define GL_UNPACK_ALIGNMENT 0x0CF5
-#define GL_UNPACK_ROW_LENGTH 0x0CF2
 
 #define PORT_GL_SCENE_FUNCTIONS                                                \
     GL(void, glGenTextures, (GLsizei, GLuint *))                               \

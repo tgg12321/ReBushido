@@ -39,6 +39,7 @@
 
 #include "common.h"
 #include "gl.h"
+#include "gl_api.h"
 #include "gl_bench.h"
 #include "gl_dressing.h"
 #include "gl_edge.h"
@@ -66,44 +67,6 @@
 #include "stage.h"
 
 /* ---- GL, as much of it as this file uses ---- */
-
-typedef unsigned int GLenum;
-typedef unsigned char GLboolean;
-typedef unsigned int GLbitfield;
-typedef int GLint;
-typedef unsigned int GLuint;
-typedef int GLsizei;
-typedef float GLfloat;
-typedef double GLclampd;
-typedef char GLchar;
-typedef ptrdiff_t GLsizeiptr;
-
-#define GL_FALSE 0
-#define GL_TRUE 1
-#define GL_TRIANGLES 0x0004
-#define GL_UNSIGNED_BYTE 0x1401
-#define GL_SHORT 0x1402
-#define GL_UNSIGNED_SHORT 0x1403
-#define GL_FLOAT 0x1406
-#define GL_TEXTURE_2D 0x0DE1
-#define GL_TEXTURE0 0x84C0
-#define GL_FRAMEBUFFER 0x8D40
-#define GL_DEPTH_BUFFER_BIT 0x00000100
-#define GL_DEPTH_TEST 0x0B71
-#define GL_LESS 0x0201
-#define GL_LEQUAL 0x0203
-#define GL_ARRAY_BUFFER 0x8892
-#define GL_STATIC_DRAW 0x88E4
-#define GL_VERTEX_SHADER 0x8B31
-#define GL_FRAGMENT_SHADER 0x8B30
-#define GL_COMPILE_STATUS 0x8B81
-#define GL_LINK_STATUS 0x8B82
-#define GL_BLEND 0x0BE2
-#define GL_SCISSOR_TEST 0x0C11
-#define GL_SRC_ALPHA 0x0302
-#define GL_ONE_MINUS_SRC_ALPHA 0x0303
-#define GL_ZERO 0
-#define GL_ONE 1
 
 #define PORT_GL_STAGE_FUNCTIONS                                                \
     GL(void, glViewport, (GLint, GLint, GLsizei, GLsizei))                     \

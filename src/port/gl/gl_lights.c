@@ -9,6 +9,7 @@
 
 #include "common.h"
 #include "gl.h"
+#include "gl_api.h"
 #include "gl_bench.h"
 #include "gl_lights.h"
 #include "gl_dressing.h"
@@ -18,50 +19,6 @@
 #include "gl_tween.h"
 
 /* ---- GL, as much of it as this file uses ---- */
-
-typedef unsigned int GLenum;
-typedef unsigned char GLboolean;
-typedef unsigned int GLbitfield;
-typedef int GLint;
-typedef unsigned int GLuint;
-typedef int GLsizei;
-typedef float GLfloat;
-typedef double GLclampd;
-typedef char GLchar;
-typedef ptrdiff_t GLsizeiptr;
-typedef ptrdiff_t GLintptr;
-
-#define GL_FALSE 0
-#define GL_TRUE 1
-#define GL_NONE 0
-#define GL_TEXTURE0 0x84C0
-#define GL_TEXTURE_2D_ARRAY 0x8C1A
-#define GL_DEPTH_COMPONENT 0x1902
-#define GL_DEPTH_COMPONENT32F 0x8CAC
-#define GL_FLOAT 0x1406
-#define GL_TEXTURE_MIN_FILTER 0x2801
-#define GL_TEXTURE_MAG_FILTER 0x2800
-#define GL_TEXTURE_WRAP_S 0x2802
-#define GL_TEXTURE_WRAP_T 0x2803
-#define GL_LINEAR 0x2601
-#define GL_CLAMP_TO_EDGE 0x812F
-#define GL_NEAREST_L 0x2600
-#define GL_TEXTURE_COMPARE_MODE 0x884C
-#define GL_TEXTURE_COMPARE_FUNC 0x884D
-#define GL_COMPARE_REF_TO_TEXTURE 0x884E
-#define GL_LEQUAL 0x0203
-#define GL_LESS 0x0201
-#define GL_FRAMEBUFFER 0x8D40
-#define GL_DEPTH_ATTACHMENT 0x8D00
-#define GL_FRAMEBUFFER_COMPLETE 0x8CD5
-#define GL_DEPTH_BUFFER_BIT 0x00000100
-#define GL_DEPTH_TEST 0x0B71
-#define GL_SCISSOR_TEST 0x0C11
-#define GL_BLEND 0x0BE2
-#define GL_CULL_FACE 0x0B44
-#define GL_POLYGON_OFFSET_FILL 0x8037
-#define GL_SHADER_STORAGE_BUFFER 0x90D2
-#define GL_DYNAMIC_DRAW 0x88E8
 
 #define PORT_GL_LIGHTS_FUNCTIONS                                               \
     GL(void, glGenTextures, (GLsizei, GLuint *))                               \

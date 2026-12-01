@@ -33,6 +33,7 @@
 
 #include "common.h"
 #include "gl.h"
+#include "gl_api.h"
 #include "gl_dressing.h"
 #include "gl_fighter.h"
 #include "gl_light_list.h"

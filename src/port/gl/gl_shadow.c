@@ -18,6 +18,7 @@
 
 #include "common.h"
 #include "gl.h"
+#include "gl_api.h"
 #include "gl_bench.h"
 #include "gl_fighter.h"
 #include "gl_fighter_card.h"
@@ -37,51 +38,6 @@
 #include "stage.h"
 
 /* ---- GL, as much of it as this file uses ---- */
-
-typedef unsigned int GLenum;
-typedef unsigned char GLboolean;
-typedef unsigned int GLbitfield;
-typedef int GLint;
-typedef unsigned int GLuint;
-typedef int GLsizei;
-typedef float GLfloat;
-typedef char GLchar;
-typedef ptrdiff_t GLsizeiptr;
-
-#define GL_FALSE 0
-#define GL_TRUE 1
-#define GL_TRIANGLES 0x0004
-#define GL_FLOAT 0x1406
-#define GL_RGBA 0x1908
-#define GL_RGBA8 0x8058
-#define GL_UNSIGNED_BYTE 0x1401
-#define GL_TEXTURE_2D 0x0DE1
-#define GL_TEXTURE0 0x84C0
-#define GL_TEXTURE1 0x84C1
-#define GL_TEXTURE_MIN_FILTER 0x2801
-#define GL_TEXTURE_MAG_FILTER 0x2800
-#define GL_TEXTURE_WRAP_S 0x2802
-#define GL_TEXTURE_WRAP_T 0x2803
-#define GL_NEAREST 0x2600
-#define GL_LINEAR 0x2601
-#define GL_CLAMP_TO_EDGE 0x812F
-#define GL_FRAMEBUFFER 0x8D40
-#define GL_COLOR_ATTACHMENT0 0x8CE0
-#define GL_FRAMEBUFFER_COMPLETE 0x8CD5
-#define GL_COLOR_BUFFER_BIT 0x00004000
-#define GL_ARRAY_BUFFER 0x8892
-#define GL_STREAM_DRAW 0x88E0
-#define GL_VERTEX_SHADER 0x8B31
-#define GL_FRAGMENT_SHADER 0x8B30
-#define GL_COMPILE_STATUS 0x8B81
-#define GL_LINK_STATUS 0x8B82
-#define GL_BLEND 0x0BE2
-#define GL_SCISSOR_TEST 0x0C11
-#define GL_ZERO 0
-#define GL_SRC_COLOR 0x0300
-#define GL_FUNC_ADD 0x8006
-#define GL_UNSIGNED_INT 0x1405
-#define GL_SHADER_STORAGE_BUFFER 0x90D2
 
 #define PORT_GL_SHADOW_FUNCTIONS                                               \
     GL(void, glViewport, (GLint, GLint, GLsizei, GLsizei))                     \
@@ -139,10 +95,6 @@ typedef ptrdiff_t GLsizeiptr;
     GL(void, glUniform1iv, (GLint, GLsizei, const GLint *))                    \
     GL(void, glUniformMatrix4fv, (GLint, GLsizei, GLboolean, const GLfloat *)) \
     GL(void, glBindBufferBase, (GLenum, GLuint, GLuint))
-
-#ifndef GL_GEOMETRY_SHADER
-#define GL_GEOMETRY_SHADER 0x8DD9
-#endif
 
 #define GL(result, name, args) static result(*name) args;
 PORT_GL_SHADOW_FUNCTIONS

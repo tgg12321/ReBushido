@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "gl_api.h"
 #include "common.h"
 #include "gl_load.h"
 #include "gl_replace.h"
@@ -18,25 +19,6 @@
 #include "port_remaster.h"
 
 /* ---- GL, as much of it as this file uses ---- */
-
-typedef unsigned int GLenum;
-typedef int GLint;
-typedef unsigned int GLuint;
-typedef int GLsizei;
-
-#define GL_TEXTURE_2D 0x0DE1
-#define GL_TEXTURE0 0x84C0
-#define GL_TEXTURE_MIN_FILTER 0x2801
-#define GL_TEXTURE_MAG_FILTER 0x2800
-#define GL_TEXTURE_WRAP_S 0x2802
-#define GL_TEXTURE_WRAP_T 0x2803
-#define GL_LINEAR 0x2601
-#define GL_LINEAR_MIPMAP_LINEAR 0x2703
-#define GL_CLAMP_TO_EDGE 0x812F
-#define GL_RGBA 0x1908
-#define GL_RGBA8 0x8058
-#define GL_UNSIGNED_BYTE 0x1401
-#define GL_UNPACK_ALIGNMENT 0x0CF5
 
 #define PORT_GL_REPLACE_FUNCTIONS                                              \
     GL(void, glGenTextures, (GLsizei, GLuint *))                               \

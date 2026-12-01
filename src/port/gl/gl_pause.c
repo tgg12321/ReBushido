@@ -4,33 +4,12 @@
 
 #include "common.h"
 #include "gl.h"
+#include "gl_api.h"
 #include "gl_pause.h"
 #include "gl_tween.h"
 #include "port_remaster.h"
 
 /* ---- GL, as much of it as this file uses ---- */
-
-typedef unsigned int GLenum;
-typedef unsigned int GLbitfield;
-typedef int GLint;
-typedef unsigned int GLuint;
-typedef int GLsizei;
-
-#define GL_RGBA 0x1908
-#define GL_RGBA8 0x8058
-#define GL_UNSIGNED_BYTE 0x1401
-#define GL_TEXTURE_2D 0x0DE1
-#define GL_TEXTURE_MIN_FILTER 0x2801
-#define GL_TEXTURE_MAG_FILTER 0x2800
-#define GL_NEAREST 0x2600
-#define GL_LINEAR 0x2601
-#define GL_FRAMEBUFFER 0x8D40
-#define GL_READ_FRAMEBUFFER 0x8CA8
-#define GL_DRAW_FRAMEBUFFER 0x8CA9
-#define GL_COLOR_ATTACHMENT0 0x8CE0
-#define GL_FRAMEBUFFER_COMPLETE 0x8CD5
-#define GL_COLOR_BUFFER_BIT 0x00004000
-#define GL_SCISSOR_TEST 0x0C11
 
 #define PORT_GL_PAUSE_FUNCTIONS                                                \
     GL(void, glEnable, (GLenum))                                               \
