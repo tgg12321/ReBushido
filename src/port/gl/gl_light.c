@@ -9,6 +9,7 @@
 
 #include "common.h"
 #include "gl_light.h"
+#include "gl_math.h"
 
 static s32 g_light_is_smooth;
 
@@ -22,30 +23,11 @@ s32 port_GlLightIsSmooth(void) { return g_light_is_smooth; }
  * src/port/remaster.c). */
 #define MIX 0x9E3779B1U
 #define NO_VERTEX (-1)
-/* The most steps the square root takes; it is done in far fewer. */
-#define ROOT_STEPS 64
 
 /* The nearest whole number. (The window's C library is not asked for
  * its arithmetic: include/ has a math.h of the game's own.) */
 static s32 port_LightRound(float value) {
     return (s32)(value >= 0.0f ? value + 0.5f : value - 0.5f);
-}
-
-/* A square root, by Newton's steps from above. */
-static float port_LightRoot(float value) {
-    float root;
-    float last = 0.0f;
-    s32 i;
-
-    if (value <= 0.0f) {
-        return 0.0f;
-    }
-    root = value > 1.0f ? value : 1.0f;
-    for (i = 0; i < ROOT_STEPS && root != last; i++) {
-        last = root;
-        root = 0.5f * (root + value / root);
-    }
-    return root;
 }
 
 /* Where a vertex is, to the unit: the key the corners are found by. */
@@ -115,7 +97,7 @@ s32 port_GlLightSmoothNormals(
         s32 k;
         u32 slot;
 
-        length = port_LightRoot(
+        length = port_GlRoot(
             (float)n[0] * n[0] + (float)n[1] * n[1] + (float)n[2] * n[2]);
         for (k = 0; k < 3; k++) {
             face[i].n[k] = length > 0.0f ? (float)n[k] / length : 0.0f;
@@ -125,7 +107,7 @@ s32 port_GlLightSmoothNormals(
         cx = e0[1] * e1[2] - e0[2] * e1[1];
         cy = e0[2] * e1[0] - e0[0] * e1[2];
         cz = e0[0] * e1[1] - e0[1] * e1[0];
-        face[i].area = 0.5f * port_LightRoot(cx * cx + cy * cy + cz * cz);
+        face[i].area = 0.5f * port_GlRoot(cx * cx + cy * cy + cz * cz);
         /* the corners by where they are */
         slot = port_LightKey(&place[i * stride]) & (slots - 1);
         next[i] = first[slot];
@@ -165,8 +147,8 @@ s32 port_GlLightSmoothNormals(
     for (i = 0; i < count; i++) {
         s16 *n = &normal[i * normal_stride];
         float length =
-            port_LightRoot(sum[i][0] * sum[i][0] + sum[i][1] * sum[i][1] +
-                           sum[i][2] * sum[i][2]);
+            port_GlRoot(sum[i][0] * sum[i][0] + sum[i][1] * sum[i][1] +
+                        sum[i][2] * sum[i][2]);
         s32 k;
 
         if (length <= 0.0f) {

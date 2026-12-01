@@ -11,6 +11,7 @@
 #include "port_lights.h"
 #include "port_remaster.h"
 #include "port_stage_choice.h"
+#include "gl_math.h"
 
 /* the console's 1.12 numbers */
 #define ONE_12 4096.0f
@@ -153,46 +154,7 @@ static struct {
     PortGlTime look;
 } g_time;
 
-/* ---- the arithmetic (the window's C library is not asked for it) ---- */
-
-static float port_TimeRoot(float value) {
-    float root;
-    float last = 0.0f;
-    s32 i;
-
-    if (value <= 0.0f) {
-        return 0.0f;
-    }
-    root = value > 1.0f ? value : 1.0f;
-    for (i = 0; i < 64 && root != last; i++) {
-        last = root;
-        root = 0.5f * (root + value / root);
-    }
-    return root;
-}
-
-/* the sine of `a` radians, by its series after bringing it to -pi..pi */
-static float port_TimeSin(float a) {
-    float term;
-    float sum;
-    s32 i;
-
-    while (a > PI_F) {
-        a -= 2.0f * PI_F;
-    }
-    while (a < -PI_F) {
-        a += 2.0f * PI_F;
-    }
-    term = a;
-    sum = a;
-    for (i = 1; i < 10; i++) {
-        term *= -a * a / (float)((2 * i) * (2 * i + 1));
-        sum += term;
-    }
-    return sum;
-}
-
-static float port_TimeCos(float a) { return port_TimeSin(a + 0.5f * PI_F); }
+static float port_TimeCos(float a) { return port_GlSin(a + 0.5f * PI_F); }
 
 /* the angle of (`x`, `z`) from the z axis towards x, radians (atan2 of
  * x over z, to about a quarter of a degree) */
@@ -284,7 +246,7 @@ static void port_TimeMake(const LightSetup *own, s32 stage, s32 time) {
         own_sun[c] = (float)own->cmat.m[c][LIGHT_SUN] / 16.0f;
         own_back[c] = (float)own->back[c];
     }
-    length = port_TimeRoot(
+    length = port_GlRoot(
         to_sun[0] * to_sun[0] + to_sun[1] * to_sun[1] + to_sun[2] * to_sun[2]);
     if (length < 0.01f) {
         to_sun[0] = 0.4f;
@@ -301,9 +263,9 @@ static void port_TimeMake(const LightSetup *own, s32 stage, s32 time) {
     height = at->height * PI_F / 180.0f;
     bearing =
         port_TimeBearing(to_sun[0], to_sun[2]) + at->bearing * PI_F / 180.0f;
-    rise = port_TimeSin(height);
+    rise = port_GlSin(height);
     if (look->is_open) {
-        look->to_sun[0] = port_TimeCos(height) * port_TimeSin(bearing);
+        look->to_sun[0] = port_TimeCos(height) * port_GlSin(bearing);
         look->to_sun[1] = -rise;
         look->to_sun[2] = port_TimeCos(height) * port_TimeCos(bearing);
     } else {

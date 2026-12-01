@@ -103,7 +103,7 @@ src/port/gl/gl_light_list.c	spelling	1
 src/port/gl/gl_light_list.h	guard	1
 src/port/gl/gl_lights.c	names	13
 src/port/gl/gl_lights.c	hex	2
-src/port/gl/gl_lights.c	dec	18
+src/port/gl/gl_lights.c	dec	17
 src/port/gl/gl_lights.c	lower-hex	2
 src/port/gl/gl_lights.c	func-comment	2
 src/port/gl/gl_lights.c	includes	1
@@ -157,8 +157,8 @@ src/port/gl/gl_shadow.c	dec	67
 src/port/gl/gl_shadow.c	func-comment	11
 src/port/gl/gl_shadow.c	includes	1
 src/port/gl/gl_shadow.h	guard	1
-src/port/gl/gl_sky.c	names	3
-src/port/gl/gl_sky.c	dec	8
+src/port/gl/gl_sky.c	names	2
+src/port/gl/gl_sky.c	dec	6
 src/port/gl/gl_sky.c	c-types	3
 src/port/gl/gl_sky.c	func-comment	2
 src/port/gl/gl_sky.c	includes	1
@@ -171,13 +171,13 @@ src/port/gl/gl_stage.c	func-comment	13
 src/port/gl/gl_stage.c	includes	1
 src/port/gl/gl_stage.h	guard	1
 src/port/gl/gl_sun.c	names	9
-src/port/gl/gl_sun.c	dec	48
+src/port/gl/gl_sun.c	dec	47
 src/port/gl/gl_sun.c	func-comment	8
 src/port/gl/gl_sun.c	includes	1
 src/port/gl/gl_sun.c	spelling	1
 src/port/gl/gl_sun.h	guard	1
-src/port/gl/gl_time.c	names	8
-src/port/gl/gl_time.c	dec	11
+src/port/gl/gl_time.c	names	7
+src/port/gl/gl_time.c	dec	9
 src/port/gl/gl_time.c	func-comment	4
 src/port/gl/gl_time.c	includes	1
 src/port/gl/gl_time.h	guard	1

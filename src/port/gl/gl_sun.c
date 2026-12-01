@@ -18,6 +18,7 @@
 
 /* the game's own header, for the shape of a light setup */
 #include "light.h"
+#include "gl_math.h"
 
 /* ---- GL, as much of it as this file uses ---- */
 
@@ -204,32 +205,8 @@ u32 port_GlSunTriangles(void) { return g_sun.triangles; }
 
 u32 port_GlSunStamp(void) { return g_sun.stamp; }
 
-/* ---- the arithmetic ---- */
-
-static float port_SunRoot(float value) {
-    float root;
-    float last = 0.0f;
-    s32 i;
-
-    if (value <= 0.0f) {
-        return 0.0f;
-    }
-    root = value > 1.0f ? value : 1.0f;
-    for (i = 0; i < 64 && root != last; i++) {
-        last = root;
-        root = 0.5f * (root + value / root);
-    }
-    return root;
-}
-
-static float port_SunFloor(float value) {
-    float whole = (float)(s32)value;
-
-    return whole > value ? whole - 1.0f : whole;
-}
-
 static void port_SunNormalise(float *v) {
-    float length = port_SunRoot(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    float length = port_GlRoot(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 
     if (length > 0.0f) {
         v[0] /= length;
@@ -301,20 +278,20 @@ static void port_SunCascade(s32 i, const float *eye, const float *forward,
     if (along > far) {
         along = far;
     }
-    radius = port_SunRoot((far - along) * (far - along) + k2 * far * far);
+    radius = port_GlRoot((far - along) * (far - along) + k2 * far * far);
     /* a whole number of units, so that the size never wobbles */
-    radius = port_SunFloor(radius + 1.0f);
+    radius = port_GlFloor(radius + 1.0f);
     for (k = 0; k < 3; k++) {
         middle[k] = eye[k] + forward[k] * along;
     }
     texel = 2.0f * radius / (float)PORT_GL_SUN_SIZE;
-    mx = port_SunFloor(port_SunDot(right, middle) / texel) * texel;
+    mx = port_GlFloor(port_SunDot(right, middle) / texel) * texel;
     my = port_SunDot(up, middle);
-    my = port_SunFloor(my / texel) * texel;
+    my = port_GlFloor(my / texel) * texel;
     /* the depths too are held still: moved by whole steps, so that a
      * caster's depth in the map, and what a surface's own is compared
      * with, do not creep as the camera does */
-    mz = port_SunFloor(port_SunDot(g_sun.travel, middle) / SUN_DEPTH_STEP) *
+    mz = port_GlFloor(port_SunDot(g_sun.travel, middle) / SUN_DEPTH_STEP) *
          SUN_DEPTH_STEP;
     lo = mz - radius - SUN_BEHIND;
     hi = mz + radius;
@@ -509,7 +486,7 @@ s32 port_GlSunPrepare(const PortStageView *view) {
      * distance, and its half height, which the projection takes at half
      * scale (the console's frame is half as tall as it is wide). */
     half_w = (float)picture.display_w * 0.5f + (float)picture.margin;
-    spread = port_SunRoot(half_w * half_w + 240.0f * 240.0f) / (float)view->h;
+    spread = port_GlRoot(half_w * half_w + 240.0f * 240.0f) / (float)view->h;
     /* the map's own two axes across the sun */
     if (g_sun.travel[2] > 0.9f || g_sun.travel[2] < -0.9f) {
         axis[0] = 1.0f;

@@ -17,6 +17,7 @@
 #include "gl_shadow.h"
 #include "gl_stage.h"
 #include "gl_tween.h"
+#include "gl_math.h"
 
 /* ---- GL, as much of it as this file uses ---- */
 
@@ -319,30 +320,6 @@ s32 port_GlLightsShown(void) { return g_lights.most; }
 
 s32 port_GlLightsShadowed(void) { return g_lights.shadowed; }
 
-/* ---- the arithmetic ---- */
-
-static float port_LightsRoot(float value) {
-    float root;
-    float last = 0.0f;
-    s32 i;
-
-    if (value <= 0.0f) {
-        return 0.0f;
-    }
-    root = value > 1.0f ? value : 1.0f;
-    for (i = 0; i < 64 && root != last; i++) {
-        last = root;
-        root = 0.5f * (root + value / root);
-    }
-    return root;
-}
-
-static float port_LightsFloor(float value) {
-    float whole = (float)(s32)value;
-
-    return whole > value ? whole - 1.0f : whole;
-}
-
 /* The cosine of `degrees`, by its series (the window's C library is not
  * asked for its arithmetic: include/ has a math.h of the game's own). */
 static float port_LightsCos(float degrees) {
@@ -376,7 +353,7 @@ static float port_LightsFlicker(u32 id, float clock) {
         u32 seed = (id + 1u) * 0x9E3779B1U + (u32)k * 0x85EBCA6BU;
         float shift = (float)(seed >> 8) / 16777216.0f;
         float t = clock / period[k] + shift;
-        float f = t - port_LightsFloor(t);
+        float f = t - port_GlFloor(t);
         /* a triangle wave, smoothed: 0 to 1 and back */
         float tri = f < 0.5f ? 2.0f * f : 2.0f - 2.0f * f;
 
@@ -624,10 +601,10 @@ void port_GlLightsPrepare(void) {
         side = high[0] - low[0] > high[1] - low[1] ? high[0] - low[0]
                                                    : high[1] - low[1];
         cell = PORT_GL_LIGHTS_CELL *
-               (1.0f + port_LightsFloor(side / (PORT_GL_LIGHTS_CELLS - 1) /
-                                        PORT_GL_LIGHTS_CELL));
-        origin_x = port_LightsFloor(low[0] / cell) * cell;
-        origin_z = port_LightsFloor(low[1] / cell) * cell;
+               (1.0f + port_GlFloor(side / (PORT_GL_LIGHTS_CELLS - 1) /
+                                    PORT_GL_LIGHTS_CELL));
+        origin_x = port_GlFloor(low[0] / cell) * cell;
+        origin_z = port_GlFloor(low[1] / cell) * cell;
     }
     /* the strongest few that ask cast shadows: the brightest at the
      * camera's distance */
@@ -664,9 +641,9 @@ void port_GlLightsPrepare(void) {
     for (i = 0; i < count; i++) {
         const PortGlLight *l = &light[i];
         CardLight *c = &g_lights.card[i];
-        float length = port_LightsRoot(l->direction[0] * l->direction[0] +
-                                       l->direction[1] * l->direction[1] +
-                                       l->direction[2] * l->direction[2]);
+        float length = port_GlRoot(l->direction[0] * l->direction[0] +
+                                   l->direction[1] * l->direction[1] +
+                                   l->direction[2] * l->direction[2]);
         float scale = BYTES_ONE * l->intensity;
         s32 k;
 

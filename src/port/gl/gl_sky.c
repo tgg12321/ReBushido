@@ -113,6 +113,7 @@ PORT_GL_SKY_FUNCTIONS
 #undef GL
 /* (after the pointers: it calls them, gl_shader.h) */
 #include "gl_shader.h"
+#include "gl_math.h"
 /* the room for a shader's or a program's log */
 #define SHADER_LOG 2048
 
@@ -1451,48 +1452,9 @@ static struct {
     u32 drawn;
 } g_sky;
 
-/* ---- arithmetic (the window's build has no mathematics library) ---- */
-
-static float port_SkyRoot(float value) {
-    float root;
-    float last = 0.0f;
-    s32 i;
-
-    if (value <= 0.0f) {
-        return 0.0f;
-    }
-    root = value > 1.0f ? value : 1.0f;
-    for (i = 0; i < 64 && root != last; i++) {
-        last = root;
-        root = 0.5f * (root + value / root);
-    }
-    return root;
-}
-
-/* the sine of `a` radians, by its series after bringing it to -pi..pi */
-static float port_SkySin(float a) {
-    float term;
-    float sum;
-    s32 i;
-
-    while (a > PI_F) {
-        a -= 2.0f * PI_F;
-    }
-    while (a < -PI_F) {
-        a += 2.0f * PI_F;
-    }
-    term = a;
-    sum = a;
-    for (i = 1; i < 10; i++) {
-        term *= -a * a / (float)((2 * i) * (2 * i + 1));
-        sum += term;
-    }
-    return sum;
-}
-
 /* `v` made of length one, or (0, 1, 0) where it has none */
 static void port_SkyUnit(GLfloat *v) {
-    float length = port_SkyRoot(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    float length = port_GlRoot(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 
     if (length < 1e-6f) {
         v[0] = 0.0f;
@@ -2023,11 +1985,11 @@ static void port_GlSkyLookNow(SkyLookNow *now, u32 color, s32 stage) {
         flat[0] = (float)lights->lmat.m[0][0];
         flat[1] = (float)lights->lmat.m[0][2];
         up = (float)lights->lmat.m[0][1];
-        across = port_SkyRoot(flat[0] * flat[0] + flat[1] * flat[1]);
+        across = port_GlRoot(flat[0] * flat[0] + flat[1] * flat[1]);
         if (across + (up < 0.0f ? -up : up) < 1.0f) {
             flat[0] = 0.5f;
             flat[1] = 0.6f;
-            across = port_SkyRoot(0.61f);
+            across = port_GlRoot(0.61f);
         }
         if (across < 1e-4f) {
             flat[0] = 0.0f;
@@ -2035,11 +1997,11 @@ static void port_GlSkyLookNow(SkyLookNow *now, u32 color, s32 stage) {
             across = 1.0f;
         }
         up = up < 0.0f ? -up : up;
-        up = up / port_SkyRoot(across * across + up * up);
+        up = up / port_GlRoot(across * across + up * up);
         up = up < 0.14f ? 0.14f : up > 0.22f ? 0.22f : up;
-        now->light_way[0] = flat[0] / across * port_SkyRoot(1.0f - up * up);
+        now->light_way[0] = flat[0] / across * port_GlRoot(1.0f - up * up);
         now->light_way[1] = up;
-        now->light_way[2] = flat[1] / across * port_SkyRoot(1.0f - up * up);
+        now->light_way[2] = flat[1] / across * port_GlRoot(1.0f - up * up);
     }
     port_SkyUnit(now->light_way);
     /* the disc drawn no higher than the look says, on its own bearing: a
@@ -2047,12 +2009,12 @@ static void port_GlSkyLookNow(SkyLookNow *now, u32 color, s32 stage) {
      * few degrees up, and a sunset or a moonrise is a disc low over the
      * horizon; the ground keeps the light's own height */
     if (at->shown > 0.0f) {
-        float most_up = port_SkySin(at->shown * PI_F / DEGREES_HALF);
+        float most_up = port_GlSin(at->shown * PI_F / DEGREES_HALF);
 
         if (now->light_way[1] > most_up) {
-            float across = port_SkyRoot(now->light_way[0] * now->light_way[0] +
-                                        now->light_way[2] * now->light_way[2]);
-            float keep = port_SkyRoot(1.0f - most_up * most_up);
+            float across = port_GlRoot(now->light_way[0] * now->light_way[0] +
+                                       now->light_way[2] * now->light_way[2]);
+            float keep = port_GlRoot(1.0f - most_up * most_up);
 
             if (across > 1e-4f) {
                 now->light_way[0] *= keep / across;
@@ -2129,7 +2091,7 @@ static void port_GlSkyLookNow(SkyLookNow *now, u32 color, s32 stage) {
         if (at->deepen > 1.75f) {
             deep = hue * hue;
         } else if (at->deepen > 1.25f) {
-            deep = hue * port_SkyRoot(hue);
+            deep = hue * port_GlRoot(hue);
         }
         now->sun_light[i] = hue;
         now->glint[i] = is_raining || now->light_way[1] > 0.35f ? 0.0f : hue;
@@ -2141,10 +2103,10 @@ static void port_GlSkyLookNow(SkyLookNow *now, u32 color, s32 stage) {
     }
     /* the air's light dimmed as at a lower sun: dawn's and dusk's gold */
     if (at->air_height > 0.0f) {
-        float flat = port_SkyRoot(now->light_way[0] * now->light_way[0] +
-                                  now->light_way[2] * now->light_way[2]);
-        float up = port_SkySin(at->air_height * PI_F / DEGREES_HALF);
-        float across = port_SkyRoot(1.0f - up * up);
+        float flat = port_GlRoot(now->light_way[0] * now->light_way[0] +
+                                 now->light_way[2] * now->light_way[2]);
+        float up = port_GlSin(at->air_height * PI_F / DEGREES_HALF);
+        float across = port_GlRoot(1.0f - up * up);
 
         if (flat > 1e-4f) {
             now->air.sun_air[0] = now->light_way[0] / flat * across;
