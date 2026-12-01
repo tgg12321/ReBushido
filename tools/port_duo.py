@@ -57,10 +57,11 @@ first team (the first pad's character twice), 2 and 4 the second.
 - draw: all four written down in two blanks: both teams out at once, the
   game's draw (both fallen in its slots).
 - stock: Stock 2 (`--match stock:2`), CPU partners, the first player as
-  in `retarget` but with no R2, the second team the CPU's: two fights of
-  two on two, which as the port plays today the second team takes (its
-  first standing each time), the score's card between, the next fight
-  begun afresh with all four up, and the result's card.
+  in `retarget` but with no R2, the second team the CPU's: three fights
+  of two on two, of which as the port plays today the first team takes
+  the first and the second team the other two, the score's card after
+  the first, the next fight begun afresh with all four up, and the
+  result's card.
 - turn: `retarget`'s fight; 1 presses R2 standing: he turns to face 4,
   his new target (to within a 64th of a turn, where he stood a sixth of
   a turn off), as a standing fighter, who turns to no one of himself,
@@ -454,8 +455,8 @@ TOML_STOCK = 'about = "Two on two, a Stock match of two lives (tools/port_duo.py
 name = "card"
 when = "port_match_card != 0"
 within = 9000
-expect = ["port_match_card == 1", "port_match_lives_p1 == 1", "port_match_lives_p2 == 2", "port_match_teams == 1",
-          "port_duo_down_1 == 1", "port_duo_down_3 == 1", "winner == 1"]
+expect = ["port_match_card == 1", "port_match_lives_p1 == 2", "port_match_lives_p2 == 1", "port_match_teams == 1",
+          "port_duo_down_2 == 1", "port_duo_down_4 == 1", "winner == 0"]
 
 [[checkpoint]]
 name = "fight2"
@@ -463,13 +464,13 @@ when = "screen == SCREEN_FIGHT_UPDATE && winner == FIGHT_NOBODY && port_duo_on =
 at_frame = true
 within = 3000
 expect = ["port_duo_down_1 == 0", "port_duo_down_2 == 0", "port_duo_down_3 == 0", "port_duo_down_4 == 0",
-          "port_duo_decided == 0", "port_match_lives_p1 == 1"]
+          "port_duo_decided == 0", "port_match_lives_p1 == 2", "port_match_lives_p2 == 1"]
 
 [[checkpoint]]
 name = "result"
 when = "port_match_card == 2"
 within = 12000
-expect = ["port_match_lives_p1 == 0", "port_match_lives_p2 == 2", "port_match_over == 1", "port_match_winner == 1"]
+expect = ["port_match_lives_p1 == 0", "port_match_lives_p2 == 1", "port_match_over == 1", "port_match_winner == 1"]
 '''
 
 FIGHT_ARGS = ['--mods', 'off', '--fight', 'tatara-shrine', 'kannuki', 'mikado']
