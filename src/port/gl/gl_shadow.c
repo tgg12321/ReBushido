@@ -99,6 +99,10 @@
 #define GL(result, name, args) static result(*name) args;
 PORT_GL_SHADOW_FUNCTIONS
 #undef GL
+/* (after the pointers: it calls them, gl_shader.h) */
+#include "gl_shader.h"
+/* the room for a shader's or a program's log */
+#define SHADER_LOG 2048
 
 /* ---- what a frame may hold ---- */
 
@@ -537,42 +541,25 @@ static void port_GlShadowSay(const char *what, const char *more) {
 }
 
 static GLuint port_GlShadowShader(GLenum kind, const char *text) {
-    GLuint shader = glCreateShader(kind);
-    GLint ok = GL_FALSE;
+    static char log[SHADER_LOG];
+    GLuint shader = port_GlShaderMake(kind, text, log, (GLsizei)sizeof(log));
 
-    glShaderSource(shader, 1, &text, NULL);
-    glCompileShader(shader);
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        static char log[2048];
-
-        glGetShaderInfoLog(shader, (GLsizei)sizeof(log), NULL, log);
+    if (shader == 0) {
         port_GlShadowSay("a shadow shader does not compile: ", log);
-        return 0;
     }
     return shader;
 }
 
 static GLuint port_GlShadowProgram(const char *vertex, const char *fragment) {
+    static char log[SHADER_LOG];
+    GLuint shaders[2];
     GLuint program;
-    GLuint one = port_GlShadowShader(GL_VERTEX_SHADER, vertex);
-    GLuint two = port_GlShadowShader(GL_FRAGMENT_SHADER, fragment);
-    GLint ok = GL_FALSE;
 
-    if (one == 0 || two == 0) {
-        return 0;
-    }
-    program = glCreateProgram();
-    glAttachShader(program, one);
-    glAttachShader(program, two);
-    glLinkProgram(program);
-    glGetProgramiv(program, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        static char log[2048];
-
-        glGetProgramInfoLog(program, (GLsizei)sizeof(log), NULL, log);
+    shaders[0] = port_GlShadowShader(GL_VERTEX_SHADER, vertex);
+    shaders[1] = port_GlShadowShader(GL_FRAGMENT_SHADER, fragment);
+    program = port_GlShaderLink(shaders, 2, log, (GLsizei)sizeof(log));
+    if (program == 0 && log[0] != 0) {
         port_GlShadowSay("the shadow shaders do not link: ", log);
-        return 0;
     }
     return program;
 }
@@ -580,27 +567,16 @@ static GLuint port_GlShadowProgram(const char *vertex, const char *fragment) {
 /* The same, with a geometry shader between the two. */
 static GLuint port_GlShadowProgram3(
     const char *vertex, const char *geometry, const char *fragment) {
+    static char log[SHADER_LOG];
+    GLuint shaders[3];
     GLuint program;
-    GLuint one = port_GlShadowShader(GL_VERTEX_SHADER, vertex);
-    GLuint two = port_GlShadowShader(GL_GEOMETRY_SHADER, geometry);
-    GLuint three = port_GlShadowShader(GL_FRAGMENT_SHADER, fragment);
-    GLint ok = GL_FALSE;
 
-    if (one == 0 || two == 0 || three == 0) {
-        return 0;
-    }
-    program = glCreateProgram();
-    glAttachShader(program, one);
-    glAttachShader(program, two);
-    glAttachShader(program, three);
-    glLinkProgram(program);
-    glGetProgramiv(program, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        static char log[2048];
-
-        glGetProgramInfoLog(program, (GLsizei)sizeof(log), NULL, log);
+    shaders[0] = port_GlShadowShader(GL_VERTEX_SHADER, vertex);
+    shaders[1] = port_GlShadowShader(GL_GEOMETRY_SHADER, geometry);
+    shaders[2] = port_GlShadowShader(GL_FRAGMENT_SHADER, fragment);
+    program = port_GlShaderLink(shaders, 3, log, (GLsizei)sizeof(log));
+    if (program == 0 && log[0] != 0) {
         port_GlShadowSay("the cast shadows' shaders do not link: ", log);
-        return 0;
     }
     return program;
 }

@@ -128,6 +128,10 @@
 #define GL(result, name, args) static result(*name) args;
 PORT_GL_STAGE_FUNCTIONS
 #undef GL
+/* (after the pointers: it calls them, gl_shader.h) */
+#include "gl_shader.h"
+/* the room for a shader's or a program's log */
+#define SHADER_LOG 2048
 
 /* ---- what the game's own numbers are ---- */
 
@@ -1146,18 +1150,11 @@ static void port_GlStageSay(const char *what, const char *more) {
 }
 
 static GLuint port_GlStageShader(GLenum kind, const char *text) {
-    GLuint shader = glCreateShader(kind);
-    GLint ok = GL_FALSE;
+    static char log[SHADER_LOG];
+    GLuint shader = port_GlShaderMake(kind, text, log, (GLsizei)sizeof(log));
 
-    glShaderSource(shader, 1, &text, NULL);
-    glCompileShader(shader);
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        static char log[2048];
-
-        glGetShaderInfoLog(shader, (GLsizei)sizeof(log), NULL, log);
+    if (shader == 0) {
         port_GlStageSay("a shader does not compile: ", log);
-        return 0;
     }
     return shader;
 }
@@ -1215,7 +1212,6 @@ static void port_GlStageFormat(void) {
 const char *port_GlStageStart(void *(*getproc)(const char *name)) {
     GLuint vertex;
     GLuint fragment;
-    GLint ok = GL_FALSE;
 
     g_stage.problem[0] = 0;
 #define GL(result, name, args)                                                 \
@@ -1231,17 +1227,18 @@ const char *port_GlStageStart(void *(*getproc)(const char *name)) {
     if (vertex == 0 || fragment == 0) {
         return g_stage.problem;
     }
-    g_stage.program = glCreateProgram();
-    glAttachShader(g_stage.program, vertex);
-    glAttachShader(g_stage.program, fragment);
-    glLinkProgram(g_stage.program);
-    glGetProgramiv(g_stage.program, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        static char log[2048];
+    {
+        static char log[SHADER_LOG];
+        GLuint shaders[2];
 
-        glGetProgramInfoLog(g_stage.program, (GLsizei)sizeof(log), NULL, log);
-        port_GlStageSay("the shaders do not link: ", log);
-        return g_stage.problem;
+        shaders[0] = vertex;
+        shaders[1] = fragment;
+        g_stage.program =
+            port_GlShaderLink(shaders, 2, log, (GLsizei)sizeof(log));
+        if (g_stage.program == 0) {
+            port_GlStageSay("the shaders do not link: ", log);
+            return g_stage.problem;
+        }
     }
 #define AT(member, name)                                                       \
     g_stage.member = glGetUniformLocation(g_stage.program, name)
@@ -1295,18 +1292,18 @@ const char *port_GlStageStart(void *(*getproc)(const char *name)) {
     if (vertex == 0 || fragment == 0) {
         return g_stage.problem;
     }
-    g_stage.sun_program = glCreateProgram();
-    glAttachShader(g_stage.sun_program, vertex);
-    glAttachShader(g_stage.sun_program, fragment);
-    glLinkProgram(g_stage.sun_program);
-    glGetProgramiv(g_stage.sun_program, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        static char log[2048];
+    {
+        static char log[SHADER_LOG];
+        GLuint shaders[2];
 
-        glGetProgramInfoLog(
-            g_stage.sun_program, (GLsizei)sizeof(log), NULL, log);
-        port_GlStageSay("the sun's shaders do not link: ", log);
-        return g_stage.problem;
+        shaders[0] = vertex;
+        shaders[1] = fragment;
+        g_stage.sun_program =
+            port_GlShaderLink(shaders, 2, log, (GLsizei)sizeof(log));
+        if (g_stage.sun_program == 0) {
+            port_GlStageSay("the sun's shaders do not link: ", log);
+            return g_stage.problem;
+        }
     }
     g_stage.sun_at_matrix = glGetUniformLocation(g_stage.sun_program, "u_sun");
     g_stage.sun_at_pieces =

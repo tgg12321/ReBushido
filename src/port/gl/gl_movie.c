@@ -63,6 +63,7 @@
     GL(void, glCompileShader, (GLuint))                                        \
     GL(void, glGetShaderiv, (GLuint, GLenum, GLint *))                         \
     GL(void, glGetShaderInfoLog, (GLuint, GLsizei, GLsizei *, GLchar *))       \
+    GL(void, glGetProgramInfoLog, (GLuint, GLsizei, GLsizei *, GLchar *))      \
     GL(GLuint, glCreateProgram, (void))                                        \
     GL(void, glAttachShader, (GLuint, GLuint))                                 \
     GL(void, glLinkProgram, (GLuint))                                          \
@@ -77,6 +78,10 @@
 #define GL(result, name, args) static result(*name) args;
 PORT_GL_MOVIE_FUNCTIONS
 #undef GL
+/* (after the pointers: it calls them, gl_shader.h) */
+#include "gl_shader.h"
+/* the room for a shader's or a program's log */
+#define SHADER_LOG 2048
 
 /* ---- how strong ---- */
 
@@ -502,20 +507,12 @@ static struct {
 } g_movie;
 
 static GLuint port_GlMovieShader(GLenum kind, const char *text) {
-    GLuint shader = glCreateShader(kind);
-    GLint ok = 0;
+    char log[SHADER_LOG];
+    GLuint shader = port_GlShaderMake(kind, text, log, (GLsizei)sizeof(log));
 
-    glShaderSource(shader, 1, &text, NULL);
-    glCompileShader(shader);
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        char log[400];
-
-        log[0] = 0;
-        glGetShaderInfoLog(shader, sizeof(log), NULL, log);
+    if (shader == 0) {
         snprintf(g_movie.problem, sizeof(g_movie.problem),
                  "the movie's shader: %.200s", log);
-        return 0;
     }
     return shader;
 }

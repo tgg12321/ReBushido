@@ -153,6 +153,10 @@ static u32 g_port_gl_starts;
 #define GL(result, name, args) static result(*name) args;
 PORT_GL_FUNCTIONS
 #undef GL
+/* (after the pointers: it calls them, gl_shader.h) */
+#include "gl_shader.h"
+/* the room for a shader's or a program's log */
+#define SHADER_LOG 2048
 
 /* ---- the picture ---- */
 
@@ -1544,18 +1548,11 @@ u32 port_GlResetStatus(void) {
 }
 
 static GLuint port_GlMakeShader(GLenum kind, const char *text) {
-    GLuint shader = glCreateShader(kind);
-    GLint ok = GL_FALSE;
+    static char log[SHADER_LOG];
+    GLuint shader = port_GlShaderMake(kind, text, log, (GLsizei)sizeof(log));
 
-    glShaderSource(shader, 1, &text, NULL);
-    glCompileShader(shader);
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        static char log[2048];
-
-        glGetShaderInfoLog(shader, (GLsizei)sizeof(log), NULL, log);
+    if (shader == 0) {
         port_GlSay("a shader does not compile: ", log);
-        return 0;
     }
     return shader;
 }
@@ -1564,30 +1561,19 @@ static GLuint port_GlMakeShader(GLenum kind, const char *text) {
  * NULL, and a fragment shader. */
 static GLuint port_GlMakeProgramWith(
     const char *vertex, const char *geometry, const char *fragment) {
+    static char log[SHADER_LOG];
+    GLuint shaders[3];
+    s32 count = 2;
     GLuint program;
-    GLuint one = port_GlMakeShader(GL_VERTEX_SHADER, vertex);
-    GLuint two = port_GlMakeShader(GL_FRAGMENT_SHADER, fragment);
-    GLuint three =
-        geometry != NULL ? port_GlMakeShader(GL_GEOMETRY_SHADER, geometry) : 0;
-    GLint ok = GL_FALSE;
 
-    if (one == 0 || two == 0 || (geometry != NULL && three == 0)) {
-        return 0;
+    shaders[0] = port_GlMakeShader(GL_VERTEX_SHADER, vertex);
+    shaders[1] = port_GlMakeShader(GL_FRAGMENT_SHADER, fragment);
+    if (geometry != NULL) {
+        shaders[count++] = port_GlMakeShader(GL_GEOMETRY_SHADER, geometry);
     }
-    program = glCreateProgram();
-    glAttachShader(program, one);
-    glAttachShader(program, two);
-    if (three != 0) {
-        glAttachShader(program, three);
-    }
-    glLinkProgram(program);
-    glGetProgramiv(program, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        static char log[2048];
-
-        glGetProgramInfoLog(program, (GLsizei)sizeof(log), NULL, log);
+    program = port_GlShaderLink(shaders, count, log, (GLsizei)sizeof(log));
+    if (program == 0 && log[0] != 0) {
         port_GlSay("the shaders do not link: ", log);
-        return 0;
     }
     return program;
 }

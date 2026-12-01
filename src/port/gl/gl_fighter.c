@@ -123,6 +123,10 @@
 #define GL(result, name, args) static result(*name) args;
 PORT_GL_FIGHTER_FUNCTIONS
 #undef GL
+/* (after the pointers: it calls them, gl_shader.h) */
+#include "gl_shader.h"
+/* the room for a shader's or a program's log */
+#define SHADER_LOG 2048
 
 /* ---- what is kept ---- */
 
@@ -809,43 +813,26 @@ static void port_GlFighterSay(const char *what, const char *more) {
 }
 
 static GLuint port_GlFighterShader(GLenum kind, const char *text) {
-    GLuint shader = glCreateShader(kind);
-    GLint ok = GL_FALSE;
+    static char log[SHADER_LOG];
+    GLuint shader = port_GlShaderMake(kind, text, log, (GLsizei)sizeof(log));
 
-    glShaderSource(shader, 1, &text, NULL);
-    glCompileShader(shader);
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        static char log[2048];
-
-        glGetShaderInfoLog(shader, (GLsizei)sizeof(log), NULL, log);
+    if (shader == 0) {
         port_GlFighterSay("a shader does not compile: ", log);
-        return 0;
     }
     return shader;
 }
 
 static GLuint port_GlFighterProgram(
     const char *vertex_text, const char *fragment_text) {
-    GLuint vertex = port_GlFighterShader(GL_VERTEX_SHADER, vertex_text);
-    GLuint fragment = port_GlFighterShader(GL_FRAGMENT_SHADER, fragment_text);
+    static char log[SHADER_LOG];
+    GLuint shaders[2];
     GLuint program;
-    GLint ok = GL_FALSE;
 
-    if (vertex == 0 || fragment == 0) {
-        return 0;
-    }
-    program = glCreateProgram();
-    glAttachShader(program, vertex);
-    glAttachShader(program, fragment);
-    glLinkProgram(program);
-    glGetProgramiv(program, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        static char log[2048];
-
-        glGetProgramInfoLog(program, (GLsizei)sizeof(log), NULL, log);
+    shaders[0] = port_GlFighterShader(GL_VERTEX_SHADER, vertex_text);
+    shaders[1] = port_GlFighterShader(GL_FRAGMENT_SHADER, fragment_text);
+    program = port_GlShaderLink(shaders, 2, log, (GLsizei)sizeof(log));
+    if (program == 0 && log[0] != 0) {
         port_GlFighterSay("the shaders do not link: ", log);
-        return 0;
     }
     return program;
 }
