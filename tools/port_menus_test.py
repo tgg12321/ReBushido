@@ -143,7 +143,7 @@ VERSUS = ["menu+60 DOWN", "menu+100 CROSS", "menu+140 CROSS", "rule+30 CROSS", "
 # rows and values turned, the page's pixels drawn again at each press and
 # given to the card then, not at every picture (the owner, 2026-11-30:
 # the music cut in and out on it)
-RULE_PRESSES = ["menu+60 DOWN", "menu+100 CROSS"] + \
+RULE_PRESSES = VERSUS[:3] + \
     ["rule+%d %s" % (300 + 20 * i, word)
      for i, word in enumerate(['RIGHT', 'RIGHT', 'LEFT', 'DOWN', 'RIGHT', 'LEFT', 'UP', 'LEFT'])]
 RULE_STAY = 900
@@ -385,7 +385,7 @@ def case_rule(program, image, folder):
                         'not at every picture' % (given, shown))
     else:
         said.append('the pages\' pixels given %d times in %d pictures (the main menu\'s changes and the battle '
-                    'type\'s %d presses)' % (given, shown, len(RULE_PRESSES) - 2))
+                    'type\'s %d presses)' % (given, shown, len(RULE_PRESSES) - 3))
     left, right = read_wav(os.path.join(folder, 'sound.wav'))
     # (the select screen's own music begins after its load, as the page
     # comes up)
