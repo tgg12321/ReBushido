@@ -277,6 +277,7 @@ typedef struct {
     u8 alive[PORT_DUO_FIGHTERS];
     u8 target[PORT_DUO_FIGHTERS];
     u8 is_cpu[PORT_DUO_FIGHTERS];
+    s16 roster[PORT_DUO_FIGHTERS]; /* who each is (port_NameRoster) */
     PortDuoTag tag[PORT_DUO_FIGHTERS];
 } PortDuoShown;
 

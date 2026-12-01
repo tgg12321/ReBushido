@@ -84,7 +84,10 @@ enum {
     PORT_UI_ACT_R1 = 6,
     PORT_UI_ACT_L2 = 7,
     PORT_UI_ACT_R2 = 8,
-    PORT_UI_ACTIONS = 9
+    PORT_UI_ACT_CANCEL = 9, /* Circle, the right face button everywhere */
+    PORT_UI_ACT_L3 = 10,    /* the left stick, moved or pressed */
+    PORT_UI_ACT_R3 = 11,    /* the right stick */
+    PORT_UI_ACTIONS = 12
 };
 
 /* How a button is drawn (ui_draw.c). */

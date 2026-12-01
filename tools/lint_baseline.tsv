@@ -383,7 +383,7 @@ src/port/window/training_page.c	names	2
 src/port/window/training_page.c	hex	7
 src/port/window/training_page.c	dec	10
 src/port/window/training_page.c	c-types	1
-src/port/window/training_page.c	func-comment	3
+src/port/window/training_page.c	func-comment	2
 src/port/window/training_page.c	includes	1
 src/port/window/ui_draw.c	includes	1
 src/port/window/ui_toast.c	includes	1

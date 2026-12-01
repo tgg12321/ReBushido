@@ -90,6 +90,8 @@ extern s32 port_LinkIsUp(void);
  * the track's room in from its ends, its line, the times' gap from it, the
  * frame on show's head, the clip's ends and the keys' triangles */
 #define BAR_UI_H 60
+#define BAR_UI_PROMPTS 46 /* the prompts' row over the track */
+#define BAR_UI_PROMPTS_IN 24
 #define BAR_UI_TRACK_IN 130
 #define BAR_UI_LINE 3
 #define BAR_UI_TEXT_GAP 18
@@ -737,12 +739,14 @@ static void port_TheatreBarPlace(TheatreBarPlace *place) {
      * 7.9), the times inside its ends and the track between them */
     place->band.x = hud->x;
     place->band.w = hud->w;
-    place->band.h = port_UiPx(&ui, PORT_UI_HUD, BAR_UI_H);
+    place->band.h = port_UiPx(&ui, PORT_UI_HUD, BAR_UI_H + BAR_UI_PROMPTS);
     place->band.y = hud->y + hud->h - place->band.h;
     inset = port_UiPx(&ui, PORT_UI_HUD, BAR_UI_TRACK_IN);
     place->track.x = place->band.x + inset;
     place->track.w = place->band.w - 2 * inset;
-    place->track.y = place->band.y + place->band.h / 2;
+    /* the track in the strip's lower part, the prompts over it */
+    place->track.y = place->band.y + place->band.h -
+                     port_UiPx(&ui, PORT_UI_HUD, BAR_UI_H) / 2;
     place->track.h = port_UiPx(&ui, PORT_UI_HUD, BAR_UI_LINE);
 }
 
@@ -805,6 +809,70 @@ static void port_TheatreClock(u32 frame, char *out, u32 room) {
     snprintf(out, room, "%u:%02u", seconds / 60, seconds % 60);
 }
 
+/* Photo mode's strip at the hud frame's foot, with the HUD: its prompts
+ * alone (docs/UI.md, 7.9), the keys' own names, as its keys are the
+ * keyboard's and the mouse's first. */
+static void port_TheatreDrawPhoto(void) {
+    static const PortUiPrompt g_prompts[] = {
+        {PORT_UI_ACT_L3, "Move", "W A S D"},
+        {PORT_UI_ACT_R3, "Turn", "Arrows"},
+        {PORT_UI_ACT_MORE, "Time of day", "T"},
+        {PORT_UI_ACT_ALTERNATE, "Still", "V"},
+        {PORT_UI_ACT_R3, "Hide all", "H"},
+        {PORT_UI_ACT_CANCEL, "Leave", "F4"}};
+    PortLook *look = &g_theatre.bar;
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    const PortRect *hud;
+    PortRect strip;
+    PortRect row;
+    u32 need;
+
+    if (!g_theatre.photo || g_theatre.view.hide_hud) {
+        return;
+    }
+    if (!look->font_ok) {
+        look->font_ok = port_FontStart();
+        if (!look->font_ok) {
+            return;
+        }
+    }
+    port_UiFrameNow(&ui);
+    hud = &ui.frame[PORT_UI_HUD];
+    canvas.ui = &ui;
+    canvas.frame = PORT_UI_HUD;
+    canvas.w = hud->w;
+    canvas.h = port_UiCanvasPx(&canvas, BAR_UI_PROMPTS + BAR_UI_PROMPTS_IN);
+    need = (u32)(canvas.w * canvas.h);
+    if (need == 0) {
+        return;
+    }
+    if (need > look->room) {
+        free(look->pixels);
+        look->pixels = malloc((size_t)need * sizeof(u32));
+        look->room = look->pixels != NULL ? need : 0;
+    }
+    if (look->pixels == NULL) {
+        return;
+    }
+    canvas.pixels = look->pixels;
+    port_UiClear(&canvas);
+    strip.x = 0;
+    strip.y = 0;
+    strip.w = canvas.w;
+    strip.h = canvas.h;
+    port_UiPanel(&canvas, &strip, PORT_UI_PANEL_STRIP);
+    row.x = port_UiCanvasPx(&canvas, BAR_UI_PROMPTS_IN);
+    row.y = (canvas.h - port_UiCanvasPx(&canvas, BAR_UI_PROMPTS)) / 2;
+    row.w = canvas.w - 2 * row.x;
+    row.h = port_UiCanvasPx(&canvas, BAR_UI_PROMPTS);
+    port_UiPrompts(&canvas, &row, g_prompts,
+                   (s32)(sizeof(g_prompts) / sizeof(g_prompts[0])),
+                   PORT_UI_PROMPTS_KEYBOARD);
+    port_LayPixels(
+        look->pixels, canvas.w, canvas.h, hud->x, hud->y + hud->h - canvas.h);
+}
+
 void port_TheatreDrawBar(void) {
     PortReplayStatus status;
     TheatreBarPlace place;
@@ -822,6 +890,7 @@ void port_TheatreDrawBar(void) {
     s32 i;
 
     if (!port_TheatreBarShown()) {
+        port_TheatreDrawPhoto();
         return;
     }
     port_GetReplayStatus(&status);
@@ -925,6 +994,23 @@ void port_TheatreDrawBar(void) {
         &canvas,
         left + place.track.w + port_UiCanvasPx(&canvas, BAR_UI_TEXT_GAP),
         baseline, words, PORT_UI_TYPE_SMALL, PORT_UI_GRAY);
+    /* the prompts over the track (docs/UI.md, 7.9) */
+    {
+        static const PortUiPrompt g_prompts[] = {
+            {PORT_UI_ACT_CONFIRM, "Pause", "Space"},
+            {PORT_UI_ACT_L3, "Free camera", "C"},
+            {PORT_UI_ACT_R3, "Hide HUD", "H"},
+            {PORT_UI_ACT_CANCEL, "Leave", "Esc"}};
+        PortRect row;
+
+        row.x = port_UiCanvasPx(&canvas, BAR_UI_PROMPTS_IN);
+        row.y = 0;
+        row.w = canvas.w - 2 * row.x;
+        row.h = port_UiCanvasPx(&canvas, BAR_UI_PROMPTS);
+        port_UiPrompts(&canvas, &row, g_prompts,
+                       (s32)(sizeof(g_prompts) / sizeof(g_prompts[0])),
+                       port_UiPromptSetNow());
+    }
     port_LayPixels(
         look->pixels, place.band.w, place.band.h, place.band.x, place.band.y);
 }

@@ -378,6 +378,14 @@ PORT_SETTING(hud_width,
     .read = PORT_READ_WORDS, .words = {"16:9", "full"},
     .is = "16:9 or full")
 
+/* the connection's delay and rollback beside its bars in a session's
+ * fight: always, or only while Select is held (docs/UI.md, 7.7) */
+PORT_SETTING(is_net_details,
+    .name = "net_details", .value = "off",
+    .note = "on or off: the connection's delay and\n"
+            "rollback always shown (off: while Select\n"
+            "is held)")
+
 /* the window's own marks over a fight (the game's own stay) */
 PORT_SETTING(is_hud,
     .name = "hud", .value = "on",

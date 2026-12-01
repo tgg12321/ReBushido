@@ -214,7 +214,10 @@ static const PortUiGlyphRow
          {PORT_UI_SHAPE_PILL, "L1", PORT_UI_GRAY},
          {PORT_UI_SHAPE_PILL, "R1", PORT_UI_GRAY},
          {PORT_UI_SHAPE_PILL, "L2", PORT_UI_GRAY},
-         {PORT_UI_SHAPE_PILL, "R2", PORT_UI_GRAY}},
+         {PORT_UI_SHAPE_PILL, "R2", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_CIRCLE, "", PORT_UI_PS_CIRCLE},
+         {PORT_UI_SHAPE_PILL, "L3", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "R3", PORT_UI_GRAY}},
         {{PORT_UI_SHAPE_LETTER, "A", PORT_UI_XBOX_A},
          {PORT_UI_SHAPE_LETTER, "B", PORT_UI_XBOX_B},
          {PORT_UI_SHAPE_LETTER, "X", PORT_UI_XBOX_X},
@@ -223,7 +226,10 @@ static const PortUiGlyphRow
          {PORT_UI_SHAPE_PILL, "LB", PORT_UI_GRAY},
          {PORT_UI_SHAPE_PILL, "RB", PORT_UI_GRAY},
          {PORT_UI_SHAPE_PILL, "LT", PORT_UI_GRAY},
-         {PORT_UI_SHAPE_PILL, "RT", PORT_UI_GRAY}},
+         {PORT_UI_SHAPE_PILL, "RT", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_LETTER, "B", PORT_UI_XBOX_B},
+         {PORT_UI_SHAPE_PILL, "LS", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "RS", PORT_UI_GRAY}},
         {{PORT_UI_SHAPE_LETTER, "B", PORT_UI_NINTENDO},
          {PORT_UI_SHAPE_LETTER, "A", PORT_UI_NINTENDO},
          {PORT_UI_SHAPE_LETTER, "Y", PORT_UI_NINTENDO},
@@ -232,14 +238,17 @@ static const PortUiGlyphRow
          {PORT_UI_SHAPE_PILL, "L", PORT_UI_GRAY},
          {PORT_UI_SHAPE_PILL, "R", PORT_UI_GRAY},
          {PORT_UI_SHAPE_PILL, "ZL", PORT_UI_GRAY},
-         {PORT_UI_SHAPE_PILL, "ZR", PORT_UI_GRAY}},
+         {PORT_UI_SHAPE_PILL, "ZR", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_LETTER, "A", PORT_UI_NINTENDO},
+         {PORT_UI_SHAPE_PILL, "LS", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "RS", PORT_UI_GRAY}},
 };
 
 /* The pad's button each action is, on PlayStation (a key's binding is
  * found by it), and on the others, where back is the right face button. */
 static const u32 g_port_ui_buttons[PORT_UI_ACTIONS] = {
-    PADRdown, PADRup, PADRleft, PADselect, PADstart,
-    PADL1,    PADR1,  PADL2,    PADR2};
+    PADRdown, PADRup, PADRleft, PADselect, PADstart, PADL1,
+    PADR1,    PADL2,  PADR2,    PADRright, 0,        0};
 
 /* An action's button in a set (ui_layout.h). */
 void port_UiGlyphOf(s32 set, s32 action, PortUiGlyph *out) {

@@ -75,6 +75,22 @@ extern s32 port_UiPrompts(PortUiCanvas *canvas, const PortRect *box,
 extern void port_UiPointer(
     PortUiCanvas *canvas, s32 cx, s32 cy, s32 size, u32 color, s32 is_left);
 
+/* A face button of the pad by its place (PORT_UI_FACE_...), `size`
+ * canvas pixels across about (cx, cy), in the look of a set of buttons:
+ * PlayStation's shapes, Xbox's letters in their colours, Nintendo's by
+ * place (the keyboard's are PlayStation's, the game's own). Needs no
+ * frame of the canvas's. */
+enum {
+    PORT_UI_FACE_BOTTOM = 0, /* Cross */
+    PORT_UI_FACE_RIGHT = 1,  /* Circle */
+    PORT_UI_FACE_LEFT = 2,   /* Square */
+    PORT_UI_FACE_TOP = 3,    /* Triangle */
+    PORT_UI_FACES = 4
+};
+
+extern void port_UiFaceButton(
+    PortUiCanvas *canvas, s32 cx, s32 cy, s32 size, s32 set, s32 place);
+
 /* A row of a list in `box` (its band): where `is_cursor` the focus's
  * band and bar and the value between pointers, in `color`; the name at
  * the box's left, the value at its right, each cut to its room. */

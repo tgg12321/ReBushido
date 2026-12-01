@@ -899,6 +899,24 @@ settings menu's file written; the last two not over a fight.
 do: an update ready as a toast, and the connection's waits as toasts at
 the top (7.7).
 
+The open bits, first pass (2026-12-01): two on two's band names each
+partner after his tag ("CPU Tatsumi", dimmed when he falls; the roster
+in `PortDuoShown`); the tags' words over the heads fade out after 2 s of
+the fight and come back for a second when the targets change, the
+chevrons staying (SDL's clock). Training's input columns fade their
+older lines (whole for the newest four, to 30% at the twelfth), and show
+the face buttons in the look of the pad in hand (Xbox's and Nintendo's
+letters by place, `port_UiFaceButton`); its strip at the foot is the
+HUD strip with a gold line, REC by a seal-red dot, PLAY, the dummy and
+the speed, and is gone when nothing is on. The net mark shows the delay
+and the rollback while Select is held, or always with `net_details = on`.
+The theatre's strip has its prompts over the track (Pause, Free camera,
+Hide HUD, Leave; three more actions for them: Circle as such and the
+two sticks), and photo mode has a strip of its own keys at the foot of
+`hud`. Still open: the Crew card in the new look, the result's
+Rematch / Character select / Main menu, frame data (4b), an update ready
+as a toast and the connection's waits as toasts.
+
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every
 chunk is proved headless:

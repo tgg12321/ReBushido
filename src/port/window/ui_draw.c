@@ -490,6 +490,77 @@ s32 port_UiGlyphWidth(
     return width > size ? width : size;
 }
 
+/* A face button's disc, its rim and its mark: a shape of PlayStation's
+ * or letters, about (cx, cy) `size` across. */
+static void port_UiFace(PortUiCanvas *canvas, float cx, float cy, s32 size,
+                        s32 shape, const char *label, u32 color) {
+    float half = (float)size * 0.5f;
+    float stroke = (float)size * GLYPH_STROKE;
+    float rim = (float)size * GLYPH_RIM;
+    float reach = (float)size * GLYPH_SHAPE;
+
+    stroke = stroke > 1.2f ? stroke : 1.2f;
+    rim = rim > 1.0f ? rim : 1.0f;
+    port_UiShape(
+        canvas, SHAPE_DISC, cx, cy, half, 0.0f, 0.0f, 0.0f, PORT_UI_BADGE);
+    port_UiShape(canvas, SHAPE_RING, cx, cy, half - rim * 0.5f, rim, 0.0f, 0.0f,
+                 PORT_UI_BADGE_EDGE);
+    switch (shape) {
+    case PORT_UI_SHAPE_CROSS:
+        port_UiShape(canvas, SHAPE_CROSS, cx, cy, reach * 0.85f, stroke, 0.0f,
+                     0.0f, color);
+        break;
+    case PORT_UI_SHAPE_CIRCLE:
+        port_UiShape(
+            canvas, SHAPE_RING, cx, cy, reach, stroke, 0.0f, 0.0f, color);
+        break;
+    case PORT_UI_SHAPE_SQUARE:
+        port_UiShape(canvas, SHAPE_BOX_LINE, cx, cy, reach * 0.85f,
+                     reach * 0.85f, 0.0f, stroke, color);
+        break;
+    case PORT_UI_SHAPE_TRIANGLE:
+        port_UiShape(canvas, SHAPE_TRIANGLE, cx, cy + reach * 0.15f,
+                     reach * 1.1f, stroke, 0.0f, 0.0f, color);
+        break;
+    default:
+        port_UiCenteredText(canvas, cx, cy, port_UiGlyphLetters(size),
+                            PORT_FACE_BOLD, label, color);
+        break;
+    }
+}
+
+/* The face buttons of each set by place: bottom, right, left, top. */
+static const struct {
+    s32 shape;
+    const char *label;
+    u32 color;
+} g_port_ui_faces[3][PORT_UI_FACES] = {
+    {{PORT_UI_SHAPE_CROSS, "", PORT_UI_PS_CROSS},
+     {PORT_UI_SHAPE_CIRCLE, "", PORT_UI_PS_CIRCLE},
+     {PORT_UI_SHAPE_SQUARE, "", PORT_UI_PS_SQUARE},
+     {PORT_UI_SHAPE_TRIANGLE, "", PORT_UI_PS_TRIANGLE}},
+    {{PORT_UI_SHAPE_LETTER, "A", PORT_UI_XBOX_A},
+     {PORT_UI_SHAPE_LETTER, "B", PORT_UI_XBOX_B},
+     {PORT_UI_SHAPE_LETTER, "X", PORT_UI_XBOX_X},
+     {PORT_UI_SHAPE_LETTER, "Y", PORT_UI_XBOX_Y}},
+    {{PORT_UI_SHAPE_LETTER, "B", PORT_UI_NINTENDO},
+     {PORT_UI_SHAPE_LETTER, "A", PORT_UI_NINTENDO},
+     {PORT_UI_SHAPE_LETTER, "Y", PORT_UI_NINTENDO},
+     {PORT_UI_SHAPE_LETTER, "X", PORT_UI_NINTENDO}},
+};
+
+void port_UiFaceButton(
+    PortUiCanvas *canvas, s32 cx, s32 cy, s32 size, s32 set, s32 place) {
+    s32 look = set == PORT_UI_PROMPTS_XBOX       ? 1
+               : set == PORT_UI_PROMPTS_NINTENDO ? 2
+                                                 : 0;
+
+    place = place >= 0 && place < PORT_UI_FACES ? place : 0;
+    port_UiFace(
+        canvas, (float)cx, (float)cy, size, g_port_ui_faces[look][place].shape,
+        g_port_ui_faces[look][place].label, g_port_ui_faces[look][place].color);
+}
+
 /* A button of a set, its disc or cap and its mark (ui_draw.h). */
 s32 port_UiGlyph(
     PortUiCanvas *canvas, s32 x, s32 y, s32 size, s32 action, s32 set) {
@@ -498,11 +569,8 @@ s32 port_UiGlyph(
     float half = (float)size * 0.5f;
     float cx = (float)x + (float)width * 0.5f;
     float cy = (float)y;
-    float stroke = (float)size * GLYPH_STROKE;
     float rim = (float)size * GLYPH_RIM;
-    float reach = (float)size * GLYPH_SHAPE;
 
-    stroke = stroke > 1.2f ? stroke : 1.2f;
     rim = rim > 1.0f ? rim : 1.0f;
     port_UiGlyphOf(set, action, &glyph);
     switch (glyph.shape) {
@@ -526,32 +594,8 @@ s32 port_UiGlyph(
     }
     default:
         /* a face button: its disc, its rim, its mark */
-        port_UiShape(
-            canvas, SHAPE_DISC, cx, cy, half, 0.0f, 0.0f, 0.0f, PORT_UI_BADGE);
-        port_UiShape(canvas, SHAPE_RING, cx, cy, half - rim * 0.5f, rim, 0.0f,
-                     0.0f, PORT_UI_BADGE_EDGE);
-        switch (glyph.shape) {
-        case PORT_UI_SHAPE_CROSS:
-            port_UiShape(canvas, SHAPE_CROSS, cx, cy, reach * 0.85f, stroke,
-                         0.0f, 0.0f, glyph.color);
-            break;
-        case PORT_UI_SHAPE_CIRCLE:
-            port_UiShape(canvas, SHAPE_RING, cx, cy, reach, stroke, 0.0f, 0.0f,
-                         glyph.color);
-            break;
-        case PORT_UI_SHAPE_SQUARE:
-            port_UiShape(canvas, SHAPE_BOX_LINE, cx, cy, reach * 0.85f,
-                         reach * 0.85f, 0.0f, stroke, glyph.color);
-            break;
-        case PORT_UI_SHAPE_TRIANGLE:
-            port_UiShape(canvas, SHAPE_TRIANGLE, cx, cy + reach * 0.15f,
-                         reach * 1.1f, stroke, 0.0f, 0.0f, glyph.color);
-            break;
-        default:
-            port_UiCenteredText(canvas, cx, cy, port_UiGlyphLetters(size),
-                                PORT_FACE_BOLD, glyph.label, glyph.color);
-            break;
-        }
+        port_UiFace(
+            canvas, cx, cy, size, glyph.shape, glyph.label, glyph.color);
         break;
     }
     return width;

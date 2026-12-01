@@ -26,7 +26,9 @@
 
 #include "menu.h"
 #include "sdl_window.h"
+#include "ui_draw.h"
 #include "ui_layout.h"
+#include "ui_style.h"
 #include "port_training.h"
 
 /* The game's screen, whose places these are given in: 640 by 240, shown
@@ -79,7 +81,6 @@
 #define COLOR_CIRCLE 0xFFF0605AU
 #define COLOR_CROSS 0xFF7AA8F0U
 #define COLOR_SQUARE 0xFFE58AD0U
-#define COLOR_RECORD 0xFFF05A5AU
 #define COLOR_SIDE_1 0xFFE8A05AU
 #define COLOR_SIDE_2 0xFF7AB4F0U
 #define SIZE_LINE 8
@@ -161,6 +162,27 @@ static s32 g_training_pixels_h;
 enum { COLUMN_ALL, COLUMN_BASE, COLUMN_COUNT };
 
 static s32 g_training_column_part;
+
+/* A line's strength in the column, per cent: the newest whole, the older
+ * fading (docs/UI.md, 7.4); and the buttons' look, the set the prompts
+ * show (the pad in hand's). */
+#define FADE_WHOLE 100
+#define FADE_FROM 4   /* the lines from this one fade */
+#define FADE_LEAST 30 /* ... to this at the last */
+static s32 g_training_fade = FADE_WHOLE;
+static s32 g_training_set = PORT_UI_PROMPTS_PLAYSTATION;
+
+#define FADE_RGB 0xFFFFFFU
+#define FADE_ALPHA_AT 24
+/* a face button of the pad in hand across, in parts of a shape's reach
+ * (drawn whole: its disc over the column's strip) */
+#define FACE_ACROSS 2.6f
+
+static u32 port_TrainingFaded(u32 color) {
+    return (color & FADE_RGB) |
+           ((color >> FADE_ALPHA_AT) * (u32)g_training_fade / FADE_WHOLE)
+               << FADE_ALPHA_AT;
+}
 
 /* ---- places and shapes ---- */
 
@@ -507,7 +529,8 @@ static void port_TrainingArrow(s32 x, s32 y, u16 buttons) {
     float width = scale * 0.9f;
 
     if (dx == 0.0f && dy == 0.0f) {
-        port_TrainingRing(cx, cy, 0.9f * scale, width, COLOR_DIM);
+        port_TrainingRing(
+            cx, cy, 0.9f * scale, width, port_TrainingFaded(COLOR_DIM));
         return;
     }
     /* across, a unit is half a unit down: the arrow's length in pixels */
@@ -515,14 +538,14 @@ static void port_TrainingArrow(s32 x, s32 y, u16 buttons) {
     tx = cx + dx * unit * reach;
     ty = cy + dy * unit * reach;
     port_TrainingLine(cx - dx * unit * reach, cy - dy * unit * reach, tx, ty,
-                      width, COLOR_ARROW);
+                      width, port_TrainingFaded(COLOR_ARROW));
     /* the head: two strokes back from the point, a quarter turn apart */
-    port_TrainingLine(
-        tx, ty, tx - (dx - dy) * unit * reach * 0.55f,
-        ty - (dy + dx) * unit * reach * 0.55f, width, COLOR_ARROW);
-    port_TrainingLine(
-        tx, ty, tx - (dx + dy) * unit * reach * 0.55f,
-        ty - (dy - dx) * unit * reach * 0.55f, width, COLOR_ARROW);
+    port_TrainingLine(tx, ty, tx - (dx - dy) * unit * reach * 0.55f,
+                      ty - (dy + dx) * unit * reach * 0.55f, width,
+                      port_TrainingFaded(COLOR_ARROW));
+    port_TrainingLine(tx, ty, tx - (dx + dy) * unit * reach * 0.55f,
+                      ty - (dy - dx) * unit * reach * 0.55f, width,
+                      port_TrainingFaded(COLOR_ARROW));
 }
 
 /* One of the four shapes round (x, y) of the game's places. */
@@ -533,28 +556,51 @@ static void port_TrainingShape(s32 x, s32 y, u16 button) {
     float r = 3.2f * scale;
     float width = scale * 0.85f;
 
+    if (g_training_set == PORT_UI_PROMPTS_XBOX ||
+        g_training_set == PORT_UI_PROMPTS_NINTENDO) {
+        /* the pad in hand's letters, by the button's place */
+        PortUiCanvas canvas;
+
+        canvas.pixels = g_canvas->pixels;
+        canvas.w = g_canvas->box.w;
+        canvas.h = g_canvas->box.h;
+        canvas.ui = NULL;
+        canvas.frame = PORT_UI_HUD;
+        port_UiFaceButton(
+            &canvas, (s32)cx, (s32)cy, (s32)(r * FACE_ACROSS), g_training_set,
+            button == PAD_CROSS    ? PORT_UI_FACE_BOTTOM
+            : button == PAD_CIRCLE ? PORT_UI_FACE_RIGHT
+            : button == PAD_SQUARE ? PORT_UI_FACE_LEFT
+                                   : PORT_UI_FACE_TOP);
+        return;
+    }
     if (button == PAD_CIRCLE) {
-        port_TrainingRing(cx, cy, r * 0.85f, width, COLOR_CIRCLE);
+        port_TrainingRing(
+            cx, cy, r * 0.85f, width, port_TrainingFaded(COLOR_CIRCLE));
     } else if (button == PAD_CROSS) {
+        u32 color = port_TrainingFaded(COLOR_CROSS);
+
         port_TrainingLine(cx - r * 0.7f, cy - r * 0.7f, cx + r * 0.7f,
-                          cy + r * 0.7f, width, COLOR_CROSS);
+                          cy + r * 0.7f, width, color);
         port_TrainingLine(cx - r * 0.7f, cy + r * 0.7f, cx + r * 0.7f,
-                          cy - r * 0.7f, width, COLOR_CROSS);
+                          cy - r * 0.7f, width, color);
     } else if (button == PAD_SQUARE) {
         float s = r * 0.72f;
+        u32 color = port_TrainingFaded(COLOR_SQUARE);
 
-        port_TrainingLine(cx - s, cy - s, cx + s, cy - s, width, COLOR_SQUARE);
-        port_TrainingLine(cx + s, cy - s, cx + s, cy + s, width, COLOR_SQUARE);
-        port_TrainingLine(cx + s, cy + s, cx - s, cy + s, width, COLOR_SQUARE);
-        port_TrainingLine(cx - s, cy + s, cx - s, cy - s, width, COLOR_SQUARE);
+        port_TrainingLine(cx - s, cy - s, cx + s, cy - s, width, color);
+        port_TrainingLine(cx + s, cy - s, cx + s, cy + s, width, color);
+        port_TrainingLine(cx + s, cy + s, cx - s, cy + s, width, color);
+        port_TrainingLine(cx - s, cy + s, cx - s, cy - s, width, color);
     } else {
         float top = cy - r * 0.85f;
         float foot = cy + r * 0.6f;
+        u32 color = port_TrainingFaded(COLOR_TRIANGLE);
 
-        port_TrainingLine(cx, top, cx + r * 0.85f, foot, width, COLOR_TRIANGLE);
+        port_TrainingLine(cx, top, cx + r * 0.85f, foot, width, color);
         port_TrainingLine(
-            cx + r * 0.85f, foot, cx - r * 0.85f, foot, width, COLOR_TRIANGLE);
-        port_TrainingLine(cx - r * 0.85f, foot, cx, top, width, COLOR_TRIANGLE);
+            cx + r * 0.85f, foot, cx - r * 0.85f, foot, width, color);
+        port_TrainingLine(cx - r * 0.85f, foot, cx, top, width, color);
     }
 }
 
@@ -578,8 +624,9 @@ static void port_TrainingPress(
              (unsigned)(press->frames > 999 ? 999 : press->frames));
     if (g_training_column_part == COLUMN_ALL ||
         (g_training_column_part == COLUMN_COUNT) == is_newest) {
-        port_TrainingText(x + FRAMES_W, y + LINE_H - 3, SIZE_LINE, frames,
-                          is_newest ? COLOR_TEXT : COLOR_DIM, 1);
+        port_TrainingText(
+            x + FRAMES_W, y + LINE_H - 3, SIZE_LINE, frames,
+            port_TrainingFaded(is_newest ? COLOR_TEXT : COLOR_DIM), 1);
     }
     if (g_training_column_part == COLUMN_COUNT) {
         return;
@@ -593,8 +640,9 @@ static void port_TrainingPress(
     }
     for (i = 0; i < sizeof(g_shoulders) / sizeof(g_shoulders[0]); i++) {
         if (press->buttons & g_shoulders[i].bit) {
-            port_TrainingText(at - 4, y + LINE_H - 3, SIZE_LINE - 1,
-                              g_shoulders[i].name, COLOR_TEXT, -1);
+            port_TrainingText(
+                at - 4, y + LINE_H - 3, SIZE_LINE - 1, g_shoulders[i].name,
+                port_TrainingFaded(COLOR_TEXT), -1);
             at += SHOULDER_STEP;
         }
     }
@@ -637,6 +685,7 @@ static u32 port_TrainingKey(s32 which) {
         key = (key ^ training->shown[which][i].buttons) * FNV_PRIME;
         key = (key ^ training->shown[which][i].frames) * FNV_PRIME;
     }
+    key = (key ^ (u32)port_UiPromptSetNow()) * FNV_PRIME;
     return key ^ (u32)training->shown_count[which];
 }
 
@@ -652,6 +701,7 @@ static u32 port_TrainingBaseKey(s32 which) {
             key = (key ^ training->shown[which][i].frames) * FNV_PRIME;
         }
     }
+    key = (key ^ (u32)port_UiPromptSetNow()) * FNV_PRIME;
     return key ^ (u32)training->shown_count[which];
 }
 
@@ -664,8 +714,10 @@ static void port_TrainingColumn(s32 pad) {
         training->shown_count[pad] < LINES ? training->shown_count[pad] : LINES;
     s32 i;
 
+    g_training_set = port_UiPromptSetNow();
     if (g_training_column_part == COLUMN_COUNT) {
         if (count > 0) {
+            g_training_fade = FADE_WHOLE;
             port_TrainingPress(
                 x, COLUMN_Y + 3 + LINE_H, &training->shown[pad][0], TRUE);
         }
@@ -681,9 +733,16 @@ static void port_TrainingColumn(s32 pad) {
     port_TrainingText(x + COLUMN_W - 4, COLUMN_Y + LINE_H - 2, SIZE_LINE - 1,
                       "frames", COLOR_DIM, 1);
     for (i = 0; i < count; i++) {
+        /* older lines fainter, from FADE_FROM to FADE_LEAST at the last */
+        g_training_fade =
+            i < FADE_FROM
+                ? FADE_WHOLE
+                : FADE_WHOLE - (FADE_WHOLE - FADE_LEAST) * (i - FADE_FROM + 1) /
+                                   (LINES - FADE_FROM);
         port_TrainingPress(x, COLUMN_Y + 3 + LINE_H * (i + 1),
                            &training->shown[pad][i], i == 0);
     }
+    g_training_fade = FADE_WHOLE;
 }
 
 /* The hit areas, as the last frame of the fight noted them. */
@@ -951,6 +1010,18 @@ static void port_TrainingAreasBox(s32 *x, s32 *y, s32 *w, s32 *h) {
     *h = bottom > top ? bottom - top + 2 * AREA_MARGIN : 0;
 }
 
+/* Whether the strip has anything to say: a recording or its playing
+ * back, a dummy that does more than stand, slow motion or a freeze. */
+static s32 port_TrainingStatusOn(void) {
+    const PortTraining *training = &g_seen_training;
+
+    return training->recording || training->playing || training->frozen ||
+           training->slow > 1 || training->dummy != 0;
+}
+
+/* The strip at the foot (docs/UI.md, 7.4): the seal-red dot and REC while
+ * recording, PLAY while playing back, the slot and the time; else the
+ * dummy's mode; and the speed. */
 static void port_TrainingStatus(void) {
     static const char * const g_dummies[PORT_TRAINING_DUMMIES] = {
         "Dummy stands", "Dummy guards", "Dummy plays back"};
@@ -959,12 +1030,12 @@ static void port_TrainingStatus(void) {
     u32 color = COLOR_TEXT;
 
     if (training->recording) {
-        snprintf(line, sizeof(line), "Recording slot %d   %d.%d s",
+        snprintf(line, sizeof(line), "REC   Slot %d   %d.%d s",
                  training->recording, training->record_at / 30,
                  training->record_at % 30 / 3);
-        color = COLOR_RECORD;
+        color = PORT_UI_SEAL;
     } else if (training->playing) {
-        snprintf(line, sizeof(line), "Playing slot %d", training->playing);
+        snprintf(line, sizeof(line), "PLAY   Slot %d", training->playing);
     } else {
         snprintf(
             line, sizeof(line), "%s",
@@ -978,12 +1049,14 @@ static void port_TrainingStatus(void) {
                  "   Slow 1/%d", training->slow);
     }
     port_TrainingRect(
-        (GAME_W - STATUS_W) / 2, STATUS_Y, STATUS_W, STATUS_H, COLOR_STRIP);
+        (GAME_W - STATUS_W) / 2, STATUS_Y, STATUS_W, STATUS_H, PORT_UI_STRIP);
+    port_TrainingRect(
+        (GAME_W - STATUS_W) / 2, STATUS_Y, STATUS_W, 1, PORT_UI_GOLD_LINE);
     if (training->recording) {
-        port_TrainingRing((float)port_TrainingX((GAME_W - STATUS_W) / 2 + 8),
-                          (float)port_TrainingY(STATUS_Y + STATUS_H / 2),
-                          1.6f * g_canvas->area_h / GAME_H,
-                          3.2f * g_canvas->area_h / GAME_H, COLOR_RECORD);
+        port_TrainingDisc(
+            (float)port_TrainingX((GAME_W - STATUS_W) / 2 + 10),
+            (float)port_TrainingY(STATUS_Y + STATUS_H / 2),
+            2.4f * g_canvas->area_h / GAME_H, PORT_UI_SEAL, PORT_UI_SEAL);
     }
     port_TrainingText(
         GAME_W / 2, STATUS_Y + STATUS_H - 4, SIZE_STATUS, line, color, 0);
@@ -1078,6 +1151,10 @@ s32 port_TrainingPixels(
         return FALSE;
     }
     if (which == CANVAS_AREAS && !g_seen_areas.on) {
+        return FALSE;
+    }
+    if (which == CANVAS_STATUS && !port_TrainingStatusOn()) {
+        /* nothing on: no strip */
         return FALSE;
     }
     if (!g_training_font_ok) {

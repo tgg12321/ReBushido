@@ -2075,6 +2075,7 @@ void port_DuoShown(PortDuoShown *shown) {
         shown->alive[who] = (u8)!fighter->is_defeated;
         shown->target[who] = duo->target[who];
         shown->is_cpu[who] = (u8)(fighter->is_cpu != 0);
+        shown->roster[who] = (s16)fighter->roster_id;
         above.y -= TAG_ABOVE_HEAD;
         port_DuoProject(&above, &shown->tag[who]);
     }

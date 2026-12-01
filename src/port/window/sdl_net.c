@@ -235,7 +235,7 @@ static u32 port_NetWords(char *out, u32 room) {
 #define MARK_PAD_X 18 /* the strip's room inside its ends */
 #define MARK_PAD_Y 10
 #define MARK_GAP 14   /* between the bars, the tag and the ping */
-#define MARK_WORDS 32 /* the tag's and the ping's words, at most */
+#define MARK_WORDS 48 /* the tag's, the ping's and the details' words */
 /* the ping a bar fewer is shown past, each, and the last's colour */
 static const u32 g_mark_ping_steps[MARK_BARS - 1] = {60, 100, 160};
 
@@ -254,6 +254,7 @@ void port_DrawNetLine(void) {
     char words[LINE_BYTES];
     char ping[MARK_WORDS];
     char tag[MARK_WORDS];
+    char details[MARK_WORDS];
     u32 color = port_NetWords(words, sizeof(words));
     PortNetplayStats stats;
     PortUiFrame ui;
@@ -292,10 +293,22 @@ void port_DrawNetLine(void) {
         bars = port_NetBars(stats.ping_ms);
         snprintf(tag, sizeof(tag), "%dP", stats.pad + 1);
         snprintf(ping, sizeof(ping), "%u ms", stats.ping_ms);
+        details[0] = 0;
+        if (g_port_settings.is_net_details ||
+            (port_GetHeldButtons(&g_port_settings, 0) &
+             port_FindPadButton("select")) != 0) {
+            /* the delay and the rollback, while Select is held */
+            snprintf(details, sizeof(details), "delay %u   rollback %u",
+                     stats.delay, stats.rollback);
+        }
         text_w =
             MARK_BARS * port_UiCanvasPx(&canvas, MARK_BAR_W + MARK_BAR_GAP) +
             gap + port_UiTextWidth(&canvas, tag, PORT_UI_TYPE_SMALL) + gap +
             port_UiTextWidth(&canvas, ping, PORT_UI_TYPE_SMALL);
+        if (details[0] != 0) {
+            text_w +=
+                gap + port_UiTextWidth(&canvas, details, PORT_UI_TYPE_SMALL);
+        }
     } else {
         text_w = port_UiTextWidth(&canvas, words, PORT_UI_TYPE_SMALL);
     }
@@ -333,8 +346,13 @@ void port_DrawNetLine(void) {
         x += port_UiText(&canvas, x, baseline, tag, PORT_UI_TYPE_SMALL,
                          stats.pad == 0 ? PORT_UI_SIDE_1 : PORT_UI_SIDE_2) +
              gap;
-        port_UiText(
-            &canvas, x, baseline, ping, PORT_UI_TYPE_SMALL, PORT_UI_GRAY);
+        x += port_UiText(
+                 &canvas, x, baseline, ping, PORT_UI_TYPE_SMALL, PORT_UI_GRAY) +
+             gap;
+        if (details[0] != 0) {
+            port_UiText(
+                &canvas, x, baseline, details, PORT_UI_TYPE_SMALL, PORT_UI_DIM);
+        }
     } else {
         port_UiText(&canvas, x,
                     (h + port_UiTextAscent(&canvas, PORT_UI_TYPE_SMALL)) / 2,

@@ -11,6 +11,7 @@
  * pages' panel is (stage_page.c), none of it in the game's video memory;
  * everything it shows it reads of the game's state (src/port/match.c),
  * which the game's step alone writes. */
+#include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1324,6 +1325,8 @@ s32 port_MatchPixels(
 /* a tag over a head, in reference pixels: its size, its name's room
  * under its baseline, a target's chevron */
 #define DUO_TAG_UI_W 150
+/* a fighter's number's bits, folded into the band's key */
+#define DUO_ROSTER_BITS 5
 #define DUO_TAG_UI_H 70
 #define DUO_TAG_UI_BELOW 8
 #define DUO_TAG_UI_MARK 18
@@ -1417,6 +1420,7 @@ s32 port_DuoBandPixels(
     h = (2 - first) * line + port_UiCanvasPx(&canvas, HUD_BELOW);
     for (who = 0; who < PORT_DUO_FIGHTERS; who++) {
         key = key * 4 + shown.alive[who] * 2 + shown.is_cpu[who];
+        key ^= shown.roster[who] << (who * DUO_ROSTER_BITS + 2);
     }
     key ^= (ui.hud_scale << 8) ^ (first << 30);
     if (!port_MatchUiCanvas(&g_duo_band, hud->w, h, key, &fresh)) {
@@ -1434,7 +1438,12 @@ s32 port_DuoBandPixels(
             for (i = first; i < 2; i++) {
                 s32 fighter = side + 2 * i;
                 const char *tag = port_DuoName(&shown, fighter);
+                const char *name = port_NameRoster(shown.roster[fighter]);
                 s32 tag_w = port_UiTextWidth(&canvas, tag, PORT_UI_TYPE_HUD);
+                s32 name_w =
+                    name != NULL
+                        ? port_UiTextWidth(&canvas, name, PORT_UI_TYPE_HUD)
+                        : 0;
                 s32 size = port_UiCanvasPx(&canvas, HUD_PIP);
                 s32 gap = port_UiCanvasPx(&canvas, HUD_TAG_GAP);
                 s32 baseline = (i - first) * line +
@@ -1444,12 +1453,20 @@ s32 port_DuoBandPixels(
                 u32 color =
                     shown.alive[fighter] ? port_DuoColor(fighter) : PORT_UI_DIM;
                 s32 x = side == 0 ? 0 : canvas.w - tag_w;
+                /* his name after his tag, then his pip: mirrored on the
+                 * second side */
+                s32 name_x = side == 0 ? tag_w + gap : x - gap - name_w;
+                s32 pip_x = side == 0 ? name_x + name_w + gap + size / 2
+                                      : name_x - gap - size / 2;
 
                 port_UiText(&canvas, x, baseline, tag, PORT_UI_TYPE_HUD, color);
+                if (name != NULL) {
+                    port_UiText(
+                        &canvas, name_x, baseline, name, PORT_UI_TYPE_HUD,
+                        shown.alive[fighter] ? PORT_UI_WHITE : PORT_UI_DIM);
+                }
                 port_UiPip(
-                    &canvas,
-                    side == 0 ? tag_w + gap + size / 2 : x - gap - size / 2,
-                    middle, size, color, shown.alive[fighter]);
+                    &canvas, pip_x, middle, size, color, shown.alive[fighter]);
             }
         }
     }
@@ -1465,6 +1482,54 @@ s32 port_DuoBandPixels(
 
 void port_DuoTagChoose(s32 who) { g_duo_tag_now = who; }
 
+/* A tag's words over a head (docs/UI.md, 7.2): whole for DUO_TAG_SHOW_MS
+ * from the fight's start, and for DUO_TAG_AGAIN_MS whenever the players'
+ * targets change, then faded out over DUO_TAG_FADE_MS; the chevrons
+ * stay. In steps of the fade (DUO_TAG_STEPS whole, 0 gone), by SDL's
+ * clock: nothing of it is the game's. */
+#define DUO_TAG_SHOW_MS 2000
+#define DUO_TAG_AGAIN_MS 1000
+#define DUO_TAG_FADE_MS 300
+#define DUO_TAG_STEPS 8
+/* each player's target, as bits of one number */
+#define DUO_TARGET_BITS 4
+
+static struct {
+    s32 was_on;
+    u32 marks; /* every player's target, as last seen */
+    u32 until; /* SDL's ticks the words stay whole to */
+} g_duo_fade;
+
+/* The tag's words' step of their fade now, the targets' changes noted. */
+static s32 port_DuoTagStep(const PortDuoShown *shown) {
+    u32 now = SDL_GetTicks();
+    u32 marks = 0;
+    s32 who;
+
+    for (who = 0; who < PORT_DUO_FIGHTERS; who++) {
+        marks = marks << DUO_TARGET_BITS |
+                (u32)(shown->target[who] & ((1U << DUO_TARGET_BITS) - 1));
+    }
+    if (!g_duo_fade.was_on) {
+        g_duo_fade.until = now + DUO_TAG_SHOW_MS;
+    } else if (marks != g_duo_fade.marks &&
+               (s32)(g_duo_fade.until - now) < DUO_TAG_AGAIN_MS) {
+        g_duo_fade.until = now + DUO_TAG_AGAIN_MS;
+    }
+    g_duo_fade.was_on = TRUE;
+    g_duo_fade.marks = marks;
+    if ((s32)(now - g_duo_fade.until) <= 0) {
+        return DUO_TAG_STEPS;
+    }
+    if (now - g_duo_fade.until >= DUO_TAG_FADE_MS) {
+        return 0;
+    }
+    return DUO_TAG_STEPS -
+           (s32)((now - g_duo_fade.until) * DUO_TAG_STEPS / DUO_TAG_FADE_MS);
+}
+
+static void port_DuoTagsOff(void) { g_duo_fade.was_on = FALSE; }
+
 /* A tag over a head, with the chevrons of those who have him (window.h). */
 s32 port_DuoTagPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
@@ -1476,6 +1541,7 @@ s32 port_DuoTagPixels(
     s32 key;
     s32 fresh;
     s32 other;
+    s32 step;
     s32 marks = 0;
     s32 w;
     s32 h;
@@ -1489,10 +1555,14 @@ s32 port_DuoTagPixels(
         return FALSE;
     }
     port_DuoShown(&shown);
+    if (!shown.on) {
+        port_DuoTagsOff();
+    }
     if (!shown.on || !shown.alive[who] || !shown.tag[who].seen || area_w <= 0 ||
         area_h <= 0 || !g_port_settings.is_hud) {
         return FALSE;
     }
+    step = port_DuoTagStep(&shown);
     tag_canvas = &g_duo_tags[who];
     /* the players who have him as their target */
     for (other = 0; other < PORT_DUO_FIGHTERS; other++) {
@@ -1506,7 +1576,11 @@ s32 port_DuoTagPixels(
     canvas.frame = PORT_UI_HUD;
     w = port_UiCanvasPx(&canvas, DUO_TAG_UI_W);
     h = port_UiCanvasPx(&canvas, DUO_TAG_UI_H);
-    key = (marks * 2 + shown.is_cpu[who]) ^ (ui.hud_scale << 6);
+    if (step == 0 && marks == 0) {
+        /* faded, and no one's target */
+        return FALSE;
+    }
+    key = (marks * 2 + shown.is_cpu[who]) ^ (ui.hud_scale << 6) ^ (step << 20);
     if (!port_MatchUiCanvas(tag_canvas, w, h, key, &fresh)) {
         return FALSE;
     }
@@ -1520,9 +1594,16 @@ s32 port_DuoTagPixels(
         canvas.pixels = tag_canvas->pixels;
         canvas.w = w;
         canvas.h = h;
-        port_UiText(
-            &canvas, (w - port_UiTextWidth(&canvas, tag, PORT_UI_TYPE_HUD)) / 2,
-            baseline, tag, PORT_UI_TYPE_HUD, port_DuoColor(who));
+        if (step > 0) {
+            /* the words, as far as they have faded */
+            PortUiCanvas words = canvas;
+
+            port_UiText(
+                &words,
+                (w - port_UiTextWidth(&canvas, tag, PORT_UI_TYPE_HUD)) / 2,
+                baseline, tag, PORT_UI_TYPE_HUD, port_DuoColor(who));
+            port_UiFade(&words, step, DUO_TAG_STEPS);
+        }
         for (other = 0; other < PORT_DUO_FIGHTERS; other++) {
             count += (marks >> other) & 1;
         }
