@@ -1394,6 +1394,18 @@ def case_four_gives_up(case):
 # presses at most).
 BETWEEN_MATCH = 'stock:2'
 BETWEEN_ROUNDS = 40
+# ... and a third fight's, in the presses left: a long step towards the
+# one faced and a blow, each pad. The CPU that plays the leaver may fall
+# in the second fight and leave two players standing who press nothing:
+# with no rounds in a third fight that fight never ended (seen
+# 2026-12-01, once the CPU steered from its own pair's middle).
+BETWEEN_THIRD_ROUNDS = 6
+BETWEEN_THIRD_OF = {
+    1: [(0, 'RIGHT hold 40f'), (45, 'CIRCLE')],
+    2: [(0, 'LEFT hold 40f'), (45, 'CIRCLE')],
+    3: [(0, 'RIGHT hold 40f'), (45, 'CROSS')],
+    4: [(0, 'LEFT hold 40f'), (45, 'CIRCLE')],
+}
 # the leaver leaves this many frames into the card between the fights
 BETWEEN_LEAVE_FRAMES = 30
 BETWEEN_CHECKPOINTS = port_net.FOUR_CHECKPOINTS.split('[[checkpoint]]\nname = "after_fight"')[0] + '''
@@ -1415,6 +1427,19 @@ expect = ["port_duo_down_1 == 0", "port_duo_down_2 == 0", "port_duo_down_3 == 0"
           "port_duo_decided == 0"]
 
 [[checkpoint]]
+name = "card2"
+when = "port_match_card == 1"
+within = 100000
+shot = false
+
+[[checkpoint]]
+name = "fight3"
+when = "screen == SCREEN_FIGHT_UPDATE && winner == FIGHT_NOBODY && port_duo_on == 1"
+at_frame = true
+within = 3000
+shot = false
+
+[[checkpoint]]
 name = "stay"
 after = 100000
 shot = false
@@ -1425,14 +1450,16 @@ def write_between_plan(folder, leaves):
     """The plan of a program of four-between (every pad's presses, each
     program its own: --net-plan-pads): the select screen, the partners,
     the first fight's rounds to its card; then, where `leaves`, the end a
-    moment into the card (a goodbye); else the second fight's rounds and
-    the match played out."""
-    def rounds(anchor, pad):
+    moment into the card (a goodbye); else the second fight's rounds, a
+    third fight's if there is one, and the match played out."""
+    def rounds(anchor, pad, count=BETWEEN_ROUNDS, of=port_net.FOUR_ROUNDS_OF):
         return ['%s+%df %s%s' % (anchor, 60 + n * 60 + offset, '' if pad == 1 else 'P%d ' % pad, button)
-                for n in range(BETWEEN_ROUNDS) for offset, button in port_net.FOUR_ROUNDS_OF[pad]]
+                for n in range(count) for offset, button in of[pad]]
     presses = port_net.FOUR_SELECT + ['fight+20f P3 R2'] + sum((rounds('fight', pad) for pad in (1, 2, 3, 4)), [])
     if not leaves:
         presses += sum((rounds('fight2', pad) for pad in (1, 2, 3, 4)), [])
+        presses += sum((rounds('fight3', pad, BETWEEN_THIRD_ROUNDS, BETWEEN_THIRD_OF) for pad in (1, 2, 3, 4)),
+                       [])
     toml = os.path.join(folder, 'between_%s.toml' % ('leave' if leaves else 'stay'))
     with open(toml, 'w', encoding='utf-8', newline='\n') as f:
         f.write('about = "A session of four, a match of several fights (four-between)."\n')
