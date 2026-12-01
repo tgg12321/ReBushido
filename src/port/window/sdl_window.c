@@ -69,6 +69,7 @@
 #include "port_theatre.h"
 #include "port_top_menu.h"
 #include "shared.h"
+#include "ui_layout.h"
 #include "portmap.h"
 #include "sdl_window.h"
 #include "update.h"
@@ -2531,21 +2532,97 @@ static PortOverlay g_port_page;
 static PortOverlay g_port_panel_rows;
 static PortOverlay g_port_page_lines;
 
-void port_GetLookArea(PortRect *area) {
+/* This picture's frames (ui_layout.h), from the window's size, the
+ * picture's place and the interface's settings. */
+void port_UiFrameNow(PortUiFrame *ui) {
     PortRect picture;
+    PortUiAsked asked;
     s32 window_w = 0;
     s32 window_h = 0;
 
     port_WindowSize(&window_w, &window_h);
     port_PicturePlace(window_w, window_h, &picture);
-    area->h = picture.h;
-    area->w = picture.h * 4 / 3;
-    if (area->w > picture.w) {
-        area->w = picture.w;
-        area->h = picture.w * 3 / 4;
+    asked.ui_scale = g_port_settings.ui_scale;
+    asked.safe_area = g_port_settings.safe_area;
+    asked.hud_width = g_port_settings.hud_width;
+    port_UiFrameMake(window_w, window_h, &picture, &asked, ui);
+}
+
+/* The console frame: the largest 4:3 box of the picture. */
+void port_GetLookArea(PortRect *area) {
+    PortUiFrame ui;
+
+    port_UiFrameNow(&ui);
+    *area = ui.frame[PORT_UI_CONSOLE];
+}
+
+/* What --ui-boxes writes of a picture: each element of the window's own
+ * laid over it, its frame, its anchor and its box in window pixels
+ * (docs/UI.md, "The plan": tools/port_ui_shots.py holds them to the
+ * design). */
+#define UI_BOXES_MOST 64
+
+typedef struct {
+    const char *name;
+    s32 frame;
+    s32 anchor;
+    PortRect box;
+} PortUiBoxNote;
+
+static PortUiBoxNote g_port_ui_boxes[UI_BOXES_MOST];
+static s32 g_port_ui_box_count;
+
+/* An element laid this picture, kept for --ui-boxes. */
+static void port_UiNoteBox(
+    const char *name, s32 frame, s32 anchor, const SDL_Rect *box) {
+    PortUiBoxNote *note;
+
+    if (g_port_window_options.ui_boxes == NULL ||
+        g_port_ui_box_count >= UI_BOXES_MOST) {
+        return;
     }
-    area->x = picture.x + (picture.w - area->w) / 2;
-    area->y = picture.y + (picture.h - area->h) / 2;
+    note = &g_port_ui_boxes[g_port_ui_box_count++];
+    note->name = name;
+    note->frame = frame;
+    note->anchor = anchor;
+    note->box.x = box->x;
+    note->box.y = box->y;
+    note->box.w = box->w;
+    note->box.h = box->h;
+}
+
+/* The picture's frames and the elements laid over it, written over the
+ * file --ui-boxes names: at the end of a run it holds the last
+ * picture's. */
+static void port_UiWriteBoxes(void) {
+    PortUiFrame ui;
+    FILE *file;
+    s32 i;
+
+    if (g_port_window_options.ui_boxes == NULL) {
+        return;
+    }
+    file = fopen(g_port_window_options.ui_boxes, "w");
+    if (file != NULL) {
+        port_UiFrameNow(&ui);
+        fprintf(file, "scale %d %d\n", ui.hud_scale, ui.page_scale);
+        for (i = 0; i < PORT_UI_FRAMES; i++) {
+            const PortRect *place = &ui.frame[i];
+
+            fprintf(file, "frame %s %d %d %d %d\n", port_UiFrameName(i),
+                    place->x, place->y, place->w, place->h);
+        }
+        for (i = 0; i < g_port_ui_box_count; i++) {
+            const PortUiBoxNote *note = &g_port_ui_boxes[i];
+
+            fprintf(file, "box %s %s %s %d %d %d %d\n", note->name,
+                    port_UiFrameName(note->frame),
+                    port_UiAnchorName(note->anchor), note->box.x, note->box.y,
+                    note->box.w, note->box.h);
+        }
+        fclose(file);
+    }
+    g_port_ui_box_count = 0;
 }
 
 void port_MouseToPixels(s32 *x, s32 *y) {
@@ -2573,8 +2650,8 @@ static u32 g_port_kept_given;
 
 /* `drawn`: the maker's count of its drawings, or NULL where it keeps none
  * (a small canvas, given at every picture). */
-static void port_DrawOverlay(
-    PortOverlay *overlay, PortOverlayPixels make, const u32 *drawn) {
+static void port_DrawOverlay(PortOverlay *overlay, PortOverlayPixels make,
+                             const u32 *drawn, const char *name) {
     const u32 *pixels;
     PortRect area;
     PortRect box;
@@ -2594,6 +2671,9 @@ static void port_DrawOverlay(
     where.y = area.y + box.y;
     where.w = box.w;
     where.h = box.h;
+    /* the console frame's, every one, until each element is anchored
+     * to its own frame (docs/UI.md, "The plan") */
+    port_UiNoteBox(name, PORT_UI_CONSOLE, PORT_UI_TOP_LEFT, &where);
     pixels_w = box.w;
     pixels_h = box.h;
     if (make == port_TrainingPixels) {
@@ -2648,8 +2728,8 @@ static void port_DrawOverlay(
 }
 
 static void port_DrawStagePage(void) {
-    port_DrawOverlay(
-        &g_port_stage_page, port_StagePagePixels, &g_port_stage_page_drawn);
+    port_DrawOverlay(&g_port_stage_page, port_StagePagePixels,
+                     &g_port_stage_page_drawn, "stage_page");
 }
 
 static s32 port_StepIsBeside(void);
@@ -2667,18 +2747,19 @@ static void port_DrawMatchPage(void) {
         port_TrainingPageTake();
         port_MatchPageTake();
     }
-    port_DrawOverlay(
-        &g_port_match_page, port_MatchPixels, &g_port_match_page_drawn);
-    port_DrawOverlay(&g_port_duo_band, port_DuoBandPixels, NULL);
+    port_DrawOverlay(&g_port_match_page, port_MatchPixels,
+                     &g_port_match_page_drawn, "match_page");
+    port_DrawOverlay(&g_port_duo_band, port_DuoBandPixels, NULL, "duo_band");
     for (who = 0; who < PORT_DUO_FIGHTERS; who++) {
         port_DuoTagChoose(who);
-        port_DrawOverlay(&g_port_duo_tags[who], port_DuoTagPixels, NULL);
+        port_DrawOverlay(
+            &g_port_duo_tags[who], port_DuoTagPixels, NULL, "duo_tag");
     }
     /* the mods' weapons on the weapon select (port_weapons.h) */
     for (who = 0; who < PORT_WEAPON_SIDES; who++) {
         port_WeaponPickChoose(who);
-        port_DrawOverlay(
-            &g_port_weapon_picks[who], port_WeaponPickPixels, NULL);
+        port_DrawOverlay(&g_port_weapon_picks[who], port_WeaponPickPixels, NULL,
+                         "weapon_pick");
     }
     /* training's line, and its input display where it is on
      * (port_training.h) */
@@ -2691,7 +2772,7 @@ static void port_DrawMatchPage(void) {
         }
         port_TrainingCanvasChoose(who);
         port_DrawOverlay(
-            &g_port_training_pages[who], port_TrainingPixels, NULL);
+            &g_port_training_pages[who], port_TrainingPixels, NULL, "training");
     }
 }
 
@@ -2699,10 +2780,10 @@ static void port_DrawWindowPage(void) {
     /* the game's renamed rows are of the picture under a page: left out
      * while one is up over them, as the game's own lettering is darkened */
     if (!port_MenuIsOpen() && !port_OnlinePagesAreOpen()) {
-        port_DrawOverlay(
-            &g_port_panel_rows, port_PanelRowsPixels, &g_port_panel_rows_drawn);
-        port_DrawOverlay(
-            &g_port_page_lines, port_PageLinesPixels, &g_port_page_lines_drawn);
+        port_DrawOverlay(&g_port_panel_rows, port_PanelRowsPixels,
+                         &g_port_panel_rows_drawn, "panel_rows");
+        port_DrawOverlay(&g_port_page_lines, port_PageLinesPixels,
+                         &g_port_page_lines_drawn, "page_lines");
         return;
     }
     if (port_PageHasOwnBackdrop()) {
@@ -2723,7 +2804,7 @@ static void port_DrawWindowPage(void) {
             SDL_RenderFillRect(g_port_renderer, NULL);
         }
     }
-    port_DrawOverlay(&g_port_page, port_PagePixels, &g_port_page_drawn);
+    port_DrawOverlay(&g_port_page, port_PagePixels, &g_port_page_drawn, "page");
 }
 
 /* The counter in the port's typeface (font.c), at the window's own
@@ -2880,6 +2961,7 @@ static void port_DrawCounter(void) {
         port_TheatreDrawBar();
     }
     port_DrawWindowPage();
+    port_UiWriteBoxes();
     if (!g_port_show_fps) {
         return;
     }

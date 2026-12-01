@@ -18,6 +18,7 @@
  *
  *             [--fast] [--inject keys|pads] [--tap-frames FOLDER]
  *             [--tap-window FOLDER] [--tap-every N] [--tap-audio FILE]
+ *             [--ui-boxes FILE]
  *             [--toggle-at N] [--shot-at N] [--fault-at N]
  *             [--fault-in-sound N] [--menu-at N[,N...]] [--menu-keys WORDS]
  *             [--menu-shots FOLDER] [--escape-at N[,N...]] [--profile FILE]
@@ -217,7 +218,10 @@ static const char g_port_window_usage_end[] =
     "or as two controllers SDL makes up), --tap-frames FOLDER and\n"
     "--tap-every N (each Nth picture as SDL is given it), --tap-window\n"
     "FOLDER (each Nth window as a player would see it, where there is a\n"
-    "graphics card), --toggle-at N (what F2 does, at every Nth blank),\n"
+    "graphics card), --ui-boxes FILE (each picture's frames of the\n"
+    "interface and the boxes of the window's own elements over it, the\n"
+    "last picture's at the end), --toggle-at N (what F2 does, at every\n"
+    "Nth blank),\n"
     "--shot-at N[,P] (what F12 does, at blank N, keeping the Pth\n"
     "picture of it: 0 is the game's own frame and -1 the last shown),\n"
     "--window WxH (a window, not the full screen, that size as it opens), --tap-audio FILE\n"
@@ -1266,6 +1270,8 @@ int main(int argc, char **argv) {
             options->tap_frames = argv[++i];
         } else if (strcmp(word, "--tap-window") == 0 && has_value) {
             options->tap_window = argv[++i];
+        } else if (strcmp(word, "--ui-boxes") == 0 && has_value) {
+            options->ui_boxes = argv[++i];
         } else if (strcmp(word, "--tap-every") == 0 && has_value) {
             options->tap_every = atoi(argv[++i]);
             if (options->tap_every <= 0) {

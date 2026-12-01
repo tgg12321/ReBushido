@@ -344,6 +344,56 @@ PORT_SETTING(cpu_prefer,
             "die",
     .shown = {"Off", "Auto"})
 
+/* ---- the interface (ui_layout.h; docs/UI.md) ---- */
+
+PORT_SETTINGS_HEADING(
+    "The window's own interface over the game: its size, the edges\n"
+    "it keeps from, the fight's marks and the buttons it shows.")
+
+/* every size of the window's own interface, in parts of 100 (docs/UI.md,
+ * "Scale") */
+PORT_SETTING(ui_scale,
+    .name = "ui_scale", .value = "100",
+    .note = "the interface's size, 75 to 150 in parts\n"
+            "of 100",
+    .read = PORT_READ_NUMBER, .least = 75, .most = 150,
+    .is = "a number from 75 to 150")
+
+/* how much of each side of the picture a TV may crop, in parts of 100,
+ * kept clear past the margin (the safe frame) */
+PORT_SETTING(safe_area,
+    .name = "safe_area", .value = "0",
+    .note = "parts of 100 of each edge a TV crops,\n"
+            "kept clear: 0 to 10",
+    .read = PORT_READ_NUMBER, .least = 0, .most = 10,
+    .is = "a number from 0 to 10")
+
+/* PORT_UI_HUD_...: the fight's marks in the middle 16:9 of a wider
+ * picture, or at its edges (the owner's to choose; 16:9 until then) */
+PORT_SETTING(hud_width,
+    .name = "hud_width", .value = "16:9",
+    .note = "16:9 or full: on a picture wider than\n"
+            "16:9, the fight's marks in its middle\n"
+            "16:9 or at its edges",
+    .read = PORT_READ_WORDS, .words = {"16:9", "full"},
+    .is = "16:9 or full")
+
+/* the window's own marks over a fight (the game's own stay) */
+PORT_SETTING(is_hud,
+    .name = "hud", .value = "on",
+    .note = "on or off: the window's marks over a fight")
+
+/* PORT_UI_PROMPTS_...: the buttons the interface shows, those of the pad
+ * last pressed (auto) or one set */
+PORT_SETTING(prompts,
+    .name = "prompts", .value = "auto",
+    .note = "auto, playstation, xbox, nintendo or\n"
+            "keyboard: the buttons the interface\n"
+            "shows; auto shows the pad last pressed",
+    .read = PORT_READ_WORDS,
+    .words = {"auto", "playstation", "xbox", "nintendo", "keyboard"},
+    .is = "auto, playstation, xbox, nintendo or keyboard")
+
 /* ---- the remastered picture ---- */
 
 PORT_SETTINGS_HEADING(

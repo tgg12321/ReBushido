@@ -761,6 +761,18 @@ game's places.
 
 ## 8. The plan
 
+**Built so far.** Chunk 1, the layout core (2026-12-01):
+`src/port/window/ui_layout.c` and `ui_layout.h` (the six frames, the
+two scales as 16.16 fixed point, `port_UiPx`, `port_UiPlace`,
+`port_UiFromGame`), held by `tests/port/ui_layout.c` to the table of 5
+and more; the settings `ui_scale`, `safe_area`, `hud_width` (16:9 as
+built), `hud` and `prompts` in `rebushido.cfg` (not in the settings menu
+until a chunk makes each do something); `port_UiFrameNow` in
+`sdl_window.c`, whose console frame is `port_GetLookArea`'s box, so
+nothing has moved; `--ui-boxes FILE`, which writes each picture's frames
+and every overlay's box (all in the console frame until their chunks);
+and `tools/port_ui_shots.py`.
+
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every
 chunk is proved headless:

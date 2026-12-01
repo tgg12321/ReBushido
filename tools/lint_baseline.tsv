@@ -351,7 +351,7 @@ src/port/window/sdl_window.c	dec	37
 src/port/window/sdl_window.c	extern-c	1
 src/port/window/sdl_window.c	no-return	1
 src/port/window/sdl_window.c	c-types	56
-src/port/window/sdl_window.c	func-comment	27
+src/port/window/sdl_window.c	func-comment	26
 src/port/window/sdl_window.c	includes	1
 src/port/window/sdl_window.c	spelling	1
 src/port/window/sdl_window.h	c-types	3

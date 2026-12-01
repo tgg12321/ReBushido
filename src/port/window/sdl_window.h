@@ -6,6 +6,7 @@
  * sdl_window.c is the window, the sound card and the controllers. */
 
 #include "window.h"
+#include "ui_layout.h"
 
 /* A plan's presses are made as the PC's own input (--inject). */
 enum {
@@ -26,6 +27,10 @@ typedef struct {
     /* ... and for the window's own pixels, which only the build with a
      * graphics card has (docs/PORT.md, "Remastered in the window") */
     const char *tap_window;
+    /* a file for the frames of each picture and the boxes of the window's
+     * own elements laid over it (docs/UI.md, "The plan"), the last
+     * picture's at the end */
+    const char *ui_boxes;
     s32 tap_every;         /* ... every this many blanks */
     const char *tap_audio; /* a file for the samples as they are queued */
     s32 toggle_at;         /* change picture at every this many blanks */
@@ -273,8 +278,11 @@ extern s32 port_WriteWindowStill(
  * what is laid over it (the seek bar, the pages), a PNG at `path`. */
 extern s32 port_WriteWindowShown(const char *path);
 /* Where the game's 4:3 area is in the window, in its pixels: what the
- * pages and the seek bar are placed in. */
+ * pages and the seek bar are placed in (the console frame). */
 extern void port_GetLookArea(PortRect *area);
+/* This picture's frames of the interface (ui_layout.h; docs/UI.md, "The
+ * layout system"). */
+extern void port_UiFrameNow(PortUiFrame *ui);
 /* A point of the mouse's (SDL's, in the window's own units) in the
  * window's pixels. */
 extern void port_MouseToPixels(s32 *x, s32 *y);

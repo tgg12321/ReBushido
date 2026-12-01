@@ -124,3 +124,4 @@ outside  src/port/window/choices.c   the settings menu's choices
 outside  src/port/window/settext.c   rebushido.cfg changed a line at a time
 outside  src/port/window/cpus.c       which processors the step prefers
 outside  src/port/window/theatre_path.c the replay theatre's camera path and seek bar, as arithmetic
+outside  src/port/window/ui_layout.c   the interface's frames, scale and anchors (docs/UI.md)
