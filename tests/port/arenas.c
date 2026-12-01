@@ -122,6 +122,10 @@ static void test_Make(MadeArena *made, const char *key, const char *text) {
         made->bytes[length + i] = 0;
     }
     made->bytes[length] = 6; /* the header's count of sections */
+    /* each section, and the end, where the header ends: all empty */
+    for (i = 1; i < GROUND_BYTES / 4; i++) {
+        made->bytes[length + i * 4] = GROUND_BYTES;
+    }
     made->size = length + GROUND_BYTES;
 }
 
@@ -131,6 +135,24 @@ static s32 test_Parse(const char *text, PortArena *arena, char *problem) {
     test_Make(&made, "test", text);
     test_Copy(arena->key, "test", 5);
     return port_ArenaParse(made.bytes, made.size, arena, problem, 160);
+}
+
+/* A ground whose header's places are wrong is refused, and said. */
+static void test_BrokenGround(void) {
+    static MadeArena made;
+    PortArena arena;
+    char problem[160];
+    u32 ground;
+
+    test_Make(&made, "test", "RBARENA 1\nstart1 = 0 0 0 4000 0 0\n");
+    CHECK(port_ArenaParse(made.bytes, made.size, &arena, problem, 160));
+    ground = made.size - GROUND_BYTES;
+    test_Copy(arena.key, "test", 5);
+    made.bytes[ground + 8] = 2; /* section 2 before section 1 */
+    CHECK(!port_ArenaParse(made.bytes, made.size, &arena, problem, 160));
+    made.bytes[ground + 8] = GROUND_BYTES;
+    made.bytes[ground + 28] = GROUND_BYTES + 4; /* the end past the ground */
+    CHECK(!port_ArenaParse(made.bytes, made.size, &arena, problem, 160));
 }
 
 static void test_Wrong(const char *text, const char *why) {
@@ -290,6 +312,7 @@ static void test_Answers(void) {
 
         CHECK(port_ArenaGroundSector(HOST_SECTOR, data));
         CHECK_EQ(data[0], 6);
+        CHECK_EQ(data[4], GROUND_BYTES);
         CHECK_EQ(data[GROUND_BYTES], 0);
         CHECK(port_ArenaGroundSector(HOST_SECTOR + 86, data));
         CHECK(!port_ArenaGroundSector(HOST_SECTOR + 87, data));
@@ -404,5 +427,6 @@ void test_Main(void) {
     }
     g_stage_hooks[STAGE_BUS_STOP].init = test_Nothing;
     test_File();
+    test_BrokenGround();
     test_Answers();
 }

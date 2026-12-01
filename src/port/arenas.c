@@ -64,7 +64,8 @@
 #define CHAIN_HEAD_WORDS 3
 #define CHAIN_CORNERS_MIN 2
 /* the ground's header, at the least: its count and seven offsets */
-#define GROUND_HEADER_BYTES (8 * 4)
+#define GROUND_WORD 4
+#define GROUND_HEADER_BYTES (8 * GROUND_WORD)
 #define BYTE_BITS 8
 
 static struct {
@@ -541,12 +542,33 @@ s32 port_ArenaParse(
                        (ground[2] << (2 * BYTE_BITS)) |
                        ((u32)ground[3] << (3 * BYTE_BITS));
 
+        u32 last = GROUND_HEADER_BYTES;
+
         if (sections != GROUND_SECTIONS_PLAIN) {
             port_ArenaSay(problem, room,
                           "its ground has %u sections, not six: an arena "
                           "has no areas or props",
                           sections);
             return FALSE;
+        }
+        /* each section's place and the end (docs/formats/GROUND.md, "The
+         * header"): on a word, after the one before, inside the ground */
+        for (i = 1; i <= GROUND_SECTIONS_PLAIN + 1; i++) {
+            const u8 *word = ground + i * GROUND_WORD;
+            u32 place = word[0] | (word[1] << BYTE_BITS) |
+                        (word[2] << (2 * BYTE_BITS)) |
+                        ((u32)word[3] << (3 * BYTE_BITS));
+
+            if (place < last || place > arena->ground_bytes ||
+                (place & (GROUND_WORD - 1)) != 0) {
+                port_ArenaSay(problem, room,
+                              "its ground's header is broken: section %d's "
+                              "place, %u, is off a word, before the one "
+                              "ahead of it or past the ground's %u bytes",
+                              i, place, arena->ground_bytes);
+                return FALSE;
+            }
+            last = place;
         }
     }
     if (!(arena->has_starts & 1)) {
