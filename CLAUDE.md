@@ -65,8 +65,9 @@ planned in [docs/ROADMAP.md](docs/ROADMAP.md)).
 - Port stage one is done: every function that is assembly has C beside
   it under `RB_PORT`. After a change to that C, to `src/port/gte.c` or to
   `tests/play/probe/*.h`: `wsl bash tools/build.sh playtest gte_model`,
-  then copy the new numbers into `AGREED` of
-  `tests/port/{gte,asm,render}_vectors.py`.
+  which, when it passes, writes the new numbers into
+  `tests/port/agreed.txt` itself (`tools/port_agreed.py`); commit that
+  file, never edit it by hand.
 - `wsl bash tools/build.sh port` builds the native port into
   `build/port/`; it runs as `build/port/rebushido --image <.cue>` and is
   held to the emulator by the play test `port_game`.
