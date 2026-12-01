@@ -13,6 +13,9 @@
 #include "port_text.h"
 #include "bb2.h"
 
+/* a version's numbers are written in tens */
+#define DECIMAL 10
+
 #define MODS_MAX 64
 /* how many mods the settings can leave out (port_ModsLeaveOut) */
 #define LEFT_OUT_MAX 8
@@ -202,17 +205,17 @@ static const char *port_ModsTakeLine(
  * same or newer (port_mods.h). */
 s32 port_ModCompareVersions(const char *one, const char *two) {
     while (*one != TEXT_END || *two != TEXT_END) {
-        s32 a = 0;
-        s32 b = 0;
+        s32 mine = 0;
+        s32 theirs = 0;
 
         while (*one >= '0' && *one <= '9') {
-            a = a * 10 + (*one++ - '0');
+            mine = mine * DECIMAL + (*one++ - '0');
         }
         while (*two >= '0' && *two <= '9') {
-            b = b * 10 + (*two++ - '0');
+            theirs = theirs * DECIMAL + (*two++ - '0');
         }
-        if (a != b) {
-            return a < b ? -1 : 1;
+        if (mine != theirs) {
+            return mine < theirs ? -1 : 1;
         }
         if (*one == '.') {
             one++;
