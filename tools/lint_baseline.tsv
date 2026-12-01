@@ -344,7 +344,6 @@ src/port/window/sdl_theatre.c	extern-c	2
 src/port/window/sdl_theatre.c	c-types	6
 src/port/window/sdl_theatre.c	func-comment	12
 src/port/window/sdl_theatre.c	includes	1
-src/port/window/sdl_theatre.c	spelling	1
 src/port/window/sdl_window.c	names	1
 src/port/window/sdl_window.c	hex	1
 src/port/window/sdl_window.c	dec	37

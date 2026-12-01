@@ -29,6 +29,9 @@
 #include "port_theatre.h"
 #include "shared.h"
 #include "sdl_window.h"
+#include "ui_draw.h"
+#include "ui_layout.h"
+#include "ui_style.h"
 #include "theatre_path.h"
 
 /* the inputs the game has taken (port_platform.h, which a file of the
@@ -77,28 +80,24 @@ extern s32 port_LinkIsUp(void);
 /* the camera's path as --theatre-path words: a key's nine numbers */
 #define KEY_WORD_BYTES 120
 #define PATH_WORD_BYTES (PORT_PATH_KEYS * KEY_WORD_BYTES)
-/* The seek bar, in the game's 640 by 240 (menu.h, PORT_LOOK_GAME_W): a
- * strip of the game's panel across the bottom, the time on show at the
+/* The seek bar along the foot of the hud frame (docs/UI.md, 7.9): a
+ * strip of the interface's look, the time on show at the
  * left of its track and the replay's length at the right; the track's
  * line and the part played, the clip's marks and the camera's keys on
  * it, and the frame on show. Shown with the HUD, and for a while after
  * the mouse moves; the mouse's press on it seeks, a drag along it too. */
-#define BAR_X PORT_LOOK_PANEL_X
-#define BAR_W PORT_LOOK_PANEL_W
-#define BAR_Y 205
-#define BAR_H 26
-#define TRACK_X (BAR_X + 60)
-#define TRACK_W (BAR_W - 120)
-#define TRACK_Y 217
-#define TRACK_LINE 2
-#define TRACK_TEXT_GAP 7
-#define TEXT_BASE 221
-#define HEAD_W 4
-#define HEAD_UP 6
-#define MARK_UP 5
-#define KEY_W 5
-#define KEY_DOWN 3
-#define KEY_H 4
+/* in reference pixels of the hud frame (ui_layout.h): the strip's height,
+ * the track's room in from its ends, its line, the times' gap from it, the
+ * frame on show's head, the clip's ends and the keys' triangles */
+#define BAR_UI_H 60
+#define BAR_UI_TRACK_IN 130
+#define BAR_UI_LINE 3
+#define BAR_UI_TEXT_GAP 18
+#define BAR_UI_HEAD_W 8
+#define BAR_UI_HEAD_UP 14
+#define BAR_UI_MARK_UP 12
+#define BAR_UI_KEY 12
+#define BAR_UI_KEY_DOWN 4
 #define BAR_MOUSE_MS 2500
 
 enum {
@@ -727,24 +726,24 @@ typedef struct {
 } TheatreBarPlace;
 
 static void port_TheatreBarPlace(TheatreBarPlace *place) {
-    PortRect *area = &place->area;
+    PortUiFrame ui;
+    const PortRect *hud;
+    s32 inset;
 
-    port_GetLookArea(area);
-    place->band.x = area->x + BAR_X * area->w / PORT_LOOK_GAME_W;
-    place->band.w =
-        area->x + (BAR_X + BAR_W) * area->w / PORT_LOOK_GAME_W - place->band.x;
-    place->band.y = area->y + BAR_Y * area->h / PORT_LOOK_GAME_H;
-    place->band.h =
-        area->y + (BAR_Y + BAR_H) * area->h / PORT_LOOK_GAME_H - place->band.y;
-    place->track.x = area->x + TRACK_X * area->w / PORT_LOOK_GAME_W;
-    place->track.w =
-        area->x + (TRACK_X + TRACK_W) * area->w / PORT_LOOK_GAME_W -
-        place->track.x;
-    place->track.y = area->y + TRACK_Y * area->h / PORT_LOOK_GAME_H;
-    place->track.h = TRACK_LINE * area->h / PORT_LOOK_GAME_H;
-    if (place->track.h < 1) {
-        place->track.h = 1;
-    }
+    port_GetLookArea(&place->area);
+    port_UiFrameNow(&ui);
+    hud = &ui.frame[PORT_UI_HUD];
+    /* a strip along the hud frame's foot, as wide as it (docs/UI.md,
+     * 7.9), the times inside its ends and the track between them */
+    place->band.x = hud->x;
+    place->band.w = hud->w;
+    place->band.h = port_UiPx(&ui, PORT_UI_HUD, BAR_UI_H);
+    place->band.y = hud->y + hud->h - place->band.h;
+    inset = port_UiPx(&ui, PORT_UI_HUD, BAR_UI_TRACK_IN);
+    place->track.x = place->band.x + inset;
+    place->track.w = place->band.w - 2 * inset;
+    place->track.y = place->band.y + place->band.h / 2;
+    place->track.h = port_UiPx(&ui, PORT_UI_HUD, BAR_UI_LINE);
 }
 
 /* Whether the bar is shown: in a replay of the theatre's (not a film's
@@ -810,11 +809,15 @@ void port_TheatreDrawBar(void) {
     PortReplayStatus status;
     TheatreBarPlace place;
     PortLook *look = &g_theatre.bar;
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    PortRect strip;
     char words[32];
     u32 need;
     s32 left;
-    s32 top;
+    s32 middle;
     s32 line;
+    s32 baseline;
     s32 x;
     s32 i;
 
@@ -823,7 +826,7 @@ void port_TheatreDrawBar(void) {
     }
     port_GetReplayStatus(&status);
     port_TheatreBarPlace(&place);
-    if (place.area.w <= 0 || place.area.h <= 0 || status.frames == 0) {
+    if (place.band.w <= 0 || place.band.h <= 0 || status.frames == 0) {
         return;
     }
     if (!look->font_ok) {
@@ -832,9 +835,8 @@ void port_TheatreDrawBar(void) {
             return;
         }
     }
-    /* a page of the game's look the size of its area, of which only the
-     * bar's strip is cleared, drawn and laid over the picture */
-    need = (u32)(place.area.w * place.area.h);
+    /* the strip's own pixels, the window's size */
+    need = (u32)(place.band.w * place.band.h);
     if (need > look->room) {
         free(look->pixels);
         look->pixels = malloc((size_t)need * sizeof(u32));
@@ -843,22 +845,26 @@ void port_TheatreDrawBar(void) {
     if (look->pixels == NULL) {
         return;
     }
-    look->area_w = place.area.w;
-    look->area_h = place.area.h;
-    top = place.band.y - place.area.y;
-    memset(look->pixels + top * look->area_w, 0,
-           (size_t)(look->area_w * place.band.h) * sizeof(u32));
-    /* the game's panel, and the track's line on it */
-    port_LookBox(look, BAR_X, BAR_Y, BAR_W, BAR_H, PORT_LOOK_PANEL);
-    left = place.track.x - place.area.x;
+    port_UiFrameNow(&ui);
+    canvas.pixels = look->pixels;
+    canvas.w = place.band.w;
+    canvas.h = place.band.h;
+    canvas.ui = &ui;
+    canvas.frame = PORT_UI_HUD;
+    port_UiClear(&canvas);
+    strip.x = 0;
+    strip.y = 0;
+    strip.w = canvas.w;
+    strip.h = canvas.h;
+    port_UiPanel(&canvas, &strip, PORT_UI_PANEL_STRIP);
+    left = place.track.x - place.band.x;
     line = place.track.h;
-    top = place.track.y - place.area.y;
-    port_FillRect(look->pixels, look->area_w, look->area_h, left,
-                  top - line / 2, place.track.w, line, PORT_LOOK_OFF);
-    /* the part played, in the rows' gold */
+    middle = place.track.y - place.band.y;
+    port_UiFill(
+        &canvas, left, middle - line / 2, place.track.w, line, PORT_UI_DIM);
+    /* the part played, in gold */
     x = port_BarXOf(status.frame, left, place.track.w, status.frames);
-    port_FillRect(look->pixels, look->area_w, look->area_h, left,
-                  top - line / 2, x - left, line, PORT_LOOK_ROW);
+    port_UiFill(&canvas, left, middle - line / 2, x - left, line, PORT_UI_GOLD);
     /* the clip's frames marked, brighter and thicker, its ends in white */
     if (g_theatre.has_in || g_theatre.has_out) {
         u32 from = g_theatre.has_in ? g_theatre.mark_in : 0;
@@ -867,66 +873,60 @@ void port_TheatreDrawBar(void) {
             from < to ? from : to, left, place.track.w, status.frames);
         s32 b = port_BarXOf(
             from < to ? to : from, left, place.track.w, status.frames);
-        s32 up = MARK_UP * look->area_h / PORT_LOOK_GAME_H;
+        s32 up = port_UiCanvasPx(&canvas, BAR_UI_MARK_UP);
 
-        port_FillRect(
-            look->pixels, look->area_w, look->area_h, a,
-            top - line / 2 - line / 2, b - a + 1, line + line, PORT_LOOK_GOLD);
+        port_UiFill(
+            &canvas, a, middle - line, b - a + 1, 2 * line, PORT_UI_CURSOR);
         if (g_theatre.has_in) {
-            port_FillRect(look->pixels, look->area_w, look->area_h, a, top - up,
-                          line > 1 ? line / 2 + 1 : 1, 2 * up, PORT_LOOK_WHITE);
+            port_UiFill(&canvas, a, middle - up, line, 2 * up, PORT_UI_WHITE);
         }
         if (g_theatre.has_out) {
-            port_FillRect(look->pixels, look->area_w, look->area_h, b, top - up,
-                          line > 1 ? line / 2 + 1 : 1, 2 * up, PORT_LOOK_WHITE);
+            port_UiFill(&canvas, b, middle - up, line, 2 * up, PORT_UI_WHITE);
         }
     }
-    /* the camera's keys, in green under the track */
+    /* the camera's keys, small paper triangles under the track */
     for (i = 0; i < g_theatre.path.count; i++) {
         s32 kx = port_BarXOf(
             g_theatre.path.keys[i].frame, left, place.track.w, status.frames);
-        s32 w = KEY_W * look->area_w / PORT_LOOK_GAME_W;
+        s32 size = port_UiCanvasPx(&canvas, BAR_UI_KEY);
 
-        w = w < 2 ? 2 : w;
-        port_FillRect(look->pixels, look->area_w, look->area_h, kx - w / 2,
-                      top + KEY_DOWN * look->area_h / PORT_LOOK_GAME_H, w,
-                      KEY_H * look->area_h / PORT_LOOK_GAME_H + 1,
-                      port_TheatreFollows() ? PORT_LOOK_GOOD : PORT_LOOK_GREY);
+        port_UiChevron(
+            &canvas, kx,
+            middle + line + port_UiCanvasPx(&canvas, BAR_UI_KEY_DOWN), size,
+            port_TheatreFollows() ? PORT_UI_WHITE : PORT_UI_DIM);
     }
     /* where the mouse would seek to */
     if (!g_theatre.bar_held &&
         port_TheatreOnBar(g_theatre.mouse_x, g_theatre.mouse_y)) {
-        s32 mx = g_theatre.mouse_x - place.area.x;
-        s32 up = HEAD_UP * look->area_h / PORT_LOOK_GAME_H;
+        s32 mx = g_theatre.mouse_x - place.band.x;
+        s32 up = port_UiCanvasPx(&canvas, BAR_UI_HEAD_UP);
 
         if (mx >= left && mx <= left + place.track.w) {
-            port_FillRect(
-                look->pixels, look->area_w, look->area_h, mx, top - up,
-                line > 1 ? line / 2 : 1, 2 * up, PORT_LOOK_GREY);
+            port_UiFill(&canvas, mx, middle - up, line, 2 * up, PORT_UI_GRAY);
         }
     }
     /* the frame on show: the cursor's yellow, glowing as the game's */
     {
-        s32 w = HEAD_W * look->area_w / PORT_LOOK_GAME_W;
-        s32 up = HEAD_UP * look->area_h / PORT_LOOK_GAME_H;
+        s32 w = port_UiCanvasPx(&canvas, BAR_UI_HEAD_W);
+        s32 up = port_UiCanvasPx(&canvas, BAR_UI_HEAD_UP);
 
-        w = w < 2 ? 2 : w;
-        port_FillRect(
-            look->pixels, look->area_w, look->area_h, x - w / 2, top - up, w,
-            2 * up, port_LookPulse((s32)(SDL_GetTicks() / BLANK_MS / 2)));
+        port_UiFill(&canvas, x - w / 2, middle - up, w, 2 * up,
+                    port_LookPulse((s32)(SDL_GetTicks() / BLANK_MS / 2)));
     }
     /* the time on show and the replay's length either side */
+    baseline = middle + port_UiTextAscent(&canvas, PORT_UI_TYPE_SMALL) / 2;
     port_TheatreClock(status.frame, words, sizeof(words));
-    port_LookText(
-        look, TRACK_X - TRACK_TEXT_GAP, TEXT_BASE, PORT_LOOK_SIZE_NOTE,
-        PORT_FACE_BOLD, words, PORT_LOOK_WHITE, PORT_LOOK_RIGHT);
+    port_UiText(&canvas,
+                left - port_UiCanvasPx(&canvas, BAR_UI_TEXT_GAP) -
+                    port_UiTextWidth(&canvas, words, PORT_UI_TYPE_SMALL),
+                baseline, words, PORT_UI_TYPE_SMALL, PORT_UI_WHITE);
     port_TheatreClock(status.frames, words, sizeof(words));
-    port_LookText(look, TRACK_X + TRACK_W + TRACK_TEXT_GAP, TEXT_BASE,
-                  PORT_LOOK_SIZE_NOTE, PORT_FACE_TEXT, words, PORT_LOOK_GREY,
-                  PORT_LOOK_LEFT);
-    top = place.band.y - place.area.y;
-    port_LayPixels(look->pixels + top * look->area_w, look->area_w,
-                   place.band.h, place.area.x, place.band.y);
+    port_UiText(
+        &canvas,
+        left + place.track.w + port_UiCanvasPx(&canvas, BAR_UI_TEXT_GAP),
+        baseline, words, PORT_UI_TYPE_SMALL, PORT_UI_GRAY);
+    port_LayPixels(
+        look->pixels, place.band.w, place.band.h, place.band.x, place.band.y);
 }
 
 /* ---- the keys, the mouse and the sticks ---- */

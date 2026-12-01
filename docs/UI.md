@@ -820,6 +820,15 @@ in a strip; a wait, a resync, a leaving or a replay's line is one line
 of words in the same strip, in `WARN`. Still to do: the delay and
 rollback while Select is held, the toasts (`ui_toast.c`).
 
+Chunk 7, the theatre's bar (2026-12-01): a strip along the foot of
+`hud`, as wide as it, drawn in its own pixels of the window's size: the
+time on show and the length either side of the track, the part played
+in gold, the clip in the cursor's yellow with white ends, the camera's
+keys as small triangles under it, the frame on show pulsing.
+`tools/port_theatre.py` passes whole (its `bar` case reads the new
+place from the log). Still to do: the prompt bar in the strip, photo
+mode's own prompts.
+
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every
 chunk is proved headless:
