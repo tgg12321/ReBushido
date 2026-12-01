@@ -54,13 +54,13 @@ state    src/port/tournament.c    a local tournament: its setup, its bracket, th
 state    src/port/training.c      the training mode: its fight, the dummy's place in its slot, the freeze, the presses shown
 state    src/port/stream.c      the movie's ring of sectors
 state    src/port/stub.c        the counts of what the port does not do yet
-state    src/port/xa.c          the XA reader and its buffer
 
 # ... and of it the memory no primitive is in
 bulk     src/port/card.c        the memory cards' images and the BIOS's card calls
 bulk     src/port/mdec.c        the movie's decoder
 bulk     src/port/raster.c      the GPU and its video memory
 bulk     src/port/spu.c         the sound chip and its memory
+bulk     src/port/xa.c          the XA reader and its samples: numbers, no pointer
 
 # the picture, the output, the program and the host
 outside  src/port/crash.c       the crash report
