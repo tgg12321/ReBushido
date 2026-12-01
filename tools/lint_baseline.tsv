@@ -389,6 +389,7 @@ src/port/window/training_page.c	dec	10
 src/port/window/training_page.c	c-types	1
 src/port/window/training_page.c	func-comment	3
 src/port/window/training_page.c	includes	1
+src/port/window/ui_draw.c	includes	1
 src/port/window/update.c	hex	3
 src/port/window/update.c	dec	41
 src/port/window/update.c	lower-hex	3

@@ -773,6 +773,21 @@ nothing has moved; `--ui-boxes FILE`, which writes each picture's frames
 and every overlay's box (all in the console frame until their chunks);
 and `tools/port_ui_shots.py`.
 
+Chunk 2, style and drawing (2026-12-01): `ui_style.h` (the colours,
+the ramp, the panel's and the focus's measures, the buttons'
+colours); `ui_draw.c` (`port_UiText` by the ramp with its shadow and
+the HUD's edge, `port_UiPanel`, `port_UiRule`, `port_UiFocus`,
+`port_UiGlyph`, `port_UiPrompts`); the buttons of each set and the
+set shown (`port_UiPromptSet`, `port_UiGlyphOf` in `ui_layout.c`,
+held by `tests/port/ui_layout.c`); the last device pressed, told from
+SDL's controller types at the top of the event reader, whatever takes
+the event; and `--ui-test-page`, every piece over the game in the page
+frame (`port_ui_shots.py test_page`). The buttons are drawn as shapes
+from their distance to each pixel, at the window's own size, rather
+than from an atlas at four sizes: no tool or table to keep, and sharp
+at every size. Back is the game's Triangle on PlayStation and the
+right face button on the others (one table in `ui_layout.c`).
+
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every
 chunk is proved headless:

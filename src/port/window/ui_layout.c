@@ -4,6 +4,8 @@
  * hand. */
 #include "common.h"
 #include "ui_layout.h"
+#include "ui_style.h"
+#include "psxsdk/libetc.h"
 #include "bb2.h"
 
 /* 16.16 fixed point: a half, for rounding, and the shift. */
@@ -170,4 +172,93 @@ const char *port_UiAnchorName(s32 anchor) {
     return anchor >= 0 && anchor < PORT_UI_ANCHORS
                ? g_port_ui_anchor_names[anchor]
                : "?";
+}
+
+/* ---- the buttons a prompt shows (docs/UI.md, "Button prompts") ---- */
+
+s32 port_UiPromptSet(s32 prompts, s32 device) {
+    if (prompts != PORT_UI_PROMPTS_AUTO) {
+        return prompts;
+    }
+    switch (device) {
+    case PORT_UI_DEVICE_KEYBOARD:
+        return PORT_UI_PROMPTS_KEYBOARD;
+    case PORT_UI_DEVICE_PLAYSTATION:
+        return PORT_UI_PROMPTS_PLAYSTATION;
+    case PORT_UI_DEVICE_NINTENDO:
+        return PORT_UI_PROMPTS_NINTENDO;
+    default:
+        return PORT_UI_PROMPTS_XBOX;
+    }
+}
+
+/* Each set's button for each action, in PORT_UI_ACT_ order: the face
+ * buttons by place (confirm the bottom one, the alternate the left), so
+ * that Nintendo's confirm is its B. The game's back is Triangle; on the
+ * others the right one, which the window's pages take as back too. */
+typedef struct {
+    u8 shape;
+    const char *label;
+    u32 color;
+} PortUiGlyphRow;
+
+static const PortUiGlyphRow
+    g_port_ui_glyphs[PORT_UI_PROMPTS_KEYBOARD][PORT_UI_ACTIONS] = {
+        /* (auto: never asked for) */
+        {{0, "", 0}},
+        {{PORT_UI_SHAPE_CROSS, "", PORT_UI_PS_CROSS},
+         {PORT_UI_SHAPE_TRIANGLE, "", PORT_UI_PS_TRIANGLE},
+         {PORT_UI_SHAPE_SQUARE, "", PORT_UI_PS_SQUARE},
+         {PORT_UI_SHAPE_PILL, "Select", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "Start", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "L1", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "R1", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "L2", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "R2", PORT_UI_GRAY}},
+        {{PORT_UI_SHAPE_LETTER, "A", PORT_UI_XBOX_A},
+         {PORT_UI_SHAPE_LETTER, "B", PORT_UI_XBOX_B},
+         {PORT_UI_SHAPE_LETTER, "X", PORT_UI_XBOX_X},
+         {PORT_UI_SHAPE_PILL, "View", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "Menu", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "LB", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "RB", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "LT", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "RT", PORT_UI_GRAY}},
+        {{PORT_UI_SHAPE_LETTER, "B", PORT_UI_NINTENDO},
+         {PORT_UI_SHAPE_LETTER, "A", PORT_UI_NINTENDO},
+         {PORT_UI_SHAPE_LETTER, "Y", PORT_UI_NINTENDO},
+         {PORT_UI_SHAPE_PILL, "-", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "+", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "L", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "R", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "ZL", PORT_UI_GRAY},
+         {PORT_UI_SHAPE_PILL, "ZR", PORT_UI_GRAY}},
+};
+
+/* The pad's button each action is, on PlayStation (a key's binding is
+ * found by it), and on the others, where back is the right face button. */
+static const u32 g_port_ui_buttons[PORT_UI_ACTIONS] = {
+    PADRdown, PADRup, PADRleft, PADselect, PADstart,
+    PADL1,    PADR1,  PADL2,    PADR2};
+
+/* An action's button in a set (ui_layout.h). */
+void port_UiGlyphOf(s32 set, s32 action, PortUiGlyph *out) {
+    if (action < 0 || action >= PORT_UI_ACTIONS) {
+        action = PORT_UI_ACT_CONFIRM;
+    }
+    out->button = g_port_ui_buttons[action];
+    if (set == PORT_UI_PROMPTS_KEYBOARD || set <= PORT_UI_PROMPTS_AUTO ||
+        set > PORT_UI_PROMPTS_KEYBOARD) {
+        /* a key: its name is the binding's (ui_draw.c) */
+        out->shape = PORT_UI_SHAPE_KEYCAP;
+        out->label = "";
+        out->color = PORT_UI_WHITE;
+        return;
+    }
+    out->shape = g_port_ui_glyphs[set][action].shape;
+    out->label = g_port_ui_glyphs[set][action].label;
+    out->color = g_port_ui_glyphs[set][action].color;
+    if (set != PORT_UI_PROMPTS_PLAYSTATION && action == PORT_UI_ACT_BACK) {
+        out->button = PADRright;
+    }
 }

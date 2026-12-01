@@ -69,7 +69,9 @@
 #include "port_theatre.h"
 #include "port_top_menu.h"
 #include "shared.h"
+#include "ui_draw.h"
 #include "ui_layout.h"
+#include "ui_style.h"
 #include "portmap.h"
 #include "sdl_window.h"
 #include "update.h"
@@ -2650,8 +2652,11 @@ static u32 g_port_kept_given;
 
 /* `drawn`: the maker's count of its drawings, or NULL where it keeps none
  * (a small canvas, given at every picture). */
-static void port_DrawOverlay(PortOverlay *overlay, PortOverlayPixels make,
-                             const u32 *drawn, const char *name) {
+/* As port_DrawOverlay, the element noted as laid in `frame` at
+ * `anchor` (its box is still the maker's, from the console frame). */
+static void port_DrawOverlayIn(
+    PortOverlay *overlay, PortOverlayPixels make, const u32 *drawn,
+    const char *name, s32 frame, s32 anchor) {
     const u32 *pixels;
     PortRect area;
     PortRect box;
@@ -2673,7 +2678,7 @@ static void port_DrawOverlay(PortOverlay *overlay, PortOverlayPixels make,
     where.h = box.h;
     /* the console frame's, every one, until each element is anchored
      * to its own frame (docs/UI.md, "The plan") */
-    port_UiNoteBox(name, PORT_UI_CONSOLE, PORT_UI_TOP_LEFT, &where);
+    port_UiNoteBox(name, frame, anchor, &where);
     pixels_w = box.w;
     pixels_h = box.h;
     if (make == port_TrainingPixels) {
@@ -2725,6 +2730,202 @@ static void port_DrawOverlay(PortOverlay *overlay, PortOverlayPixels make,
         overlay->given = drawn != NULL ? *drawn : 0;
     }
     SDL_RenderCopy(g_port_renderer, overlay->texture, NULL, &where);
+}
+
+static void port_DrawOverlay(PortOverlay *overlay, PortOverlayPixels make,
+                             const u32 *drawn, const char *name) {
+    port_DrawOverlayIn(
+        overlay, make, drawn, name, PORT_UI_CONSOLE, PORT_UI_TOP_LEFT);
+}
+
+/* ---- the interface's test page (--ui-test-page; docs/UI.md, "The
+ * plan", chunk 2): every piece of the one look at the window's size, in
+ * the page frame ---- */
+
+static PortOverlay g_port_ui_test_overlay;
+static u32 *g_port_ui_test_pixels;
+static s32 g_port_ui_test_room;
+static u32 g_port_ui_test_drawn;
+/* what it was last drawn for: the page's size, the scale, the set */
+static PortRect g_port_ui_test_box;
+static s32 g_port_ui_test_scale;
+static s32 g_port_ui_test_set = -1;
+
+/* The device last pressed (PORT_UI_DEVICE_...), whose buttons the
+ * prompts show where `prompts = auto`. */
+static s32 g_port_ui_device = PORT_UI_DEVICE_KEYBOARD;
+
+/* The set of buttons the prompts show now (ui_layout.h). */
+s32 port_UiPromptSetNow(void) {
+    return port_UiPromptSet(g_port_settings.prompts, g_port_ui_device);
+}
+
+/* The kind of device an event is of, where it is a press. */
+static void port_UiNoteEvent(const SDL_Event *event) {
+    SDL_GameController *controller = NULL;
+
+    if (event->type == SDL_KEYDOWN) {
+        g_port_ui_device = PORT_UI_DEVICE_KEYBOARD;
+        return;
+    }
+    if (event->type == SDL_CONTROLLERBUTTONDOWN) {
+        controller = SDL_GameControllerFromInstanceID(event->cbutton.which);
+    } else if (event->type == SDL_CONTROLLERAXISMOTION &&
+               (event->caxis.value > PORT_UI_AXIS_PRESS ||
+                event->caxis.value < -PORT_UI_AXIS_PRESS)) {
+        controller = SDL_GameControllerFromInstanceID(event->caxis.which);
+    }
+    if (controller == NULL) {
+        return;
+    }
+    switch (SDL_GameControllerGetType(controller)) {
+    case SDL_CONTROLLER_TYPE_PS3:
+    case SDL_CONTROLLER_TYPE_PS4:
+    case SDL_CONTROLLER_TYPE_PS5:
+        g_port_ui_device = PORT_UI_DEVICE_PLAYSTATION;
+        break;
+    case SDL_CONTROLLER_TYPE_XBOX360:
+    case SDL_CONTROLLER_TYPE_XBOXONE:
+        g_port_ui_device = PORT_UI_DEVICE_XBOX;
+        break;
+    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+        g_port_ui_device = PORT_UI_DEVICE_NINTENDO;
+        break;
+    default:
+        g_port_ui_device = PORT_UI_DEVICE_OTHER;
+        break;
+    }
+}
+
+const char *port_UiKeyFor(u32 button) {
+    const PortBinding *binding =
+        port_FindBinding(&g_port_settings, TRUE, 0, button);
+
+    return binding != NULL ? port_KeyName(binding->code) : NULL;
+}
+
+/* The test page's measures, in reference pixels: its margin, the lead
+ * between lines, the focus row's reach about its line, the rule's gap
+ * under the title, a bar of prompts' height. */
+#define TEST_PAGE_PAD 56
+#define TEST_PAGE_LEAD 14
+#define TEST_PAGE_ROW_OUT 16
+#define TEST_PAGE_ROW_ABOVE 8
+#define TEST_PAGE_ROW_MORE 18
+#define TEST_PAGE_RULE_BELOW 12
+#define TEST_PAGE_BAR 44
+
+/* The test page's lines: one of each style of the ramp, a row under
+ * the cursor, a rule, and the four sets' prompts. */
+static void port_UiDrawTestPage(PortUiCanvas *canvas, s32 set) {
+    static const PortUiPrompt g_prompts[] = {
+        {PORT_UI_ACT_CONFIRM, "Choose"},
+        {PORT_UI_ACT_BACK, "Back"},
+        {PORT_UI_ACT_ALTERNATE, "Default"},
+        {PORT_UI_ACT_MORE, "More"},
+        {PORT_UI_ACT_R2, "Target"}};
+    static const char * const g_lines[] = {
+        "Display: the interface",
+        "Title: Kannuki takes the fight",
+        "Heading: the window",
+        "Body: a row of a menu",
+        "Text: a description, a paragraph",
+        "Small: a note, a toast",
+        "1P  HUD: a name over the scene"};
+    PortRect whole = {0, 0, canvas->w, canvas->h};
+    PortRect row;
+    PortRect bar;
+    s32 pad = port_UiCanvasPx(canvas, TEST_PAGE_PAD);
+    s32 y = pad;
+    s32 type;
+    s32 sets;
+
+    port_UiClear(canvas);
+    port_UiPanel(canvas, &whole, PORT_UI_PANEL_PAGE);
+    for (type = 0; type < PORT_UI_TYPES; type++) {
+        y += port_UiTextAscent(canvas, type) +
+             port_UiCanvasPx(canvas, TEST_PAGE_LEAD);
+        if (type == PORT_UI_TYPE_BODY) {
+            row.x = pad - port_UiCanvasPx(canvas, TEST_PAGE_ROW_OUT);
+            row.y = y - port_UiTextAscent(canvas, type) -
+                    port_UiCanvasPx(canvas, TEST_PAGE_ROW_ABOVE);
+            row.w = canvas->w - 2 * row.x;
+            row.h = port_UiTextAscent(canvas, type) +
+                    port_UiCanvasPx(canvas, TEST_PAGE_ROW_MORE);
+            port_UiFocus(canvas, &row);
+        }
+        port_UiText(canvas, pad, y, g_lines[type], type,
+                    type == PORT_UI_TYPE_BODY      ? PORT_UI_CURSOR
+                    : type <= PORT_UI_TYPE_HEADING ? PORT_UI_WHITE
+                                                   : PORT_UI_GRAY);
+        if (type == PORT_UI_TYPE_DISPLAY) {
+            y += port_UiCanvasPx(canvas, TEST_PAGE_RULE_BELOW);
+            port_UiRule(canvas, pad, canvas->w - pad, y);
+        }
+    }
+    bar.x = pad;
+    bar.w = canvas->w - 2 * pad;
+    bar.h = port_UiCanvasPx(canvas, TEST_PAGE_BAR);
+    for (sets = PORT_UI_PROMPTS_PLAYSTATION; sets <= PORT_UI_PROMPTS_KEYBOARD;
+         sets++) {
+        bar.y = canvas->h - pad -
+                (PORT_UI_PROMPTS_KEYBOARD - sets + 1) * (bar.h + pad / 4);
+        port_UiPrompts(canvas, &bar, g_prompts,
+                       (s32)(sizeof(g_prompts) / sizeof(g_prompts[0])), sets);
+    }
+    (void)set;
+}
+
+/* The test page's pixels, in the page frame (box from the console
+ * frame's corner), drawn again only when the page's size, the scale or
+ * the set changed. */
+static s32 port_UiTestPagePixels(
+    s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    const PortRect *page;
+    s32 set = port_UiPromptSetNow();
+
+    (void)area_w;
+    (void)area_h;
+    port_UiFrameNow(&ui);
+    page = &ui.frame[PORT_UI_PAGE];
+    if (page->w <= 0 || page->h <= 0 || !port_FontStart()) {
+        return FALSE;
+    }
+    if (page->w * page->h > g_port_ui_test_room) {
+        free(g_port_ui_test_pixels);
+        g_port_ui_test_pixels =
+            malloc((size_t)page->w * (size_t)page->h * sizeof(u32));
+        g_port_ui_test_room =
+            g_port_ui_test_pixels != NULL ? page->w * page->h : 0;
+        if (g_port_ui_test_pixels == NULL) {
+            return FALSE;
+        }
+        g_port_ui_test_box.w = 0;
+    }
+    if (page->w != g_port_ui_test_box.w || page->h != g_port_ui_test_box.h ||
+        ui.page_scale != g_port_ui_test_scale || set != g_port_ui_test_set) {
+        canvas.pixels = g_port_ui_test_pixels;
+        canvas.w = page->w;
+        canvas.h = page->h;
+        canvas.ui = &ui;
+        canvas.frame = PORT_UI_PAGE;
+        port_UiDrawTestPage(&canvas, set);
+        g_port_ui_test_box = *page;
+        g_port_ui_test_scale = ui.page_scale;
+        g_port_ui_test_set = set;
+        g_port_ui_test_drawn++;
+    }
+    *pixels = g_port_ui_test_pixels;
+    box->x = page->x - ui.frame[PORT_UI_CONSOLE].x;
+    box->y = page->y - ui.frame[PORT_UI_CONSOLE].y;
+    box->w = page->w;
+    box->h = page->h;
+    return TRUE;
 }
 
 static void port_DrawStagePage(void) {
@@ -2961,6 +3162,11 @@ static void port_DrawCounter(void) {
         port_TheatreDrawBar();
     }
     port_DrawWindowPage();
+    if (g_port_window_options.ui_test_page) {
+        port_DrawOverlayIn(&g_port_ui_test_overlay, port_UiTestPagePixels,
+                           &g_port_ui_test_drawn, "ui_test_page", PORT_UI_PAGE,
+                           PORT_UI_TOP_LEFT);
+    }
     port_UiWriteBoxes();
     if (!g_port_show_fps) {
         return;
@@ -3857,6 +4063,9 @@ static void port_ReadEvents(void) {
     s32 pad;
 
     while (SDL_PollEvent(&event)) {
+        /* whichever takes it, the prompts show the buttons of what was
+         * pressed last */
+        port_UiNoteEvent(&event);
         if (port_TheatreWindowEvent(&event)) {
             /* the theatre's or photo mode's key, button or mouse
              * (sdl_theatre.c) */

@@ -31,6 +31,9 @@ typedef struct {
      * own elements laid over it (docs/UI.md, "The plan"), the last
      * picture's at the end */
     const char *ui_boxes;
+    /* the interface's test page over the game (docs/UI.md, "The plan",
+     * chunk 2): every piece of the one look, in the page frame */
+    s32 ui_test_page;
     s32 tap_every;         /* ... every this many blanks */
     const char *tap_audio; /* a file for the samples as they are queued */
     s32 toggle_at;         /* change picture at every this many blanks */
@@ -283,6 +286,9 @@ extern void port_GetLookArea(PortRect *area);
 /* This picture's frames of the interface (ui_layout.h; docs/UI.md, "The
  * layout system"). */
 extern void port_UiFrameNow(PortUiFrame *ui);
+/* The set of buttons the prompts show now: `prompts`, or the last
+ * device's (ui_layout.h, port_UiPromptSet). */
+extern s32 port_UiPromptSetNow(void);
 /* A point of the mouse's (SDL's, in the window's own units) in the
  * window's pixels. */
 extern void port_MouseToPixels(s32 *x, s32 *y);

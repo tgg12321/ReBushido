@@ -1,0 +1,73 @@
+#ifndef UI_DRAW_H
+#define UI_DRAW_H
+/* The interface's drawing, every element in the one look of ui_style.h
+ * (docs/UI.md, "Drawing"): into pixels of the window's own resolution, at
+ * a frame's scale (ui_layout.h), each size snapped to whole pixels and
+ * every letter drawn at its own size by font.c, never a picture scaled. */
+#include "common.h"
+#include "ui_layout.h"
+
+/* Pixels of 0xAARRGGBB, w by h, a row after a row, and the frame whose
+ * scale every reference size drawn into them is taken at. */
+typedef struct {
+    u32 *pixels;
+    s32 w;
+    s32 h;
+    const PortUiFrame *ui;
+    s32 frame; /* PORT_UI_... */
+} PortUiCanvas;
+
+/* A prompt of a bar: the action's button and its word. */
+typedef struct {
+    s32 action; /* PORT_UI_ACT_... */
+    const char *word;
+} PortUiPrompt;
+
+/* Reference pixels at the canvas's scale (port_UiPx). */
+extern s32 port_UiCanvasPx(const PortUiCanvas *canvas, s32 ref);
+
+/* The canvas cleared to nothing. */
+extern void port_UiClear(PortUiCanvas *canvas);
+
+/* A rectangle of a colour laid over the pixels (canvas pixels). */
+extern void port_UiFill(
+    PortUiCanvas *canvas, s32 x, s32 y, s32 w, s32 h, u32 color);
+
+/* Text in a style of the ramp (PORT_UI_TYPE_...): `x` its left, `baseline`
+ * its baseline, in canvas pixels; its width. Every letter has its shadow,
+ * a HUD letter its edge. */
+extern s32 port_UiText(PortUiCanvas *canvas, s32 x, s32 baseline,
+                       const char *text, s32 type, u32 color);
+/* ... its width and the height from its top to its baseline, drawn not. */
+extern s32 port_UiTextWidth(
+    const PortUiCanvas *canvas, const char *text, s32 type);
+extern s32 port_UiTextAscent(const PortUiCanvas *canvas, s32 type);
+
+/* The one panel in `box` (canvas pixels): PORT_UI_PANEL_.... Its shadow
+ * falls past the box, down and right, as far as the canvas goes. */
+extern void port_UiPanel(PortUiCanvas *canvas, const PortRect *box, s32 kind);
+
+/* The game's title rule: a gold hairline from x0 to x1 at y. */
+extern void port_UiRule(PortUiCanvas *canvas, s32 x0, s32 x1, s32 y);
+
+/* The band and gold bar behind the row under the cursor, in `box`. */
+extern void port_UiFocus(PortUiCanvas *canvas, const PortRect *box);
+
+/* An action's button of a set (PORT_UI_PROMPTS_..., not auto), `size`
+ * canvas pixels tall, its left at x and its middle at y; its width. */
+extern s32 port_UiGlyph(
+    PortUiCanvas *canvas, s32 x, s32 y, s32 size, s32 action, s32 set);
+/* ... its width, drawn not. */
+extern s32 port_UiGlyphWidth(
+    const PortUiCanvas *canvas, s32 size, s32 action, s32 set);
+
+/* A bar of prompts, right-aligned in `box`, its middle on the box's:
+ * glyph then word, a gap between each. Its width. */
+extern s32 port_UiPrompts(PortUiCanvas *canvas, const PortRect *box,
+                          const PortUiPrompt *prompts, s32 count, s32 set);
+
+/* The name of the key bound to a pad's button on the first pad (window.h,
+ * port_FindBinding), as the keyboard's prompts show it (sdl_window.c). */
+extern const char *port_UiKeyFor(u32 button);
+
+#endif /* UI_DRAW_H */

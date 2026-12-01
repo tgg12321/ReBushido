@@ -179,6 +179,53 @@ static void test_Names(void) {
     CHECK(port_UiAnchorName(-1)[0] == '?');
 }
 
+/* the set a prompt shows, and each action's button in it */
+static void test_Prompts(void) {
+    PortUiGlyph glyph;
+
+    /* auto: the last device's */
+    CHECK_EQ(port_UiPromptSet(PORT_UI_PROMPTS_AUTO, PORT_UI_DEVICE_KEYBOARD),
+             PORT_UI_PROMPTS_KEYBOARD);
+    CHECK_EQ(port_UiPromptSet(PORT_UI_PROMPTS_AUTO, PORT_UI_DEVICE_PLAYSTATION),
+             PORT_UI_PROMPTS_PLAYSTATION);
+    CHECK_EQ(port_UiPromptSet(PORT_UI_PROMPTS_AUTO, PORT_UI_DEVICE_XBOX),
+             PORT_UI_PROMPTS_XBOX);
+    CHECK_EQ(port_UiPromptSet(PORT_UI_PROMPTS_AUTO, PORT_UI_DEVICE_NINTENDO),
+             PORT_UI_PROMPTS_NINTENDO);
+    /* a controller of no known kind: SDL's own layout, Xbox's */
+    CHECK_EQ(port_UiPromptSet(PORT_UI_PROMPTS_AUTO, PORT_UI_DEVICE_OTHER),
+             PORT_UI_PROMPTS_XBOX);
+    /* one set held, whatever was pressed */
+    CHECK_EQ(
+        port_UiPromptSet(PORT_UI_PROMPTS_PLAYSTATION, PORT_UI_DEVICE_KEYBOARD),
+        PORT_UI_PROMPTS_PLAYSTATION);
+
+    port_UiGlyphOf(PORT_UI_PROMPTS_PLAYSTATION, PORT_UI_ACT_CONFIRM, &glyph);
+    CHECK_EQ(glyph.shape, PORT_UI_SHAPE_CROSS);
+    CHECK_EQ(glyph.button, PADRdown);
+    port_UiGlyphOf(PORT_UI_PROMPTS_PLAYSTATION, PORT_UI_ACT_BACK, &glyph);
+    CHECK_EQ(glyph.shape, PORT_UI_SHAPE_TRIANGLE);
+    CHECK_EQ(glyph.button, PADRup);
+    port_UiGlyphOf(PORT_UI_PROMPTS_XBOX, PORT_UI_ACT_CONFIRM, &glyph);
+    CHECK_EQ(glyph.shape, PORT_UI_SHAPE_LETTER);
+    CHECK(glyph.label[0] == 'A');
+    port_UiGlyphOf(PORT_UI_PROMPTS_XBOX, PORT_UI_ACT_BACK, &glyph);
+    CHECK(glyph.label[0] == 'B');
+    CHECK_EQ(glyph.button, PADRright);
+    /* Nintendo's by place: the bottom button, confirm, is its B */
+    port_UiGlyphOf(PORT_UI_PROMPTS_NINTENDO, PORT_UI_ACT_CONFIRM, &glyph);
+    CHECK(glyph.label[0] == 'B');
+    port_UiGlyphOf(PORT_UI_PROMPTS_NINTENDO, PORT_UI_ACT_ALTERNATE, &glyph);
+    CHECK(glyph.label[0] == 'Y');
+    port_UiGlyphOf(PORT_UI_PROMPTS_XBOX, PORT_UI_ACT_R2, &glyph);
+    CHECK_EQ(glyph.shape, PORT_UI_SHAPE_PILL);
+    CHECK(glyph.label[0] == 'R' && glyph.label[1] == 'T');
+    /* a key's cap, its binding found by the pad's button */
+    port_UiGlyphOf(PORT_UI_PROMPTS_KEYBOARD, PORT_UI_ACT_MORE, &glyph);
+    CHECK_EQ(glyph.shape, PORT_UI_SHAPE_KEYCAP);
+    CHECK_EQ(glyph.button, PADselect);
+}
+
 void test_Main(void) {
     test_Sizes();
     test_Settings();
@@ -186,4 +233,5 @@ void test_Main(void) {
     test_Anchors();
     test_FromGame();
     test_Names();
+    test_Prompts();
 }

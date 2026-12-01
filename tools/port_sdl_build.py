@@ -89,7 +89,7 @@ WINDOW_HOSTED = ['sdl_main.c', 'sdl_window.c', 'sdl_log.c', 'sdl_menu.c', 'sdl_n
                  'menu_replays.c', 'menu_stats.c', 'tournament_page.c', 'sdl_replay.c', 'sdl_export.c', 'film.c', 'film_jpeg.c',
                  'film_mf.c', 'film_gif.c', 'sdl_theatre.c',
                  'sampler.c', 'warm.c', 'portmap.c', 'cpu_prefer.c',
-                 'prepare.c', 'update.c', 'update_core.c', 'update_apply.c', 'online_pages.c']
+                 'prepare.c', 'update.c', 'update_core.c', 'update_apply.c', 'online_pages.c', 'ui_draw.c']
 # (Monocypher, the updater's Ed25519, is in every program: tools/
 # port_build.py's VENDOR_FILES)
 # The release key the updater holds every release's manifest to (docs/

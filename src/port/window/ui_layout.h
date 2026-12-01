@@ -62,6 +62,60 @@ enum {
     PORT_UI_PROMPTS_KEYBOARD = 4
 };
 
+/* The device last pressed, which `prompts = auto` shows the buttons of
+ * (sdl_window.c tells it from SDL's controller types). */
+enum {
+    PORT_UI_DEVICE_KEYBOARD = 0,
+    PORT_UI_DEVICE_PLAYSTATION = 1,
+    PORT_UI_DEVICE_XBOX = 2,
+    PORT_UI_DEVICE_NINTENDO = 3,
+    PORT_UI_DEVICE_OTHER = 4 /* a controller of no known kind */
+};
+
+/* The actions a prompt names: the game's (docs/UI.md, "Button
+ * prompts"). */
+enum {
+    PORT_UI_ACT_CONFIRM = 0,   /* Cross */
+    PORT_UI_ACT_BACK = 1,      /* Triangle, as the game's menus */
+    PORT_UI_ACT_ALTERNATE = 2, /* Square */
+    PORT_UI_ACT_MORE = 3,      /* Select */
+    PORT_UI_ACT_CLOSE = 4,     /* Start */
+    PORT_UI_ACT_L1 = 5,
+    PORT_UI_ACT_R1 = 6,
+    PORT_UI_ACT_L2 = 7,
+    PORT_UI_ACT_R2 = 8,
+    PORT_UI_ACTIONS = 9
+};
+
+/* How a button is drawn (ui_draw.c). */
+enum {
+    PORT_UI_SHAPE_CROSS = 0, /* PlayStation's four, on a dark disc */
+    PORT_UI_SHAPE_CIRCLE = 1,
+    PORT_UI_SHAPE_SQUARE = 2,
+    PORT_UI_SHAPE_TRIANGLE = 3,
+    PORT_UI_SHAPE_LETTER = 4, /* a letter on a disc of its colour */
+    PORT_UI_SHAPE_PILL = 5,   /* a shoulder or a small button: its name */
+    PORT_UI_SHAPE_KEYCAP = 6  /* a key: the bound key's name */
+};
+
+/* A button as a prompt shows it: its shape, the letters on it (a key's
+ * are its binding's, asked for by `button`), its colour, and the pad's
+ * button (Sony's mask) the action is. */
+typedef struct {
+    s32 shape;
+    const char *label;
+    u32 color;
+    u32 button;
+} PortUiGlyph;
+
+/* The set of buttons shown: `prompts` (PORT_UI_PROMPTS_...) where it is
+ * one set, else the last device's (PORT_UI_DEVICE_...; a controller of
+ * no known kind is shown as Xbox's, SDL's own layout). */
+extern s32 port_UiPromptSet(s32 prompts, s32 device);
+
+/* An action's button in a set (PORT_UI_PROMPTS_..., not auto). */
+extern void port_UiGlyphOf(s32 set, s32 action, PortUiGlyph *out);
+
 /* The settings the frames are made with (PortSettings' ui_scale,
  * safe_area and hud_width). */
 typedef struct {

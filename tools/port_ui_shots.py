@@ -66,6 +66,9 @@ SCENARIOS = {
     'duo': (FIGHT + ['--teams', 'cpu', '--partners', 'tatsumi:nodachi', 'utsusemi:yari'], 900, ''),
     'pause': (FIGHT + ['--match', 'stock:3', '--escape-at', '800'], 900, ''),
     'menu_over_pause': (FIGHT + ['--match', 'stock:3', '--escape-at', '700', '--menu-at', '800'], 880, ''),
+    # every piece of the one look over a fight (docs/UI.md, chunk 2)
+    'test_page': (FIGHT + ['--ui-test-page'], 600, ''),
+    'test_page_ps': (FIGHT + ['--ui-test-page'], 600, 'prompts = playstation\n'),
     # the software GPU's picture, the same run after run: what --against
     # holds a change that is to move nothing to
     'menu_original': (FIGHT + ['--match', 'stock:3', '--graphics', 'original', '--escape-at', '700',
