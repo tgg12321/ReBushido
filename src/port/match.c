@@ -475,12 +475,13 @@ static void port_MatchNextCrewFight(PortMatch *match) {
 }
 
 /* Whether a match's result offers its three ways on (port_match.h,
- * port_MatchHasChoices): a match of versus decided, not a Crew match's,
- * which goes back to the top menu, nor a tournament's. */
+ * port_MatchHasChoices): a match of versus on one PC decided, not a Crew
+ * match's, which goes back to the top menu, nor a tournament's, nor a
+ * session's, whose end its rules and rooms decide (session.c). */
 s32 port_MatchHasChoices(const PortMatch *match) {
     return match->card == PORT_MATCH_CARD_RESULT &&
            match->mode == FIGHT_MODE_VS && match->rule != PORT_MATCH_CREW &&
-           !port_TournamentIsOn();
+           !port_TournamentIsOn() && !port_SessionIsOn();
 }
 
 /* The select screen opened again from a match's result: on the stage

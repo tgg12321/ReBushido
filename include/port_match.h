@@ -273,8 +273,9 @@ extern s32 port_MatchRematchLoads(void);
 
 /* Whether a match's result card offers Rematch (Cross: the same fighters
  * and stage, the match afresh), Character select (Square) and Main menu
- * (Triangle): a match of versus decided, not Crew's nor a tournament's
- * (docs/UI.md, 7.3). Left to time out, the stage select as before. */
+ * (Triangle): a match of versus on one PC decided, not Crew's, a
+ * tournament's nor a session's (docs/UI.md, 7.3). Left to time out, the
+ * stage select as before. */
 extern s32 port_MatchHasChoices(const PortMatch *match);
 
 /* The select screen loads (select.c, select_Load), `to_stages` if it opens

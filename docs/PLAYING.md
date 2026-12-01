@@ -755,7 +755,7 @@ fight starts unhurt, as in a single fight. When the match is decided
 a card names the winner, and then (a **Crew** match always goes back to
 the main menu, below):
 
-- in **versus**, the card asks what next: **Cross** a **Rematch** (the
+- in **versus** on one PC, the card asks what next: **Cross** a **Rematch** (the
   same fighters, weapons and stage, the match afresh, straight to the
   fight), **Square** the **character select**, **Triangle** the **main
   menu**; left alone, it goes to the stage select as online does;
