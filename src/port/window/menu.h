@@ -115,10 +115,12 @@ extern void port_FillRect(
 #define PORT_LOOK_WARN 0xFFF0A848U
 #define PORT_LOOK_GOOD 0xFF8CD88CU
 #define PORT_LOOK_SHADOW 0xB0000010U
-/* the game's panel, slate blue laid half over what is under it
- * (menu_SetPanelColor), over the picture darkened where the game does not
- * draw it itself; and the title's rule, a light line and two fainter */
-#define PORT_LOOK_PANEL 0x804C4C6CU
+/* the game's panel, its slate blue darkened and laid 77% over what is
+ * under it (docs/UI.md, "Colours", PANEL: the game's own, 0x804C4C6C,
+ * let the pause panel's words read through a page over it), over the
+ * picture darkened where the game does not draw it itself; and the
+ * title's rule, a light line and two fainter */
+#define PORT_LOOK_PANEL 0xC4121422U
 #define PORT_LOOK_DARKEN 0xD0000008U
 #define PORT_LOOK_RULE 0xFFC8C8D0U
 #define PORT_LOOK_RULE_FAINT 0x90808090U
