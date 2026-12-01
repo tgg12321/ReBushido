@@ -880,8 +880,13 @@ it holds (1280 by 960 at 1280 by 1024, was 960 by 720); the fight keeps
 its shape. Since: the stage pages' panel is the one look's strip and its
 keys the prompt bars' glyphs in the pad or keyboard in hand
 (`port_UiGlyph`; a key's side word kept short on a cap, R Shift).
-Still to do: the bands' night sky (7.10), which needs `gl_sky` drawn
-with no stage's camera.
+The bands' night sky (7.10), first part: where the remastered picture
+is on, each band carries the game's backdrop out from its edge (the
+edge's colour row by row, smoothed and going into the night's dark over
+the band) with small still stars where the sky is dark
+(`g_gl_band_fragment_text`, `port_GlShowBands`); the original picture's
+bands stay plain. Still to do: its clouds and moon drawn wide by
+`gl_sky`'s night, which needs it with no stage's camera.
 
 Chunk 9, the first start (2026-12-01): `prepare.c` draws its screen
 with `ui_draw.c` into its own pixels (960 by 540, the interface at 150%):

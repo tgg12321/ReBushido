@@ -535,6 +535,16 @@ static struct {
     GLint show_at_source;
     GLint show_at_texture;
     GLint show_at_over;
+    /* the menus' bands (g_gl_band_fragment_text) */
+    GLuint band_program;
+    GLint band_at_picture;
+    GLint band_at_source;
+    GLint band_at_texture;
+    GLint band_at_shown;
+    GLint band_at_band;
+    GLint band_at_window;
+    GLint band_at_side;
+    GLint band_at_dest;
     /* VERTICES_MAX of them, asked for as the backend starts: two and a
      * half megabytes, which is more than the window's program may keep
      * in its own variables (tools/port_sdl_build.py: they all have to
@@ -1509,6 +1519,69 @@ static const char g_gl_show_fragment_text[] =
     "void main() {\n"
     "    vec4 texel = texture(u_picture, v_at);\n"
     "    o_color = vec4(texel.rgb, u_over != 0 ? texel.a : 1.0);\n"
+    "}\n";
+
+/* The bands beside the game's 4:3 menus (docs/UI.md, 7.10): the game's
+ * own backdrop carried out to the window's sides, the night sky. Each
+ * row is the picture's edge there, a few texels in and smoothed up and
+ * down, going over the band into the night's dark as it leaves the
+ * picture, and stars where the sky is dark, fixed to the window's own
+ * pixels, small and still. The picture itself is the game's, untouched. */
+static const char g_gl_band_fragment_text[] =
+    "#version 330 core\n"
+    "uniform sampler2D u_picture;\n"
+    "uniform vec4 u_source;\n"  /* the picture's rectangle, texels */
+    "uniform vec2 u_texture;\n" /* the texture's size */
+    "uniform vec4 u_shown;\n"   /* the picture in the window, pixels */
+    "uniform vec4 u_band;\n"    /* this band, pixels */
+    "uniform vec2 u_window;\n"
+    "uniform float u_side;\n" /* -1 the left band, 1 the right */
+    "out vec4 o_color;\n"
+    "vec3 edge(float y, float spread) {\n"
+    /* the edge column, 3 texels in, smoothed up and down the more the
+     * farther from the picture */
+    "    float x = u_side < 0.0 ? u_source.x + 3.0\n"
+    "                           : u_source.x + u_source.z - 3.0;\n"
+    "    vec3 sum = vec3(0.0);\n"
+    "    for (int i = -4; i <= 4; i++) {\n"
+    "        float row = u_source.y + clamp(y + float(i) * spread, 0.5,\n"
+    "                                       u_source.w - 0.5);\n"
+    "        sum += texture(u_picture, vec2(x, row) / u_texture).rgb;\n"
+    "    }\n"
+    "    return sum / 9.0;\n"
+    "}\n"
+    "float hash(vec2 p) {\n"
+    "    p = fract(p * vec2(443.897, 441.423));\n"
+    "    p += dot(p, p.yx + 19.19);\n"
+    "    return fract((p.x + p.y) * p.x);\n"
+    "}\n"
+    "void main() {\n"
+    /* the window's pixel, its lines from the top */
+    "    vec2 at = vec2(gl_FragCoord.x, u_window.y - gl_FragCoord.y);\n"
+    "    float y = (at.y - u_shown.y) / u_shown.w * u_source.w;\n"
+    "    float from = u_side < 0.0 ? u_shown.x - at.x\n"
+    "                              : at.x - (u_shown.x + u_shown.z);\n"
+    "    float t = clamp(from / max(u_band.z, 1.0), 0.0, 1.0);\n"
+    "    vec3 sky = edge(y, 1.0 + t * u_source.w * 0.02);\n"
+    /* the night it goes into: the edge's own hue, darker and bluer */
+    "    vec3 night = sky * 0.12 + vec3(0.006, 0.008, 0.03);\n"
+    "    vec3 color = mix(sky, night, smoothstep(0.0, 0.7, sqrt(t)));\n"
+    /* stars: one in some cells of a grid of the window's height over
+     * 120, where the sky is dark enough to show it */
+    "    float cell = max(floor(u_window.y / 120.0), 2.0);\n"
+    "    vec2 grid = floor(at / cell);\n"
+    "    float pick = hash(grid);\n"
+    "    vec2 spot = (vec2(hash(grid + 7.1), hash(grid + 3.7)) * 0.6 + 0.2)\n"
+    "                * cell;\n"
+    "    vec2 off = at - grid * cell - spot;\n"
+    "    float size = max(cell / 9.0, 1.0);\n"
+    "    float dark = 1.0 - smoothstep(0.08, 0.22,\n"
+    "                                  dot(color, vec3(0.3, 0.55, 0.15)));\n"
+    "    if (pick > 0.93 && max(abs(off.x), abs(off.y)) < size * 0.5) {\n"
+    "        float bright = 0.35 + 0.65 * hash(grid + 1.3);\n"
+    "        color = mix(color, vec3(0.86, 0.88, 0.95), bright * dark * 0.8);\n"
+    "    }\n"
+    "    o_color = vec4(color, 1.0);\n"
     "}\n";
 
 /* ---- starting ---- */
@@ -4007,6 +4080,22 @@ const char *port_GlStart(
     g_gl.show_at_source = glGetUniformLocation(g_gl.show_program, "u_source");
     g_gl.show_at_texture = glGetUniformLocation(g_gl.show_program, "u_texture");
     g_gl.show_at_over = glGetUniformLocation(g_gl.show_program, "u_over");
+    g_gl.band_program =
+        port_GlMakeProgram(g_gl_show_vertex_text, g_gl_band_fragment_text);
+    if (g_gl.band_program == 0) {
+        return g_gl.problem;
+    }
+#define BAND_AT(member, name)                                                  \
+    g_gl.member = glGetUniformLocation(g_gl.band_program, name)
+    BAND_AT(band_at_picture, "u_picture");
+    BAND_AT(band_at_source, "u_source");
+    BAND_AT(band_at_texture, "u_texture");
+    BAND_AT(band_at_shown, "u_shown");
+    BAND_AT(band_at_band, "u_band");
+    BAND_AT(band_at_window, "u_window");
+    BAND_AT(band_at_side, "u_side");
+    BAND_AT(band_at_dest, "u_dest");
+#undef BAND_AT
     glGenTextures(HOST_TEXTURES, g_gl.host_texture);
     g_gl.host_picture = HOST_IN_FLIGHT;
 
@@ -4506,6 +4595,47 @@ void port_GlClearWindow(s32 window_w, s32 window_h) {
     port_GlLeaveWindow();
 }
 
+/* The bands beside the picture shown at (x, y, w, h) of the window, from
+ * `texture`'s rectangle (source_x, source_y, source_w, source_h) of it:
+ * the left one and the right, where there is room (g_gl_band_fragment_
+ * text). */
+static void port_GlShowBands(
+    GLuint texture, s32 texture_w, s32 texture_h, s32 source_x, s32 source_y,
+    s32 source_w, s32 source_h, s32 window_w, s32 window_h, s32 x, s32 y, s32 w,
+    s32 h) {
+    s32 side;
+
+    glUseProgram(g_gl.band_program);
+    glBindVertexArray(g_gl.blit_array);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glUniform1i(g_gl.band_at_picture, 0);
+    glUniform4f(g_gl.band_at_source, (GLfloat)source_x, (GLfloat)source_y,
+                (GLfloat)source_w, (GLfloat)source_h);
+    glUniform2f(g_gl.band_at_texture, (GLfloat)texture_w, (GLfloat)texture_h);
+    glUniform4f(
+        g_gl.band_at_shown, (GLfloat)x, (GLfloat)y, (GLfloat)w, (GLfloat)h);
+    glUniform2f(g_gl.band_at_window, (GLfloat)window_w, (GLfloat)window_h);
+    for (side = -1; side <= 1; side += 2) {
+        s32 band_x = side < 0 ? 0 : x + w;
+        s32 band_w = side < 0 ? x : window_w - (x + w);
+
+        if (band_w <= 0) {
+            continue;
+        }
+        glUniform4f(g_gl.band_at_dest, (GLfloat)band_x, (GLfloat)y,
+                    (GLfloat)band_w, (GLfloat)h);
+        glUniform4f(g_gl.band_at_band, (GLfloat)band_x, (GLfloat)y,
+                    (GLfloat)band_w, (GLfloat)h);
+        glUniform1f(g_gl.band_at_side, (GLfloat)side);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+}
+
 s32 port_GlShowPicture(s32 window_w, s32 window_h, s32 x, s32 y, s32 w, s32 h,
                        s32 is_linear, s32 is_middle) {
     s32 picture_w = (g_gl.display_w + 2 * g_gl.margin) * g_gl.scale_x;
@@ -4538,11 +4668,22 @@ s32 port_GlShowPicture(s32 window_w, s32 window_h, s32 x, s32 y, s32 w, s32 h,
         port_GlPresent(g_gl.picture_texture, g_gl.picture_w, g_gl.picture_h,
                        from_x, 0, picture_w, picture_h, window_w, window_h, x,
                        y, w, h, is_linear, FALSE);
+        if (is_middle) {
+            port_GlShowBands(
+                g_gl.picture_texture, g_gl.picture_w, g_gl.picture_h, from_x, 0,
+                picture_w, picture_h, window_w, window_h, x, y, w, h);
+        }
     } else {
         port_GlPresent(g_gl.color_texture, g_gl.target_w, g_gl.target_h,
                        g_gl.display_x * g_gl.scale_x + from_x,
                        g_gl.display_y * g_gl.scale_y, picture_w, picture_h,
                        window_w, window_h, x, y, w, h, is_linear, FALSE);
+        if (is_middle) {
+            port_GlShowBands(g_gl.color_texture, g_gl.target_w, g_gl.target_h,
+                             g_gl.display_x * g_gl.scale_x + from_x,
+                             g_gl.display_y * g_gl.scale_y, picture_w,
+                             picture_h, window_w, window_h, x, y, w, h);
+        }
     }
     port_GlLeaveWindow();
     return TRUE;
