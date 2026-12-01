@@ -204,6 +204,10 @@ extern u32 port_WeaponReadBank(s32 bank, void *dest, u32 room);
  * may have (the head's offsets in order and in the file, the sounds'
  * table of 16 at least, the VH's `pBAV` and the rooms above): NULL, or
  * why not. */
+/* What is wrong with a fighter's motion file's header (`got` bytes of it
+ * read, of a file of `size`), or NULL: its kind, its rows and its four
+ * sections' places (docs/formats/BBM.md). */
+extern const char *port_WeaponMotionProblem(const u8 *head, u32 got, u32 size);
 extern const char *port_WeaponBankProblem(const u8 *pack, u32 size);
 /* The kind of loose object (object_DropWeapon) fighter `index`'s weapon
  * becomes, of the clan `clan`: the game's, or the one of `dropped =`. */

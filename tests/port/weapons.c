@@ -92,9 +92,12 @@ static const MadeEntry g_made_tree[] = {
     {"mods/blades/weapons/huge.txt", "format = 2\nbase = yari\n"
                                      "motions = huge\n"},
     {"mods/blades/motions/kanabo.bbm",
+     /* a fighter's motion file's header (docs/formats/BBM.md): MW, 0, 11
+      * rows, its four sections' places; then words */
+     "MW\0\x0b\x14\0\0\0\x28\0\0\0\x3c\0\0\0\x50\0\0\0"
      "kanabo's motions: a file of 147 bytes, more than a motion file's head "
-     "and less than the disc's largest set's file, which is 300 bytes here."
-     "........"},
+     "and less than the disc's largest set's file: 300 here....",
+     147},
     {"mods/blades/motions/huge.bbm",
      "0123456789012345678901234567890123456789012345678901234567890123456789"
      "0123456789012345678901234567890123456789012345678901234567890123456789"
@@ -513,6 +516,11 @@ static const char *test_Text(const char *path) {
     return g_made_tree[made_Find(path)].text;
 }
 
+/* ... and its size, its bytes where it has zeros in it */
+static u32 test_Size(const char *path) {
+    return made_Size(&g_made_tree[made_Find(path)]);
+}
+
 /* The club's own bank, the second side's: its number, and its file read
  * whole where there is room for it; none for the first side, a weapon
  * with no bank, or a number that is no weapon's. */
@@ -641,8 +649,10 @@ static void test_Run(void) {
                       test_Text("mods/blades/weapons/kanabo.txt")) +
         test_FileHash(PORT_MOD_WEAPONS, "huge",
                       test_Text("mods/blades/weapons/huge.txt")) +
-        test_FileHash(PORT_MOD_MOTIONS, "kanabo",
-                      test_Text("mods/blades/motions/kanabo.bbm")) +
+        test_FileBytesHash(
+            PORT_MOD_MOTIONS, "kanabo",
+            (const u8 *)test_Text("mods/blades/motions/kanabo.bbm"),
+            test_Size("mods/blades/motions/kanabo.bbm")) +
         test_FileHash(PORT_MOD_MOTIONS, "huge",
                       test_Text("mods/blades/motions/huge.bbm")) +
         test_FileHash(PORT_MOD_WEAPONS, "club",
@@ -751,11 +761,18 @@ static void test_Pick(void) {
     CHECK_EQ(port_WeaponMotionClass(set), WEAPON_ID_KATANA);
     CHECK_EQ(port_WeaponMotionClass(0x3123), 3);
     CHECK_EQ(port_WeaponMotionClass(0x9123), 9); /* no weapon's */
+    /* a motion file's header held to its format */
+    CHECK(port_WeaponMotionProblem(
+              (const u8 *)test_Text("mods/blades/motions/kanabo.bbm"), 20,
+              147) == NULL);
+    CHECK(port_WeaponMotionProblem((const u8 *)"MC ", 4, 147) != NULL);
+    CHECK(port_WeaponMotionProblem(
+              (const u8 *)test_Text("mods/blades/motions/kanabo.bbm"), 20,
+              0x40) != NULL);
     CHECK(!port_WeaponReadMotions(0x0124, room));
     CHECK(port_WeaponReadMotions(set, room));
-    CHECK(test_BytesEqual(
-        room, test_Text("mods/blades/motions/kanabo.bbm"),
-        port_TextLength(test_Text("mods/blades/motions/kanabo.bbm"))));
+    CHECK(test_BytesEqual(room, test_Text("mods/blades/motions/kanabo.bbm"),
+                          test_Size("mods/blades/motions/kanabo.bbm")));
     /* choosing again: nothing picked while the side chooses */
     port_WeaponPickStep(0, WEAPON_ID_KATANA, FALSE, FALSE);
     CHECK(port_WeaponOf(0, WEAPON_ID_KATANA) == NULL);

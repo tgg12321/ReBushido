@@ -674,6 +674,44 @@ static u32 port_WeaponWordAt(const u8 *bytes, u32 at) {
            ((u32)bytes[at + 2] << 16) | ((u32)bytes[at + 3] << 24);
 }
 
+/* A fighter's motion file's header (docs/formats/BBM.md, "Layout"): `MW`,
+ * a 0, its rows of per-stance moves, and the four sections' places, each
+ * after the header and the one before it and inside the file. */
+#define MOTION_HEAD 0x14
+#define MOTION_ROWS_AT 3
+#define MOTION_ROWS_MOST 32
+#define MOTION_PLACES_AT 4
+#define MOTION_PLACES 4
+#define MOTION_PLACE_BYTES 4
+
+/* (port_weapons.h) A motion file's header held to its layout. */
+const char *port_WeaponMotionProblem(const u8 *head, u32 got, u32 size) {
+    u32 last = MOTION_HEAD;
+    s32 i;
+
+    if (got < MOTION_HEAD || size < MOTION_HEAD) {
+        return "shorter than a motion file's header";
+    }
+    if (head[0] != 'M' || head[1] != 'W' || head[2] != 0) {
+        return "not a fighter's motion file (it does not begin MW)";
+    }
+    if (head[MOTION_ROWS_AT] == 0 || head[MOTION_ROWS_AT] > MOTION_ROWS_MOST) {
+        return "its header's rows of moves are none, or too many";
+    }
+    for (i = 0; i < MOTION_PLACES; i++) {
+        const u8 *at = head + MOTION_PLACES_AT + i * MOTION_PLACE_BYTES;
+        u32 place =
+            (u32)at[0] | (u32)at[1] << 8 | (u32)at[2] << 16 | (u32)at[3] << 24;
+
+        if (place < last || place > size) {
+            return "a section's place is before the one ahead of it, or "
+                   "past the file's end";
+        }
+        last = place;
+    }
+    return NULL;
+}
+
 /* (port_weapons.h) The rules a bank is held to, in the order a file is
  * laid out: the head, the table, the VH, the samples. */
 const char *port_WeaponBankProblem(const u8 *pack, u32 size) {
@@ -799,6 +837,18 @@ static s32 port_WeaponOwnFiles(PortWeapon *weapon, char *problem, u32 room) {
             "%u (the game's room for one)",
             weapon->motions_key, size, MOTION_FILE_LEAST, motion_room);
         return FALSE;
+    }
+    {
+        /* its header, before the game's reader trusts it */
+        u8 head[MOTION_HEAD];
+        u32 got = port_ModReadFile(path, head, sizeof(head));
+        const char *why = port_WeaponMotionProblem(head, got, size);
+
+        if (why != NULL) {
+            port_WeaponSay(
+                problem, room, "motions: %s.bbm: %s", weapon->motions_key, why);
+            return FALSE;
+        }
     }
     for (i = 0; i < g_port_weapons.count; i++) {
         used += g_port_weapons.weapons[i].motion_number != PORT_WEAPON_UNSET;
