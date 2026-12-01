@@ -53,6 +53,9 @@
 #define COLUMN_X_1 10
 #define COLUMN_X_2 (GAME_W - COLUMN_W - 10)
 #define COLUMN_Y 34
+/* FNV-1a's start and prime, for a column's key */
+#define FNV_START 2166136261U
+#define FNV_PRIME 16777619U
 #define LINE_H 11
 #define LINES 12
 #define FRAMES_W 22 /* the frames' digits, right-aligned in this */
@@ -201,13 +204,17 @@ static void port_TrainingDot(s32 x, s32 y, u32 color, float cover) {
     g_training_mix_out = *pixel;
 }
 
-/* The square root of `d2` (at least 1) as match_page.c takes its own. */
-static float port_TrainingRoot(float d2) {
-    float d = d2 > 1.0f ? d2 : 1.0f;
+/* Newton's steps of port_TrainingRoot */
+#define ROOT_STEPS 10
+
+/* The square root of `squared` (at least 1) as match_page.c takes its
+ * own. */
+static float port_TrainingRoot(float squared) {
+    float d = squared > 1.0f ? squared : 1.0f;
     s32 k;
 
-    for (k = 0; k < 10; k++) {
-        d = 0.5f * (d + d2 / d);
+    for (k = 0; k < ROOT_STEPS; k++) {
+        d = 0.5f * (d + squared / d);
     }
     return d;
 }
@@ -400,17 +407,17 @@ static void port_TrainingTriangle(const float *x, const float *y, u32 color) {
 
         /* where the row crosses the edges: the pixels between alone */
         for (k = 0; k < 3; k++) {
-            s32 n = k == 2 ? 0 : k + 1;
+            s32 next = k == 2 ? 0 : k + 1;
             float at;
 
-            if ((cy < y[k] && cy < y[n]) || (cy > y[k] && cy > y[n])) {
+            if ((cy < y[k] && cy < y[next]) || (cy > y[k] && cy > y[next])) {
                 continue;
             }
-            at = y[n] != y[k]
-                     ? x[k] + (cy - y[k]) * (x[n] - x[k]) / (y[n] - y[k])
-                     : (x[k] < x[n] ? x[k] : x[n]);
+            at = y[next] != y[k]
+                     ? x[k] + (cy - y[k]) * (x[next] - x[k]) / (y[next] - y[k])
+                     : (x[k] < x[next] ? x[k] : x[next]);
             span_lo = at < span_lo ? at : span_lo;
-            at = y[n] != y[k] ? at : (x[k] > x[n] ? x[k] : x[n]);
+            at = y[next] != y[k] ? at : (x[k] > x[next] ? x[k] : x[next]);
             span_hi = at > span_hi ? at : span_hi;
         }
         from = (s32)span_lo - 1;
@@ -420,9 +427,9 @@ static void port_TrainingTriangle(const float *x, const float *y, u32 color) {
             s32 inside = TRUE;
 
             for (k = 0; k < 3 && inside; k++) {
-                s32 n = k == 2 ? 0 : k + 1;
-                float ex = x[n] - x[k];
-                float ey = y[n] - y[k];
+                s32 next = k == 2 ? 0 : k + 1;
+                float ex = x[next] - x[k];
+                float ey = y[next] - y[k];
                 float side = (ex * (cy - y[k]) - ey * (cx - x[k])) *
                              (area > 0.0f ? 1.0f : -1.0f);
                 /* an edge's own pixels belong to the triangle on its top
@@ -612,7 +619,7 @@ static s32 port_TrainingShown(void) {
 /* A key of what a canvas shows: drawn again when it changes. */
 static u32 port_TrainingKey(s32 which) {
     const PortTraining *training = &g_seen_training;
-    u32 key = 2166136261U;
+    u32 key = FNV_START;
     s32 i;
 
     if (which == CANVAS_AREAS) {
@@ -625,8 +632,8 @@ static u32 port_TrainingKey(s32 which) {
         return key;
     }
     for (i = 0; i < training->shown_count[which]; i++) {
-        key = (key ^ training->shown[which][i].buttons) * 16777619U;
-        key = (key ^ training->shown[which][i].frames) * 16777619U;
+        key = (key ^ training->shown[which][i].buttons) * FNV_PRIME;
+        key = (key ^ training->shown[which][i].frames) * FNV_PRIME;
     }
     return key ^ (u32)training->shown_count[which];
 }
@@ -634,18 +641,20 @@ static u32 port_TrainingKey(s32 which) {
 /* A column's key but for its newest line's count of frames. */
 static u32 port_TrainingBaseKey(s32 which) {
     const PortTraining *training = &g_port_training;
-    u32 key = 2166136261U;
+    u32 key = FNV_START;
     s32 i;
 
     for (i = 0; i < training->shown_count[which]; i++) {
-        key = (key ^ training->shown[which][i].buttons) * 16777619U;
+        key = (key ^ training->shown[which][i].buttons) * FNV_PRIME;
         if (i > 0) {
-            key = (key ^ training->shown[which][i].frames) * 16777619U;
+            key = (key ^ training->shown[which][i].frames) * FNV_PRIME;
         }
     }
     return key ^ (u32)training->shown_count[which];
 }
 
+/* A pad's column of the buttons it held and for how many frames, drawn
+ * again only from the first line that changed. */
 static void port_TrainingColumn(s32 pad) {
     const PortTraining *training = &g_seen_training;
     s32 x = pad == 0 ? COLUMN_X_1 : COLUMN_X_2;

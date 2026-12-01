@@ -1175,7 +1175,12 @@ static void port_SetSwapInterval(void) {
  * do nothing else for it but be started again; asked every so many
  * swaps (glGetGraphicsResetStatus waits for nothing). */
 #define GL_RESET_EVERY 60
+/* glGetGraphicsResetStatus's words (gl.h) */
+#define GL_GUILTY_CONTEXT_RESET 0x8253
+#define GL_INNOCENT_CONTEXT_RESET 0x8254
 
+/* Asks the driver whether the context was lost, every GL_RESET_EVERY
+ * swaps, and says it once. */
 static void port_CheckGlReset(void) {
     static u32 g_swaps;
     static s32 g_said;
@@ -1193,9 +1198,10 @@ static void port_CheckGlReset(void) {
               "the OpenGL context is lost and draws nothing more; start "
               "the program again",
               status,
-              status == 0x8253   ? "by this program's drawing"
-              : status == 0x8254 ? "by another program's"
-                                 : "for no reason the driver gave");
+              status == GL_GUILTY_CONTEXT_RESET ? "by this program's drawing"
+              : status == GL_INNOCENT_CONTEXT_RESET
+                  ? "by another program's"
+                  : "for no reason the driver gave");
 }
 
 static const char *port_StartGl(void) {
@@ -2648,6 +2654,8 @@ static void port_DrawStagePage(void) {
 
 static s32 port_StepIsBeside(void);
 
+/* The match's page, two on two's band and tags and the weapons' pictures
+ * over the game, from the copies taken while the step is still. */
 static void port_DrawMatchPage(void) {
     s32 who;
 

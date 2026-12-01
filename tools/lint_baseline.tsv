@@ -263,7 +263,7 @@ src/port/window/match_page.c	spelling	2
 src/port/window/menu.c	names	1
 src/port/window/menu.c	dec	7
 src/port/window/menu.c	c-types	1
-src/port/window/menu.c	func-comment	10
+src/port/window/menu.c	func-comment	9
 src/port/window/menu.c	includes	1
 src/port/window/menu.c	spelling	2
 src/port/window/menu.h	c-types	3
@@ -321,8 +321,8 @@ src/port/window/sdl_log.c	dec	2
 src/port/window/sdl_log.c	c-types	9
 src/port/window/sdl_log.c	includes	1
 src/port/window/sdl_main.c	hex	3
-src/port/window/sdl_main.c	dec	12
-src/port/window/sdl_main.c	c-types	20
+src/port/window/sdl_main.c	dec	11
+src/port/window/sdl_main.c	c-types	18
 src/port/window/sdl_main.c	func-comment	2
 src/port/window/sdl_main.c	includes	1
 src/port/window/sdl_menu.c	dec	3
@@ -383,11 +383,11 @@ src/port/window/tournament_page.c	dec	2
 src/port/window/tournament_page.c	func-comment	6
 src/port/window/tournament_page.c	includes	1
 src/port/window/tournament_page.c	spelling	2
-src/port/window/training_page.c	names	3
+src/port/window/training_page.c	names	2
 src/port/window/training_page.c	hex	7
-src/port/window/training_page.c	dec	15
+src/port/window/training_page.c	dec	10
 src/port/window/training_page.c	c-types	1
-src/port/window/training_page.c	func-comment	4
+src/port/window/training_page.c	func-comment	3
 src/port/window/training_page.c	includes	1
 src/port/window/update.c	hex	3
 src/port/window/update.c	dec	41

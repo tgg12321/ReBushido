@@ -94,6 +94,9 @@ void port_FitShape(s32 window_w, s32 window_h, s32 mode, s32 picture_w,
     out->h = h;
 }
 
+/* Where the console's picture goes while a movie plays: as
+ * port_FitPicture, but at `fit` the film's own sixteen by nine (lines
+ * PORT_FILM_LINES of the picture) fills the window as far as it can. */
 void port_FitFilm(
     s32 window_w, s32 window_h, s32 mode, s32 picture_h, PortRect *out) {
     s32 w;
@@ -116,6 +119,9 @@ void port_FitFilm(
     out->h = h;
 }
 
+/* A picture of its own shape (the movie's frame as the card draws it)
+ * placed where port_FitFilm puts the console's: as tall, and in the
+ * middle. */
 void port_FitFilmShape(s32 window_w, s32 window_h, s32 mode, s32 picture_w,
                        s32 picture_h, s32 lines, PortRect *out) {
     PortRect console;

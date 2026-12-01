@@ -359,7 +359,7 @@ static void port_MenuBuild(s32 page, s32 cursor) {
  * the menu writes the file again. */
 static void port_MenuReadFile(void) {
     FILE *file = fopen(g_menu.path, "rb");
-    long length = 0;
+    s64 length = 0;
     size_t room;
     size_t got = 0;
 
@@ -393,10 +393,13 @@ static void port_MenuReadFile(void) {
     g_menu.changed = FALSE;
 }
 
+/* what the file is written as before it takes the file's place */
+#define NEW_SUFFIX ".new"
+
 /* The text written beside the file and put in its place whole: a
  * program stopped while it writes leaves the file as it was. */
 static void port_MenuWriteFile(void) {
-    char part[sizeof(g_menu.path) + 8];
+    char part[sizeof(g_menu.path) + sizeof(NEW_SUFFIX)];
     FILE *file;
     size_t size;
     s32 ok;
@@ -405,7 +408,7 @@ static void port_MenuWriteFile(void) {
         return;
     }
     size = strlen(g_menu.text);
-    snprintf(part, sizeof(part), "%s.new", g_menu.path);
+    snprintf(part, sizeof(part), "%s" NEW_SUFFIX, g_menu.path);
     file = fopen(part, "wb");
     ok = file != NULL && fwrite(g_menu.text, 1, size, file) == size;
     if (file != NULL && fclose(file) != 0) {

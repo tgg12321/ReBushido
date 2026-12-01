@@ -395,6 +395,8 @@ void port_FontDraw(u32 *pixels, s32 w, s32 h, s32 x, s32 baseline,
     port_TextDraw(pixels, w, h, x, baseline, text, &style);
 }
 
+/* A rectangle of one colour mixed over the pixels by its alpha; a run of
+ * pixels the same as the last one mixed takes the last mix again. */
 void port_FillRect(
     u32 *pixels, s32 w, s32 h, s32 x, s32 y, s32 rw, s32 rh, u32 color) {
     s32 i;

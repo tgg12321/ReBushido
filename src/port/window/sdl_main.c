@@ -961,6 +961,8 @@ static char *port_OwnPath(char *typed) {
     return typed;
 }
 
+/* The program's own folder, in the code page the C library's file
+ * calls take (SDL's base path is UTF-8); NULL if it cannot be said. */
 char *port_ProgramFolder(void) {
 #if defined(_WIN32)
     char path[PATH_BYTES_MAX];

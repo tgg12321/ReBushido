@@ -958,6 +958,8 @@ static u8 port_AxisIsDown(
     return (u8)(pushed >= threshold);
 }
 
+/* A key, button or axis the host saw, given to every binding of it: its
+ * pad's button held or let go. */
 void port_ApplyInput(
     PortSettings *settings, s32 source, s32 pad, s32 code, s32 value) {
     s32 i;

@@ -37,6 +37,9 @@ void port_InitRing(PortRing *ring, s16 *samples, u32 capacity, u32 target) {
     ring->stretched = 0;
 }
 
+/* The queue's length after a blank: a step longer after it ran out, a
+ * step shorter after `calm` blanks with none, within its least and
+ * most. */
 u32 port_QueueLengthAfter(
     PortQueueLength *queue, u32 target, u32 blank, s32 ran_out, s32 may_grow) {
     if (ran_out) {

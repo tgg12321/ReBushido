@@ -4702,6 +4702,8 @@ s32 port_GlShowPixels(
     return TRUE;
 }
 
+/* The page's pixels given to its kept texture only when its count of
+ * drawings or its size changed, then shown as port_GlShowPixels shows. */
 s32 port_GlShowKept(
     PortGlKept *kept, const u32 *pixels, u32 drawn, s32 pixels_w, s32 pixels_h,
     s32 window_w, s32 window_h, s32 x, s32 y, s32 w, s32 h, s32 is_over) {
