@@ -255,11 +255,10 @@ src/port/window/logname.c	func-comment	1
 src/port/window/logname.c	includes	1
 src/port/window/match_page.c	names	2
 src/port/window/match_page.c	hex	6
-src/port/window/match_page.c	dec	51
+src/port/window/match_page.c	dec	48
 src/port/window/match_page.c	c-types	12
 src/port/window/match_page.c	func-comment	5
 src/port/window/match_page.c	includes	1
-src/port/window/match_page.c	spelling	2
 src/port/window/menu.c	names	1
 src/port/window/menu.c	dec	5
 src/port/window/menu.c	c-types	1

@@ -442,10 +442,13 @@ extern void port_GlRefresh(void);
 extern void port_GlClearWindow(s32 window_w, s32 window_h);
 
 /* The picture into the rectangle `x`, `y`, `w` by `h` of the window, `y`
- * from its top. `is_linear` smooths it where the rectangle is not a whole
- * multiple of the picture. FALSE if there is no picture to draw. */
-extern s32 port_GlShowPicture(
-    s32 window_w, s32 window_h, s32 x, s32 y, s32 w, s32 h, s32 is_linear);
+ * from its top: all of it, or with `is_middle` the console's 4:3 in its
+ * middle alone, its margins either side left out (the game's menus in a
+ * window squarer than the picture; docs/UI.md, 7.10). `is_linear` smooths
+ * it where the rectangle is not a whole multiple of the picture. FALSE if
+ * there is no picture to draw. */
+extern s32 port_GlShowPicture(s32 window_w, s32 window_h, s32 x, s32 y, s32 w,
+                              s32 h, s32 is_linear, s32 is_middle);
 
 /* Whether the whole of the display is a picture drawn from a mod's (a
  * replacement of a picture the game wrote into video memory, not written

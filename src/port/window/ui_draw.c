@@ -3,6 +3,8 @@
  * distance to each pixel's middle, so their edges are smooth at any size
  * and every size is whole pixels of the window's own; letters are font.c's
  * at the ramp's size. */
+#include <stdio.h>
+
 #include "common.h"
 #include "ui_draw.h"
 #include "ui_style.h"
@@ -750,4 +752,66 @@ s32 port_UiFit(const PortUiCanvas *canvas, char *text, s32 type, s32 room) {
         text[keep + i] = FIT_MORE[i];
     }
     return port_UiTextWidth(canvas, text, type);
+}
+
+/* A row's measures, in reference pixels: the room inside its band either
+ * side, a value's pointers and their gap, the least between the name and
+ * the value; the most of the row a name keeps (per cent), and the most
+ * of either that is measured. */
+#define ROW_IN 20
+#define ROW_POINTER 16
+#define ROW_POINTER_GAP 12
+#define ROW_GAP 28
+#define ROW_LABEL_KEEPS 45
+#define ROW_WHOLE 100
+/* a pointer's middle over the baseline, per cent of the letters' height */
+#define ROW_POINTER_UP 40
+#define ROW_BYTES 160
+
+/* A row (ui_draw.h): the value fitted first to what the name leaves it,
+ * then the name to what the value leaves. */
+void port_UiRow(
+    PortUiCanvas *canvas, const PortRect *box, const char *label,
+    const char *value, s32 is_cursor, u32 label_color, u32 value_color) {
+    char name[ROW_BYTES];
+    char shown[ROW_BYTES];
+    s32 in = port_UiCanvasPx(canvas, ROW_IN);
+    s32 pointer = port_UiCanvasPx(canvas, ROW_POINTER);
+    s32 pointer_gap = port_UiCanvasPx(canvas, ROW_POINTER_GAP);
+    s32 gap = port_UiCanvasPx(canvas, ROW_GAP);
+    s32 room = box->w - 2 * in;
+    s32 ascent = port_UiTextAscent(canvas, PORT_UI_TYPE_BODY);
+    s32 baseline = box->y + (box->h + ascent) / 2;
+    s32 middle = baseline - ascent * ROW_POINTER_UP / ROW_WHOLE;
+    s32 right = box->x + box->w - in;
+    s32 arrows = is_cursor && value[0] != 0 ? 2 * (pointer + pointer_gap) : 0;
+    s32 keeps = room * ROW_LABEL_KEEPS / ROW_WHOLE;
+    s32 label_w;
+    s32 value_w = 0;
+
+    snprintf(name, sizeof(name), "%s", label);
+    snprintf(shown, sizeof(shown), "%s", value);
+    if (is_cursor) {
+        port_UiFocus(canvas, box);
+    }
+    label_w = port_UiTextWidth(canvas, name, PORT_UI_TYPE_BODY);
+    if (shown[0] != 0) {
+        s32 end = right - (arrows != 0 ? pointer + pointer_gap : 0);
+
+        value_w = port_UiFit(
+            canvas, shown, PORT_UI_TYPE_TEXT,
+            room - gap - arrows - (label_w < keeps ? label_w : keeps));
+        port_UiText(canvas, end - value_w, baseline, shown, PORT_UI_TYPE_TEXT,
+                    value_color);
+        if (arrows != 0) {
+            port_UiPointer(canvas, end - value_w - pointer_gap - pointer / 2,
+                           middle, pointer, label_color, TRUE);
+            port_UiPointer(canvas, right - pointer / 2, middle, pointer,
+                           label_color, FALSE);
+        }
+        value_w += arrows + gap;
+    }
+    port_UiFit(canvas, name, PORT_UI_TYPE_BODY, room - value_w);
+    port_UiText(
+        canvas, box->x + in, baseline, name, PORT_UI_TYPE_BODY, label_color);
 }

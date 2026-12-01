@@ -541,17 +541,24 @@ static void port_MatchCrewPick(const PortMatch *match) {
 
 /* ---- the rule's page, before the first select ---- */
 
-/* in the game's wide panel (menu.h, PORT_LOOK_PANEL_...): the rows'
- * names at its left and their values at its right, the first's baseline
- * and the pitch, the rule's words, the host's line and the keys under the
- * panel */
-#define RULE_LABEL_X 96
-#define RULE_VALUE_X 544
-#define RULE_FIRST_Y 80
-#define RULE_ROW 22
-#define RULE_ABOUT_Y 160
-#define RULE_HOST_Y 196
-#define RULE_KEYS_Y 236
+/* in reference pixels of the page frame (docs/UI.md, 7.10): the panel's
+ * width at most and its margin, a row's pitch and the gap under its band,
+ * the gap over the words and their lines' pitch, the title's room over the
+ * panel and its baseline over it, the prompts' room under it and their
+ * gap */
+#define RULE_UI_W 1100
+#define RULE_UI_PAD 40
+#define RULE_UI_PITCH 56
+#define RULE_UI_ROW_GAP 8
+#define RULE_UI_WORDS_GAP 28
+#define RULE_UI_LINE 40
+#define RULE_UI_TITLE_ROOM 100
+#define RULE_UI_TITLE_UP 22
+#define RULE_UI_BAR_ROOM 64
+#define RULE_UI_BAR_GAP 12
+/* the words' lines under the rows: two of the rule's or the CPU's, one of
+ * two on two's, one of the host's */
+#define RULE_UI_LINES 4
 
 static const char * const g_match_rule_words[PORT_MATCH_RULES][2] = {
     {"One fight, as the original game plays it.", ""},
@@ -576,122 +583,6 @@ static const char * const g_match_cpu_words[PORT_CPU_LEVELS + 1][3] = {
     {"Master", "Sees what a player sees, a quick player's reaction.",
      "Draws a hasty opponent out and punishes every opening."},
 };
-
-/* The rule's page, in the look of the game's own pages (page_look.c;
- * docs/PORT.md, "The window's pages in the game's look"): the picture
- * darkened, the game's wide panel, the title over its rule, the rows in
- * the game's gold and the cursor's in its yellow, each value in white
- * between the arrows. Its presses sound as the game's menus' do, played
- * by the game (match.c, port_MatchRulePageStep). */
-static void port_MatchRulePage(const PortMatch *match) {
-    PortLook look;
-    char value[32];
-    s32 rule = match->page_rule < PORT_MATCH_RULES ? match->page_rule : 0;
-    s32 cpu = match->page_cpu <= PORT_CPU_LEVELS ? match->page_cpu : 0;
-    /* the CPU's row's words while it has the cursor, or alone on the page */
-    s32 cpu_words = match->rule_row == PORT_MATCH_ROW_CPU || !match->rule_first;
-    s32 shown_rows = 0;
-    s32 row;
-
-    /* the page's pixels are the whole 4:3 area (port_MatchArea) */
-    memset(&look, 0, sizeof(look));
-    look.pixels = g_canvas->pixels;
-    look.room = g_canvas->room;
-    look.area_w = g_canvas->area_w;
-    look.area_h = g_canvas->area_h;
-    look.font_ok = g_canvas->font_ok;
-    /* twice: the select screen's lettering is bright under it */
-    port_LookBox(&look, 0, 0, GAME_W, GAME_H, PORT_LOOK_DARKEN);
-    port_LookBox(&look, 0, 0, GAME_W, GAME_H, PORT_LOOK_DARKEN);
-    port_LookPanel(&look, TRUE);
-    port_LookTitle(&look, match->rule_first ? "Battle type" : "Opponent");
-    for (row = 0; row < PORT_MATCH_ROWS; row++) {
-        s32 y = RULE_FIRST_Y + shown_rows * RULE_ROW;
-        s32 is_on = match->rule_row == row;
-        const char *label;
-        char shown[48];
-
-        if (!port_MatchRuleHasRow(match, row)) {
-            continue;
-        }
-        shown_rows++;
-        if (row == PORT_MATCH_ROW_CPU) {
-            label = "CPU";
-            snprintf(value, sizeof(value), "%s", g_match_cpu_words[cpu][0]);
-        } else if (row == PORT_MATCH_ROW_TEAMS) {
-            static const char * const teams[PORT_TEAMS_CHOICES] = {
-                "One on one", "Two on two, CPU partners",
-                "Two on two, four players"};
-
-            label = "Fighters";
-            snprintf(
-                value, sizeof(value), "%s",
-                teams[match->page_teams < PORT_TEAMS_CHOICES ? match->page_teams
-                                                             : 0]);
-        } else if (row == PORT_MATCH_ROW_RULE) {
-            label = "Rule";
-            port_MatchRuleName(value, sizeof(value), rule, 0);
-            if (rule != PORT_MATCH_SINGLE) {
-                /* the name alone: the number is the next row's */
-                char *space = strrchr(value, ' ');
-
-                if (space != NULL) {
-                    *space = 0;
-                }
-            }
-        } else {
-            label = rule == PORT_MATCH_STOCK      ? "Lives"
-                    : rule == PORT_MATCH_FIRST_TO ? "Wins"
-                                                  : "Crew size";
-            snprintf(value, sizeof(value), "%d",
-                     (int)(rule == PORT_MATCH_CREW ? match->page_crew
-                                                   : match->page_count));
-        }
-        port_LookText(
-            &look, RULE_LABEL_X, y, PORT_LOOK_SIZE_ROW + 1, PORT_FACE_BOLD,
-            label, is_on ? PORT_LOOK_CURSOR : PORT_LOOK_ROW, PORT_LOOK_LEFT);
-        snprintf(shown, sizeof(shown), is_on ? "<  %s  >" : "%s", value);
-        port_LookText(&look, RULE_VALUE_X, y, PORT_LOOK_SIZE_ROW,
-                      PORT_FACE_TEXT, shown, PORT_LOOK_WHITE, PORT_LOOK_RIGHT);
-    }
-    if (cpu_words) {
-        port_LookText(&look, RULE_LABEL_X, RULE_ABOUT_Y, PORT_LOOK_SIZE_TEXT,
-                      PORT_FACE_TEXT, g_match_cpu_words[cpu][1],
-                      PORT_LOOK_WHITE, PORT_LOOK_LEFT);
-        port_LookText(
-            &look, RULE_LABEL_X, RULE_ABOUT_Y + 12, PORT_LOOK_SIZE_TEXT,
-            PORT_FACE_TEXT, g_match_cpu_words[cpu][2], PORT_LOOK_WHITE,
-            PORT_LOOK_LEFT);
-    } else {
-        port_LookText(&look, RULE_LABEL_X, RULE_ABOUT_Y, PORT_LOOK_SIZE_TEXT,
-                      PORT_FACE_TEXT, g_match_rule_words[rule][0],
-                      PORT_LOOK_WHITE, PORT_LOOK_LEFT);
-        port_LookText(
-            &look, RULE_LABEL_X, RULE_ABOUT_Y + 12, PORT_LOOK_SIZE_TEXT,
-            PORT_FACE_TEXT,
-            match->page_teams != PORT_TEAMS_ONE && rule != PORT_MATCH_CREW
-                ? "Two on two: each side two of its fighter, all unhurt."
-                : g_match_rule_words[rule][1],
-            PORT_LOOK_WHITE, PORT_LOOK_LEFT);
-    }
-    if (!cpu_words && match->page_teams != PORT_TEAMS_ONE &&
-        rule != PORT_MATCH_CREW) {
-        port_LookText(
-            &look, RULE_LABEL_X, RULE_ABOUT_Y + 24, PORT_LOOK_SIZE_TEXT,
-            PORT_FACE_TEXT, "R2 turns to the other enemy.", PORT_LOOK_WHITE,
-            PORT_LOOK_LEFT);
-    }
-    if (port_SessionIsOn()) {
-        port_LookText(&look, RULE_LABEL_X, RULE_HOST_Y, PORT_LOOK_SIZE_TEXT,
-                      PORT_FACE_BOLD, "Player 1, the host, chooses",
-                      COLOR_SIDE_1, PORT_LOOK_LEFT);
-    }
-    port_LookText(
-        &look, GAME_W / 2, RULE_KEYS_Y, PORT_LOOK_SIZE_NOTE, PORT_FACE_TEXT,
-        "Cross: to the Character Select    Up, Down: row    Left, Right: "
-        "change    Triangle: back",
-        PORT_LOOK_GREY, PORT_LOOK_CENTRE);
-}
 
 /* ---- what the window asks ---- */
 
@@ -796,6 +687,7 @@ static void port_MatchArea(
 
 static MatchCanvas g_match_hud;
 static MatchCanvas g_match_card;
+static MatchCanvas g_match_rule;
 
 /* The canvas of the interface's frames made ready, `w` by `h` window
  * pixels for what `key` says: TRUE in `fresh` where it is to be drawn
@@ -930,6 +822,195 @@ static void port_MatchUiBox(
     box->y = y - ui->frame[PORT_UI_CONSOLE].y;
     box->w = w;
     box->h = h;
+}
+
+/* A row of the rule's page: its name and its value now. */
+static const char *port_MatchRuleRow(
+    const PortMatch *match, s32 row, char *value, u32 room) {
+    s32 rule = match->page_rule < PORT_MATCH_RULES ? match->page_rule : 0;
+    s32 cpu = match->page_cpu <= PORT_CPU_LEVELS ? match->page_cpu : 0;
+
+    if (row == PORT_MATCH_ROW_CPU) {
+        snprintf(value, room, "%s", g_match_cpu_words[cpu][0]);
+        return "CPU";
+    }
+    if (row == PORT_MATCH_ROW_TEAMS) {
+        static const char * const teams[PORT_TEAMS_CHOICES] = {
+            "One on one", "Two on two, CPU partners",
+            "Two on two, four players"};
+
+        snprintf(
+            value, room, "%s",
+            teams[match->page_teams < PORT_TEAMS_CHOICES ? match->page_teams
+                                                         : 0]);
+        return "Fighters";
+    }
+    if (row == PORT_MATCH_ROW_RULE) {
+        port_MatchRuleName(value, room, rule, 0);
+        if (rule != PORT_MATCH_SINGLE) {
+            /* the name alone: the number is the next row's */
+            char *space = strrchr(value, ' ');
+
+            if (space != NULL) {
+                *space = 0;
+            }
+        }
+        return "Rule";
+    }
+    snprintf(
+        value, room, "%d",
+        (int)(rule == PORT_MATCH_CREW ? match->page_crew : match->page_count));
+    return rule == PORT_MATCH_STOCK      ? "Lives"
+           : rule == PORT_MATCH_FIRST_TO ? "Wins"
+                                         : "Crew size";
+}
+
+/* The rule's page in the one look (docs/UI.md, 7.10), into a canvas of
+ * the window's size: the select screen under it darkened; the title over
+ * a panel sized to its rows, in the page frame's middle; the rows, the
+ * cursor's with the focus's band and its value between pointers; the
+ * words about the rule or the CPU under them; the prompts under the
+ * panel. Its presses sound as the game's menus' do, played by the game
+ * (match.c, port_MatchRulePageStep). */
+static void port_MatchUiRule(
+    PortUiCanvas *canvas, const PortRect *page, const PortMatch *match) {
+    static const PortUiPrompt g_prompts[] = {
+        {PORT_UI_ACT_CONFIRM, "Character select", NULL},
+        {PORT_UI_ACT_BACK, "Back", NULL}};
+    static const PortUiPrompt g_prompts_cpu[] = {
+        {PORT_UI_ACT_CONFIRM, "Choose", NULL},
+        {PORT_UI_ACT_BACK, "Back", NULL}};
+    const char *lines[RULE_UI_LINES];
+    u32 colors[RULE_UI_LINES];
+    char value[48];
+    s32 rule = match->page_rule < PORT_MATCH_RULES ? match->page_rule : 0;
+    s32 cpu = match->page_cpu <= PORT_CPU_LEVELS ? match->page_cpu : 0;
+    /* the CPU's row's words while it has the cursor, or alone on the page */
+    s32 cpu_words = match->rule_row == PORT_MATCH_ROW_CPU || !match->rule_first;
+    s32 pad = port_UiCanvasPx(canvas, RULE_UI_PAD);
+    s32 pitch = port_UiCanvasPx(canvas, RULE_UI_PITCH);
+    s32 line = port_UiCanvasPx(canvas, RULE_UI_LINE);
+    s32 count = 0;
+    s32 rows = 0;
+    s32 row;
+    s32 i;
+    s32 y;
+    PortRect panel;
+    PortRect band;
+    PortRect bar;
+
+    port_UiFill(canvas, 0, 0, canvas->w, canvas->h, PORT_UI_INK_DARKEN);
+    port_UiFill(canvas, 0, 0, canvas->w, canvas->h, PORT_UI_INK_DARKEN);
+    for (row = 0; row < PORT_MATCH_ROWS; row++) {
+        rows += port_MatchRuleHasRow(match, row) ? 1 : 0;
+    }
+    lines[count] =
+        cpu_words ? g_match_cpu_words[cpu][1] : g_match_rule_words[rule][0];
+    colors[count++] = PORT_UI_GRAY;
+    lines[count] =
+        cpu_words ? g_match_cpu_words[cpu][2]
+        : match->page_teams != PORT_TEAMS_ONE && rule != PORT_MATCH_CREW
+            ? "Two on two: each side two of its fighter, all unhurt."
+            : g_match_rule_words[rule][1];
+    colors[count] = PORT_UI_GRAY;
+    /* (a rule of one line has no second) */
+    count += lines[count][0] != 0 ? 1 : 0;
+    if (!cpu_words && match->page_teams != PORT_TEAMS_ONE &&
+        rule != PORT_MATCH_CREW) {
+        lines[count] = "R2 turns to the other enemy.";
+        colors[count++] = PORT_UI_GRAY;
+    }
+    if (port_SessionIsOn()) {
+        lines[count] = "Player 1, the host, chooses";
+        colors[count++] = PORT_UI_SIDE_1;
+    }
+    panel.w = port_UiCanvasPx(canvas, RULE_UI_W);
+    panel.w = panel.w < page->w ? panel.w : page->w;
+    panel.h = 2 * pad + rows * pitch +
+              port_UiCanvasPx(canvas, RULE_UI_WORDS_GAP) + count * line;
+    panel.x = page->x + (page->w - panel.w) / 2;
+    panel.y = page->y +
+              (page->h - port_UiCanvasPx(canvas, RULE_UI_TITLE_ROOM) - panel.h -
+               port_UiCanvasPx(canvas, RULE_UI_BAR_ROOM)) /
+                  2 +
+              port_UiCanvasPx(canvas, RULE_UI_TITLE_ROOM);
+    port_UiText(
+        canvas, panel.x, panel.y - port_UiCanvasPx(canvas, RULE_UI_TITLE_UP),
+        match->rule_first ? "Battle type" : "Opponent", PORT_UI_TYPE_DISPLAY,
+        PORT_UI_WHITE);
+    port_UiPanel(canvas, &panel, PORT_UI_PANEL_PAGE);
+    band.x = panel.x + pad / 2;
+    band.w = panel.w - pad;
+    band.h = pitch - port_UiCanvasPx(canvas, RULE_UI_ROW_GAP);
+    band.y = panel.y + pad;
+    for (row = 0; row < PORT_MATCH_ROWS; row++) {
+        s32 is_on = match->rule_row == row;
+        const char *label;
+
+        if (!port_MatchRuleHasRow(match, row)) {
+            continue;
+        }
+        label = port_MatchRuleRow(match, row, value, sizeof(value));
+        port_UiRow(canvas, &band, label, value, is_on,
+                   is_on ? PORT_UI_CURSOR : PORT_UI_ROW, PORT_UI_WHITE);
+        band.y += pitch;
+    }
+    y = band.y + port_UiCanvasPx(canvas, RULE_UI_WORDS_GAP);
+    port_UiRule(canvas, panel.x + pad, panel.x + panel.w - pad,
+                y - port_UiCanvasPx(canvas, RULE_UI_WORDS_GAP) / 2);
+    for (i = 0; i < count; i++) {
+        char text[96];
+
+        snprintf(text, sizeof(text), "%s", lines[i]);
+        port_UiFit(canvas, text, PORT_UI_TYPE_TEXT, panel.w - 2 * pad);
+        port_UiText(
+            canvas, panel.x + pad,
+            y + port_UiTextAscent(canvas, PORT_UI_TYPE_TEXT) + i * line, text,
+            colors[i] == PORT_UI_SIDE_1 ? PORT_UI_TYPE_BODY : PORT_UI_TYPE_TEXT,
+            colors[i]);
+    }
+    bar.x = panel.x;
+    bar.y = panel.y + panel.h + port_UiCanvasPx(canvas, RULE_UI_BAR_GAP);
+    bar.w = panel.w;
+    bar.h = port_UiCanvasPx(canvas, RULE_UI_BAR_ROOM - RULE_UI_BAR_GAP);
+    port_UiPrompts(canvas, &bar, match->rule_first ? g_prompts : g_prompts_cpu,
+                   2, port_UiPromptSetNow());
+}
+
+/* The rule's page's pixels: the window's size, the page laid in its page
+ * frame, drawn again only when the page, the window, the scale or the
+ * buttons shown change. */
+static s32 port_MatchRulePixels(
+    const PortMatch *match, const u32 **pixels, PortRect *box) {
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    const PortRect *window;
+    PortRect page;
+    s32 fresh;
+    s32 key;
+
+    port_UiFrameNow(&ui);
+    window = &ui.frame[PORT_UI_WINDOW];
+    canvas.ui = &ui;
+    canvas.frame = PORT_UI_PAGE;
+    key = port_MatchKey(PORT_MATCH_SHOWN_RULE, match) ^ ui.page_scale ^
+          (port_UiPromptSetNow() << 29);
+    if (!port_MatchUiCanvas(&g_match_rule, window->w, window->h, key, &fresh)) {
+        return FALSE;
+    }
+    if (fresh) {
+        canvas.pixels = g_match_rule.pixels;
+        canvas.w = window->w;
+        canvas.h = window->h;
+        page = ui.frame[PORT_UI_PAGE];
+        page.x -= window->x;
+        page.y -= window->y;
+        port_MatchUiRule(&canvas, &page, match);
+        g_port_match_page_drawn++;
+    }
+    *pixels = g_match_rule.pixels;
+    port_MatchUiBox(&ui, window->x, window->y, window->w, window->h, box);
+    return TRUE;
 }
 
 /* The marks over a fight of a match, at the hud frame's two corners. */
@@ -1178,6 +1259,10 @@ s32 port_MatchPixels(
     if (shown == PORT_MATCH_SHOWN_CARD && match->rule != PORT_MATCH_CREW) {
         return port_MatchCardPixels(match, pixels, box);
     }
+    if (shown == PORT_MATCH_SHOWN_RULE) {
+        g_match_frame = PORT_UI_WINDOW;
+        return port_MatchRulePixels(match, pixels, box);
+    }
     g_match_frame = PORT_UI_CONSOLE;
     if (!g_canvas->font_ok) {
         g_canvas->font_ok = port_FontStart();
@@ -1207,9 +1292,7 @@ s32 port_MatchPixels(
             return FALSE;
         }
         memset(g_canvas->pixels, 0, (size_t)need * sizeof(u32));
-        if (shown == PORT_MATCH_SHOWN_RULE) {
-            port_MatchRulePage(match);
-        } else if (shown == PORT_MATCH_SHOWN_PICK) {
+        if (shown == PORT_MATCH_SHOWN_PICK) {
             port_MatchCrewPick(match);
         } else {
             port_MatchCrewCard(match);

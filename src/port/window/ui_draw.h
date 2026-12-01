@@ -75,6 +75,13 @@ extern s32 port_UiPrompts(PortUiCanvas *canvas, const PortRect *box,
 extern void port_UiPointer(
     PortUiCanvas *canvas, s32 cx, s32 cy, s32 size, u32 color, s32 is_left);
 
+/* A row of a list in `box` (its band): where `is_cursor` the focus's
+ * band and bar and the value between pointers, in `color`; the name at
+ * the box's left, the value at its right, each cut to its room. */
+extern void port_UiRow(
+    PortUiCanvas *canvas, const PortRect *box, const char *label,
+    const char *value, s32 is_cursor, u32 label_color, u32 value_color);
+
 /* Everything drawn so far laid `shown` of `of` over what is under: a
  * page's fade. */
 extern void port_UiFade(PortUiCanvas *canvas, s32 shown, s32 of);

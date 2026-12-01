@@ -4608,10 +4608,16 @@ void port_GlClearWindow(s32 window_w, s32 window_h) {
     port_GlLeaveWindow();
 }
 
-s32 port_GlShowPicture(
-    s32 window_w, s32 window_h, s32 x, s32 y, s32 w, s32 h, s32 is_linear) {
+s32 port_GlShowPicture(s32 window_w, s32 window_h, s32 x, s32 y, s32 w, s32 h,
+                       s32 is_linear, s32 is_middle) {
     s32 picture_w = (g_gl.display_w + 2 * g_gl.margin) * g_gl.scale_x;
     s32 picture_h = g_gl.display_h * g_gl.scale_y;
+    /* the part shown: from the picture's left, or past its margin */
+    s32 from_x = is_middle ? g_gl.margin * g_gl.scale_x : 0;
+
+    if (is_middle) {
+        picture_w = g_gl.display_w * g_gl.scale_x;
+    }
 
     if (!g_gl.is_started || !g_gl.display_is_on || picture_w <= 0 ||
         picture_h <= 0 || w <= 0 || h <= 0) {
@@ -4631,12 +4637,12 @@ s32 port_GlShowPicture(
     port_GlTakeWindow(window_w, window_h);
     if (port_GlIsResolved()) {
         /* the pass that averaged the samples down drew the picture alone */
-        port_GlPresent(g_gl.picture_texture, g_gl.picture_w, g_gl.picture_h, 0,
-                       0, picture_w, picture_h, window_w, window_h, x, y, w, h,
-                       is_linear, FALSE);
+        port_GlPresent(g_gl.picture_texture, g_gl.picture_w, g_gl.picture_h,
+                       from_x, 0, picture_w, picture_h, window_w, window_h, x,
+                       y, w, h, is_linear, FALSE);
     } else {
         port_GlPresent(g_gl.color_texture, g_gl.target_w, g_gl.target_h,
-                       g_gl.display_x * g_gl.scale_x,
+                       g_gl.display_x * g_gl.scale_x + from_x,
                        g_gl.display_y * g_gl.scale_y, picture_w, picture_h,
                        window_w, window_h, x, y, w, h, is_linear, FALSE);
     }

@@ -1586,8 +1586,21 @@ static void port_TapFrame(u32 blank, s32 w, s32 h, s32 is_on) {
     fclose(file);
 }
 
+/* Whether the remastered picture is shown as the console's 4:3 alone,
+ * its margins left out: on the game's menus, which draw nothing in them,
+ * so that in a window squarer than the picture's shape the 4:3 pages are
+ * as large as the window holds (docs/UI.md, 7.10; the fight's picture
+ * keeps its shape). */
+static s32 port_ShowsMiddle(void) {
+    PortGameState now;
+
+    port_ReadGameState(&now);
+    return now.is_menus;
+}
+
 /* The shape the remastered picture is shown in: the console's four by
- * three in every mode, widened by the margin the view asks for. It is a
+ * three in every mode, widened by the margin the view asks for
+ * but on the game's menus (port_ShowsMiddle). It is a
  * shape and not a count of pixels, because how many pixels the renderer
  * draws is the scale's business and the shape must not follow it. */
 static void port_RemasterShape(s32 *across, s32 *down) {
@@ -1597,7 +1610,9 @@ static void port_RemasterShape(s32 *across, s32 *down) {
 
     port_ShownDisplay(&display);
     port_RemasterGetView(&view);
-    margin = port_RemasterMargin(display.w, view.aspect_w, view.aspect_h);
+    margin = port_ShowsMiddle()
+                 ? 0
+                 : port_RemasterMargin(display.w, view.aspect_w, view.aspect_h);
     *across = PORT_PICTURE_ASPECT_W * (display.w + 2 * margin);
     *down = PORT_PICTURE_ASPECT_H * display.w;
 }
@@ -1651,8 +1666,9 @@ static s32 port_ShowRemastered(s32 window_w, s32 window_h) {
                   wanted, options.tall, window_w, window_h);
     }
     port_RemasterPlace(window_w, window_h, &place);
-    return port_GlShowPicture(window_w, window_h, place.x, place.y, place.w,
-                              place.h, g_port_settings.is_linear);
+    return port_GlShowPicture(
+        window_w, window_h, place.x, place.y, place.w, place.h,
+        g_port_settings.is_linear, port_ShowsMiddle());
 }
 
 /* Whether the window shows the remastered picture of this frame: not

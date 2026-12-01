@@ -865,10 +865,21 @@ panel of its own (the settings menu) over the fight's pause asks the game
 to leave out the pause's panel (`hud_DrawPanel` returns at once under
 `RB_PORT`), through the top menu's cover (`PORT_TOP_COVER_OWN_PANEL`),
 which the game takes in with its input and a replay keeps; not in a
-session's fight. The picture is still darkened under the page. Still to
-do: the prompts' bar under the game's pages, the battle type page's
-focus and panel, the 4:3 pages in a squarer window and the bands' night
-sky (7.10).
+session's fight. The picture is still darkened under the page.
+
+Chunk 8, second part (2026-12-01): the battle type page (`match_page.c`)
+in the one look, in the page frame of a canvas the window's size: the
+select screen darkened, "Battle type" over a panel sized to its rows,
+the rows by `port_UiRow` (the focus's band, the value between pointers
+on the cursor's row), the words under a rule, the prompts under the
+panel in the pad's own glyphs (the game's keys on a keyboard). On the
+game's menus (`is_menus`) the remastered picture is the console's 4:3
+alone, its margins left out (`port_GlShowPicture`'s `is_middle`), so
+that in a window squarer than 16:9 the game's pages are the largest 4:3
+it holds (1280 by 960 at 1280 by 1024, was 960 by 720); the fight keeps
+its shape. Still to do: the stage pages' keys as glyphs in a bar, and the
+bands' night sky (7.10), which needs `gl_sky` drawn with no stage's
+camera.
 
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every

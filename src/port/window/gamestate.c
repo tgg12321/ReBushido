@@ -188,6 +188,8 @@ void port_ReadGameState(PortGameState *state) {
 #endif
     state->is_paused = port_RemasterIsPaused();
     state->is_cutscene = g_sys_screen == SCREEN_CUTSCENE_UPDATE;
+    state->is_menus =
+        g_sys_screen == SCREEN_MENU_INIT || g_sys_screen == SCREEN_MENU_UPDATE;
     state->is_top_menu_ours = g_port_top_menu.is_on;
     state->top_page = g_port_top_menu.page;
     state->top_cursor = g_port_top_menu.cursor[g_port_top_menu.page];

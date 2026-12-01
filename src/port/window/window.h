@@ -606,6 +606,7 @@ typedef struct {
     s32 is_options_page; /* ReBushido's options page at boot */
     s32 is_paused;       /* the fight's pause menu */
     s32 is_cutscene;     /* a story's cutscene, which Cross skips */
+    s32 is_menus;        /* the game's menus: its 4:3 pages, no scene */
     /* ReBushido's top menu (port_top_menu.h): on, its page and cursor,
      * and the settings menu it asked for: a count that only goes
      * forward, and the page (PORT_TOP_ASK_...) */
