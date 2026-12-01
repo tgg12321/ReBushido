@@ -381,7 +381,10 @@ PORT_SETTING(hud_width,
 /* the window's own marks over a fight (the game's own stay) */
 PORT_SETTING(is_hud,
     .name = "hud", .value = "on",
-    .note = "on or off: the window's marks over a fight")
+    .note = "on or off: the window's marks over a fight",
+    .menu = PORT_MENU_WINDOW, .rank = 95, .takes = PORT_TAKES_NOW,
+    .label = "Fight marks",
+    .help = "The match's lives or wins and two on two's tags over a fight")
 
 /* PORT_UI_PROMPTS_...: the buttons the interface shows, those of the pad
  * last pressed (auto) or one set */

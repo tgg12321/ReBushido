@@ -66,6 +66,20 @@ extern s32 port_UiGlyphWidth(
 extern s32 port_UiPrompts(PortUiCanvas *canvas, const PortRect *box,
                           const PortUiPrompt *prompts, s32 count, s32 set);
 
+/* A pip of a match's marks, `size` canvas pixels across about (cx, cy):
+ * filled, or a ring. */
+extern void port_UiPip(
+    PortUiCanvas *canvas, s32 cx, s32 cy, s32 size, u32 color, s32 is_filled);
+
+/* A chevron pointing down, `size` canvas pixels wide, its point at
+ * (cx, cy): the mark of a target. */
+extern void port_UiChevron(
+    PortUiCanvas *canvas, s32 cx, s32 cy, s32 size, u32 color);
+
+/* For the test page (--ui-test-page): a made-up match's card at x, y of
+ * the canvas (match_page.c). */
+extern void port_MatchDrawSampleCard(PortUiCanvas *canvas, s32 x, s32 y);
+
 /* The name of the key bound to a pad's button on the first pad (window.h,
  * port_FindBinding), as the keyboard's prompts show it (sdl_window.c). */
 extern const char *port_UiKeyFor(u32 button);

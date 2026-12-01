@@ -654,6 +654,10 @@ extern const char *port_MatchCrewName(s32 fighter);
 extern s32 port_MatchCrewMarks(s32 row, s32 col);
 /* What the window lays over the picture for them, as
  * port_StagePagePixels does for the stage pages. */
+/* The frame (ui_layout.h, PORT_UI_...) the match's last pixels are laid
+ * in: the hud frame for the marks and a card, the console frame for the
+ * rule's page, the crews' strip and a Crew's card. */
+extern s32 port_MatchPageFrame(void);
 extern s32 port_MatchPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box);
 extern u32 g_port_match_page_drawn;

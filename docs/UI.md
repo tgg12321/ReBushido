@@ -788,6 +788,22 @@ than from an atlas at four sizes: no tool or table to keep, and sharp
 at every size. Back is the game's Triangle on PlayStation and the
 right face button on the others (one table in `ui_layout.c`).
 
+Chunk 3, the fight HUD, two on two and the card (2026-12-01):
+`match_page.c` draws a match's marks at the `hud` frame's two top
+corners (versus the CPU under the game's count of opponents): the
+side's tag in its colour and the fighter's name, the pips under,
+hollow once lost; two on two's partners on a line under them (both of
+each team with no match), dimmed when fallen; a tag over each head with
+no box, and a chevron in the targeter's colour for each player who has
+him, placed by `port_UiFromGame` (a head in the band keeps it); and the
+score card as one panel above the middle of `hud` (the rule and fight,
+the title line, each side's tag, name and pips, the wounds, the prompt).
+`hud = off` (the settings menu's Fight marks) hides the marks, band and
+tags. Still to do of 7.1 to 7.3: the tags' fade after two seconds, a
+partner's name on the band, the Crew card in the new look, and the
+result's Rematch / Character select / Main menu (the card's twenty
+blanks before a press counts are the match's own already).
+
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every
 chunk is proved headless:

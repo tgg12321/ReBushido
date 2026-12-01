@@ -2817,6 +2817,10 @@ const char *port_UiKeyFor(u32 button) {
 #define TEST_PAGE_ROW_MORE 18
 #define TEST_PAGE_RULE_BELOW 12
 #define TEST_PAGE_BAR 44
+/* ... and the card's room (match_page.c's card and its shadow) and its
+ * place under the title */
+#define TEST_PAGE_CARD_W 784
+#define TEST_PAGE_CARD_DOWN 120
 
 /* The test page's lines: one of each style of the ramp, a row under
  * the cursor, a rule, and the four sets' prompts. */
@@ -2876,6 +2880,10 @@ static void port_UiDrawTestPage(PortUiCanvas *canvas, s32 set) {
         port_UiPrompts(canvas, &bar, g_prompts,
                        (s32)(sizeof(g_prompts) / sizeof(g_prompts[0])), sets);
     }
+    /* a match's card, as it stands over a fight */
+    port_MatchDrawSampleCard(
+        canvas, canvas->w - port_UiCanvasPx(canvas, TEST_PAGE_CARD_W) - pad,
+        pad + port_UiCanvasPx(canvas, TEST_PAGE_CARD_DOWN));
     (void)set;
 }
 
@@ -2948,13 +2956,16 @@ static void port_DrawMatchPage(void) {
         port_TrainingPageTake();
         port_MatchPageTake();
     }
-    port_DrawOverlay(&g_port_match_page, port_MatchPixels,
-                     &g_port_match_page_drawn, "match_page");
-    port_DrawOverlay(&g_port_duo_band, port_DuoBandPixels, NULL, "duo_band");
+    port_DrawOverlayIn(
+        &g_port_match_page, port_MatchPixels, &g_port_match_page_drawn,
+        "match_page", port_MatchPageFrame(), PORT_UI_TOP_LEFT);
+    port_DrawOverlayIn(&g_port_duo_band, port_DuoBandPixels, NULL, "duo_band",
+                       PORT_UI_HUD, PORT_UI_TOP_LEFT);
     for (who = 0; who < PORT_DUO_FIGHTERS; who++) {
         port_DuoTagChoose(who);
-        port_DrawOverlay(
-            &g_port_duo_tags[who], port_DuoTagPixels, NULL, "duo_tag");
+        /* over a head, anywhere on the picture */
+        port_DrawOverlayIn(&g_port_duo_tags[who], port_DuoTagPixels, NULL,
+                           "duo_tag", PORT_UI_WINDOW, PORT_UI_TOP_LEFT);
     }
     /* the mods' weapons on the weapon select (port_weapons.h) */
     for (who = 0; who < PORT_WEAPON_SIDES; who++) {

@@ -573,3 +573,64 @@ s32 port_UiPrompts(PortUiCanvas *canvas, const PortRect *box,
     }
     return total;
 }
+
+/* ---- the fight's marks ---- */
+
+/* A pip (ui_draw.h): its ring a fifth of it wide, at least a pixel. */
+void port_UiPip(
+    PortUiCanvas *canvas, s32 cx, s32 cy, s32 size, u32 color, s32 is_filled) {
+    float radius = (float)size * 0.5f;
+    float ring = (float)size * 0.2f;
+
+    ring = ring > 1.0f ? ring : 1.0f;
+    if (is_filled) {
+        port_UiShape(canvas, SHAPE_DISC, (float)cx, (float)cy, radius, 0.0f,
+                     0.0f, 0.0f, color);
+    } else {
+        port_UiShape(canvas, SHAPE_RING, (float)cx, (float)cy,
+                     radius - ring * 0.5f, ring, 0.0f, 0.0f, color);
+    }
+}
+
+/* A target's chevron (ui_draw.h): two strokes meeting at its point, an
+ * edge of ink under them to read over the scene. */
+void port_UiChevron(PortUiCanvas *canvas, s32 cx, s32 cy, s32 size, u32 color) {
+    float half = (float)size * 0.5f;
+    float stroke = (float)size * 0.22f;
+    float x = (float)cx;
+    float y = (float)cy;
+    s32 pass;
+
+    stroke = stroke > 1.5f ? stroke : 1.5f;
+    for (pass = 0; pass < 2; pass++) {
+        float wide = pass == 0 ? stroke + 2.0f : stroke;
+        u32 ink = pass == 0 ? PORT_UI_HUD_EDGE : color;
+        s32 i;
+        s32 j;
+        s32 x0 = port_UiFloor(x - half - wide);
+        s32 x1 = port_UiCeil(x + half + wide);
+        s32 y0 = port_UiFloor(y - half - wide);
+        s32 y1 = port_UiCeil(y + wide);
+
+        x0 = x0 > 0 ? x0 : 0;
+        y0 = y0 > 0 ? y0 : 0;
+        x1 = x1 < canvas->w ? x1 : canvas->w;
+        y1 = y1 < canvas->h ? y1 : canvas->h;
+        for (j = y0; j < y1; j++) {
+            for (i = x0; i < x1; i++) {
+                float px = (float)i + 0.5f;
+                float py = (float)j + 0.5f;
+                float one =
+                    port_UiSegmentDistance(px, py, x - half, y - half, x, y);
+                float two =
+                    port_UiSegmentDistance(px, py, x, y, x + half, y - half);
+                s32 cover = port_UiCover((one < two ? one : two) - wide * 0.5f);
+
+                if (cover > 0) {
+                    port_UiBlend(
+                        &canvas->pixels[j * canvas->w + i], ink, cover);
+                }
+            }
+        }
+    }
+}

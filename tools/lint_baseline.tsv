@@ -253,11 +253,11 @@ src/port/window/keymap.c	func-comment	5
 src/port/window/keymap.c	includes	1
 src/port/window/logname.c	func-comment	1
 src/port/window/logname.c	includes	1
-src/port/window/match_page.c	names	4
-src/port/window/match_page.c	hex	7
-src/port/window/match_page.c	dec	63
-src/port/window/match_page.c	c-types	14
-src/port/window/match_page.c	func-comment	9
+src/port/window/match_page.c	names	2
+src/port/window/match_page.c	hex	6
+src/port/window/match_page.c	dec	51
+src/port/window/match_page.c	c-types	12
+src/port/window/match_page.c	func-comment	5
 src/port/window/match_page.c	includes	1
 src/port/window/match_page.c	spelling	2
 src/port/window/menu.c	names	1

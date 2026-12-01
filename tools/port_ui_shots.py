@@ -66,6 +66,10 @@ SCENARIOS = {
     'duo': (FIGHT + ['--teams', 'cpu', '--partners', 'tatsumi:nodachi', 'utsusemi:yari'], 900, ''),
     'pause': (FIGHT + ['--match', 'stock:3', '--escape-at', '800'], 900, ''),
     'menu_over_pause': (FIGHT + ['--match', 'stock:3', '--escape-at', '700', '--menu-at', '800'], 880, ''),
+    # the score card after a fight of CPUs (docs/UI.md, 7.3)
+    'card': (FIGHT + ['--match', 'stock:3', '--fight-cpu'], 6000, ''),
+    'duo_hud': (FIGHT + ['--match', 'stock:2', '--teams', 'cpu', '--partners', 'tatsumi:nodachi',
+                         'utsusemi:yari'], 900, ''),
     # every piece of the one look over a fight (docs/UI.md, chunk 2)
     'test_page': (FIGHT + ['--ui-test-page'], 600, ''),
     'test_page_ps': (FIGHT + ['--ui-test-page'], 600, 'prompts = playstation\n'),

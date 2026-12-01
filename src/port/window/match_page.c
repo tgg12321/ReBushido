@@ -20,6 +20,9 @@
 #include "port_cpu.h"
 #include "port_duo.h"
 #include "port_weapons.h"
+#include "sdl_window.h"
+#include "ui_draw.h"
+#include "ui_style.h"
 
 /* The game's screen, whose places these are given in: 640 by 240, shown
  * 4:3, so that a unit across is half a unit down. */
@@ -86,7 +89,17 @@ static MatchCanvas *g_canvas = &g_match_page;
  * drawn beside a running step is one frame's, not half of two. */
 static PortMatch g_seen_match;
 
-void port_MatchPageTake(void) { g_seen_match = g_port_match; }
+/* ... and each side's fighter, from the game's state then too */
+static s32 g_seen_roster[2];
+
+void port_MatchPageTake(void) {
+    PortGameState state;
+
+    g_seen_match = g_port_match;
+    port_ReadGameState(&state);
+    g_seen_roster[0] = state.roster[0];
+    g_seen_roster[1] = state.roster[1];
+}
 
 void port_MatchRuleName(char *out, s32 room, s32 rule, s32 count) {
     if (rule == PORT_MATCH_STOCK) {
@@ -167,61 +180,6 @@ static void port_MatchText(
                   port_MatchY(y), text, &style);
 }
 
-/* A pip round (x, y) of the game's places, `r` lines out: filled, or a
- * ring. Its edge smoothed by how much of each pixel it covers. */
-static void port_MatchPip(s32 x, s32 y, s32 r, u32 color, s32 is_filled) {
-    s32 cx = port_MatchX(x);
-    s32 cy = port_MatchY(y);
-    float radius = (float)(r * g_canvas->area_h / GAME_H);
-    float ring = radius / 3.0f < 1.0f ? 1.0f : radius / 3.0f;
-    s32 reach = (s32)radius + 2;
-    s32 i;
-    s32 j;
-
-    for (j = -reach; j <= reach; j++) {
-        for (i = -reach; i <= reach; i++) {
-            float fx = (float)i + 0.5f;
-            float fy = (float)j + 0.5f;
-            float d2 = fx * fx + fy * fy;
-            float d = d2;
-            float cover;
-            s32 k;
-
-            /* a square root, as stage_page.c takes its own */
-            for (k = 0, d = d2 > 1.0f ? d2 : 1.0f; k < 12; k++) {
-                d = 0.5f * (d + d2 / d);
-            }
-            cover = radius + 0.5f - d;
-            if (!is_filled) {
-                float inner = d - (radius - ring) + 0.5f;
-
-                cover = cover < inner ? cover : inner;
-            }
-            if (cover <= 0.0f) {
-                continue;
-            }
-            if (cover > 1.0f) {
-                cover = 1.0f;
-            }
-            port_FillRect(g_canvas->pixels, g_canvas->box.w, g_canvas->box.h,
-                          cx + i, cy + j, 1, 1,
-                          (u32)(cover * (float)(color >> 24)) << 24 |
-                              (color & 0xFFFFFFU));
-        }
-    }
-}
-
-/* A side's pips from `x` towards `step`'s way: `filled` of `count`. */
-static void port_MatchPips(
-    s32 x, s32 y, s32 step, s32 r, s32 count, s32 filled, u32 color) {
-    s32 i;
-
-    for (i = 0; i < count; i++) {
-        port_MatchPip(
-            x + i * step, y, r, i < filled ? color : COLOR_LOST, i < filled);
-    }
-}
-
 /* ---- the two looks ---- */
 
 /* What each side has to show: its lives, or its wins. */
@@ -248,32 +206,6 @@ static s32 port_MatchHas(const PortMatch *match, s32 side) {
 #define LIGHT_AREA_X (LIGHT_LEFT - 4)
 #define LIGHT_AREA_W (LIGHT_RIGHT - LIGHT_LEFT + 8)
 #define COLOR_LIGHT 0x700E121EU
-
-static s32 port_MatchLightY(const PortMatch *match) {
-    return match->mode == MODE_VSCPU ? LIGHT_Y_CPU : LIGHT_Y;
-}
-
-static void port_MatchLightHud(const PortMatch *match) {
-    s32 top = port_MatchLightY(match);
-    s32 count = match->count;
-    s32 step = count > 8 ? LIGHT_PIP * 8 / count : LIGHT_PIP;
-    s32 w = LIGHT_LABEL + count * step + 2;
-    s32 mid = top + LIGHT_H / 2;
-
-    /* a faint band under each side's, that they read over any stage */
-    port_MatchRect(LIGHT_LEFT - 3, top, w, LIGHT_H, COLOR_LIGHT);
-    port_MatchRect(LIGHT_RIGHT + 3 - w, top, w, LIGHT_H, COLOR_LIGHT);
-    port_MatchText(LIGHT_LEFT, top + LIGHT_H - 2, SIZE_HUD - 1, PORT_FACE_BOLD,
-                   "1P", COLOR_SIDE_1, -1);
-    port_MatchText(LIGHT_RIGHT, top + LIGHT_H - 2, SIZE_HUD - 1, PORT_FACE_BOLD,
-                   match->mode == MODE_VSCPU ? "CPU" : "2P", COLOR_SIDE_2, 1);
-    port_MatchPips(LIGHT_LEFT + LIGHT_LABEL + step / 2 - 2, mid, step,
-                   LIGHT_PIP_R, count, port_MatchHas(match, 0), COLOR_SIDE_1);
-    port_MatchPips(
-        LIGHT_RIGHT - LIGHT_LABEL - step / 2 + 2 -
-            (match->mode == MODE_VSCPU ? 6 : 0),
-        mid, -step, LIGHT_PIP_R, count, port_MatchHas(match, 1), COLOR_SIDE_2);
-}
 
 /* The wounds a fight's winner takes into the next, in a few words, or
  * nothing ("" when he is unhurt). */
@@ -305,71 +237,6 @@ static void port_MatchWoundWords(
 
         snprintf(out + used, (size_t)room - used, "%s%s", i == 0 ? "" : ", ",
                  parts[i]);
-    }
-}
-
-static void port_MatchCard(const PortMatch *match) {
-    char rule[24];
-    char score[8];
-    char line[64];
-    s32 is_cpu = match->mode == MODE_VSCPU;
-    const char *names[2] = {"Player 1", is_cpu ? "CPU" : "Player 2"};
-    s32 count = match->count;
-    s32 step = count > 5 ? CARD_PIP * 4 / count + 5 : CARD_PIP;
-    s32 side;
-
-    port_MatchRect(CARD_X, CARD_Y, CARD_W, CARD_H, COLOR_PANEL);
-    port_MatchFrame(CARD_X, CARD_Y, CARD_W, CARD_H, COLOR_EDGE);
-    port_MatchRuleName(rule, sizeof(rule), match->rule, count);
-    if (match->card == PORT_MATCH_CARD_RESULT) {
-        snprintf(line, sizeof(line), "%s: the match", rule);
-    } else {
-        snprintf(line, sizeof(line), "%s: fight %d", rule, (int)match->fights);
-    }
-    port_MatchText(GAME_W / 2, CARD_TITLE, SIZE_TITLE, PORT_FACE_TITLE, line,
-                   COLOR_GOLD, 0);
-    port_MatchRect(CARD_X + 20, CARD_TITLE + 5, CARD_W - 40, 1, COLOR_EDGE);
-    for (side = 0; side < 2; side++) {
-        s32 x = GAME_W / 2 + (side == 0 ? -CARD_SIDE : CARD_SIDE);
-        u32 color = side == 0 ? COLOR_SIDE_1 : COLOR_SIDE_2;
-
-        port_MatchText(
-            x, CARD_NAMES, SIZE_NAME, PORT_FACE_BOLD, names[side], color, 0);
-        snprintf(score, sizeof(score), "%d", (int)port_MatchHas(match, side));
-        port_MatchText(x, CARD_SCORE + 3, SIZE_SCORE, PORT_FACE_TITLE, score,
-                       COLOR_TEXT, 0);
-        port_MatchPips(x - (count - 1) * step / 2, CARD_PIPS, step, CARD_PIP_R,
-                       count, port_MatchHas(match, side), color);
-    }
-    port_MatchText(
-        GAME_W / 2, CARD_SCORE, SIZE_NAME, PORT_FACE_TEXT,
-        match->rule == PORT_MATCH_STOCK ? "lives" : "wins", COLOR_DIM, 0);
-    if (match->card == PORT_MATCH_CARD_RESULT) {
-        snprintf(
-            line, sizeof(line), "%s wins the match", names[match->winner != 0]);
-        port_MatchText(
-            GAME_W / 2, CARD_LINE, SIZE_LINE + 2, PORT_FACE_BOLD, line,
-            match->winner == 0 ? COLOR_SIDE_1 : COLOR_SIDE_2, 0);
-    } else if (match->last == PORT_MATCH_DRAW) {
-        port_MatchText(GAME_W / 2, CARD_LINE, SIZE_LINE, PORT_FACE_TEXT,
-                       match->rule == PORT_MATCH_STOCK
-                           ? "Both fell: a draw, a life from each"
-                           : "Both fell: a draw, no point",
-                       COLOR_TEXT, 0);
-    } else {
-        char wounds[48];
-
-        port_MatchWoundWords(
-            wounds, sizeof(wounds), match, match->last == PORT_MATCH_WON_P2);
-        if (wounds[0] != 0) {
-            snprintf(line, sizeof(line), "%s takes the fight, wounded: %s",
-                     names[match->last == PORT_MATCH_WON_P2], wounds);
-        } else {
-            snprintf(line, sizeof(line), "%s takes the fight. Next fight...",
-                     names[match->last == PORT_MATCH_WON_P2]);
-        }
-        port_MatchText(GAME_W / 2, CARD_LINE, SIZE_LINE, PORT_FACE_TEXT, line,
-                       COLOR_TEXT, 0);
     }
 }
 
@@ -884,25 +751,409 @@ static void port_MatchArea(
         *y = PICK_AREA_Y;
         *w = CREW_HUD_W;
         *h = CREW_PICK_Y + CREW_PICK_H - PICK_AREA_Y;
-    } else if (shown == PORT_MATCH_SHOWN_HUD) {
-        *x = LIGHT_AREA_X;
-        *y = port_MatchLightY(match);
-        *w = LIGHT_AREA_W;
-        *h = LIGHT_H;
-    } else if (match->rule == PORT_MATCH_CREW) {
+    } else {
+        /* a Crew's card (the others' are in the interface's frames) */
         *x = CREW_CARD_X;
         *y = CREW_CARD_Y;
         *w = CREW_CARD_W;
         *h = port_MatchCrewCardH(match);
-    } else {
-        *x = CARD_X;
-        *y = CARD_Y;
-        *w = CARD_W;
-        *h = CARD_H;
     }
 }
 
+/* ---- the fight's marks and the card, in the interface's frames
+ * (ui_layout.h; docs/UI.md, 7.1 and 7.3) ----
+ *
+ * Over a fight of a match, each side's marks at its own corner of the hud
+ * frame, under the game's count of wins where it stands: its tag ("1P",
+ * "2P" or "CPU") in its colour and its fighter's name, and under them the
+ * match as pips (lives, wins, or a crew's fighters left), hollow once
+ * lost. After a fight, the card: one panel above the middle of the hud
+ * frame. Each drawn at the window's own size, again only when what it
+ * shows, the frames or the scale change. */
+
+/* Versus the CPU the game's count of opponents ends this many of its
+ * lines down: the marks go under it. */
+#define HUD_UNDER_GAME_CPU 60
+/* in reference pixels: the gap after a tag, the pips' row under the
+ * names, a pip and the step to the next, the room under the row */
+#define HUD_TAG_GAP 10
+#define HUD_PIPS_BELOW 12
+#define HUD_PIP 18
+#define HUD_PIP_STEP 26
+#define HUD_BELOW 6
+/* at most this many pips in a row: a longer match's step is shortened */
+#define HUD_PIPS_ROW 10
+/* the card: its size, its margin inside, the line under its title */
+#define CARD_UI_W 760
+#define CARD_UI_H 340
+#define CARD_UI_PAD 40
+#define CARD_UI_SHADOW 24
+#define CARD_UI_ABOVE 42 /* its middle this many hundredths down the hud */
+#define CARD_UI_PROMPT 56
+#define PER_CENT 100
+/* a fighter's name, at most */
+#define NAME_BYTES 32
+
+static MatchCanvas g_match_hud;
+static MatchCanvas g_match_card;
+
+/* The canvas of the interface's frames made ready, `w` by `h` window
+ * pixels for what `key` says: TRUE in `fresh` where it is to be drawn
+ * again. FALSE with nothing to draw into. */
+static s32 port_MatchUiCanvas(
+    MatchCanvas *canvas, s32 w, s32 h, s32 key, s32 *fresh) {
+    u32 need = (u32)(w > 0 ? w : 0) * (u32)(h > 0 ? h : 0);
+
+    *fresh = FALSE;
+    if (!canvas->font_ok) {
+        canvas->font_ok = port_FontStart();
+        if (!canvas->font_ok) {
+            return FALSE;
+        }
+    }
+    if (canvas->drawn && canvas->key == key && canvas->box.w == w &&
+        canvas->box.h == h) {
+        return TRUE;
+    }
+    if (need > canvas->room) {
+        free(canvas->pixels);
+        canvas->pixels = malloc((size_t)need * sizeof(u32));
+        canvas->room = canvas->pixels != NULL ? need : 0;
+    }
+    if (canvas->pixels == NULL || need == 0) {
+        canvas->drawn = FALSE;
+        return FALSE;
+    }
+    memset(canvas->pixels, 0, (size_t)need * sizeof(u32));
+    canvas->key = key;
+    canvas->box.w = w;
+    canvas->box.h = h;
+    canvas->drawn = TRUE;
+    *fresh = TRUE;
+    return TRUE;
+}
+
+/* A side's fighter's name, as the roster has it but for a story's mark. */
+static void port_MatchFighterName(char *out, s32 room, s32 side) {
+    const char *name = port_NameRoster(g_seen_roster[side]);
+    const char *cut = name != NULL ? strstr(name, " (") : NULL;
+    s32 length;
+
+    if (name == NULL) {
+        out[0] = 0;
+        return;
+    }
+    length = cut != NULL ? (s32)(cut - name) : (s32)strlen(name);
+    length = length < room - 1 ? length : room - 1;
+    memcpy(out, name, (size_t)length);
+    out[length] = 0;
+}
+
+static const char *port_MatchTag(const PortMatch *match, s32 side) {
+    return side == 0 ? "1P" : match->mode == MODE_VSCPU ? "CPU" : "2P";
+}
+
+static u32 port_MatchSideColor(s32 side) {
+    return side == 0 ? PORT_UI_SIDE_1 : PORT_UI_SIDE_2;
+}
+
+/* The top of the marks in window pixels: under the game's count. */
+static s32 port_MatchHudTop(const PortUiFrame *ui, s32 mode) {
+    const PortRect *console = &ui->frame[PORT_UI_CONSOLE];
+    s32 top;
+
+    if (mode != MODE_VSCPU) {
+        /* a match keeps no count of wins of the game's: the corner */
+        return ui->frame[PORT_UI_HUD].y;
+    }
+    top = console->y + HUD_UNDER_GAME_CPU * console->h / GAME_H;
+    return top > ui->frame[PORT_UI_HUD].y ? top : ui->frame[PORT_UI_HUD].y;
+}
+
+/* The marks' height: a line of names and a row of pips. */
+static s32 port_MatchHudHeight(const PortUiCanvas *canvas) {
+    return port_UiTextAscent(canvas, PORT_UI_TYPE_HUD) +
+           port_UiCanvasPx(canvas, HUD_PIPS_BELOW + HUD_PIP + HUD_BELOW);
+}
+
+/* A side's pips from `x` towards `toward` (1 or -1), the middle of the
+ * row at `y`. */
+static void port_MatchUiPips(PortUiCanvas *canvas, const PortMatch *match,
+                             s32 side, s32 x, s32 y, s32 toward) {
+    s32 count = match->count;
+    s32 size = port_UiCanvasPx(canvas, HUD_PIP);
+    s32 step = port_UiCanvasPx(
+        canvas, count > HUD_PIPS_ROW ? HUD_PIP_STEP * HUD_PIPS_ROW / count
+                                     : HUD_PIP_STEP);
+    s32 has = port_MatchHas(match, side);
+    s32 i;
+
+    for (i = 0; i < count; i++) {
+        port_UiPip(canvas, x + toward * (size / 2 + i * step), y, size,
+                   i < has ? port_MatchSideColor(side) : PORT_UI_DIM, i < has);
+    }
+}
+
+/* A side's marks: its tag and fighter at the top, the pips under. */
+static void port_MatchUiSide(
+    PortUiCanvas *canvas, const PortMatch *match, s32 side) {
+    char name[NAME_BYTES];
+    s32 baseline = port_UiTextAscent(canvas, PORT_UI_TYPE_HUD);
+    s32 gap = port_UiCanvasPx(canvas, HUD_TAG_GAP);
+    s32 pips = baseline + port_UiCanvasPx(canvas, HUD_PIPS_BELOW + HUD_PIP / 2);
+    const char *tag = port_MatchTag(match, side);
+    s32 tag_w = port_UiTextWidth(canvas, tag, PORT_UI_TYPE_HUD);
+
+    port_MatchFighterName(name, sizeof(name), side);
+    if (side == 0) {
+        port_UiText(canvas, 0, baseline, tag, PORT_UI_TYPE_HUD,
+                    port_MatchSideColor(side));
+        port_UiText(canvas, tag_w + gap, baseline, name, PORT_UI_TYPE_HUD,
+                    PORT_UI_WHITE);
+        port_MatchUiPips(canvas, match, side, 0, pips, 1);
+    } else {
+        s32 name_w = port_UiTextWidth(canvas, name, PORT_UI_TYPE_HUD);
+
+        port_UiText(canvas, canvas->w - tag_w, baseline, tag, PORT_UI_TYPE_HUD,
+                    port_MatchSideColor(side));
+        port_UiText(canvas, canvas->w - tag_w - gap - name_w, baseline, name,
+                    PORT_UI_TYPE_HUD, PORT_UI_WHITE);
+        port_MatchUiPips(canvas, match, side, canvas->w, pips, -1);
+    }
+}
+
+/* A canvas's box from window pixels to the console frame's corner, as
+ * port_DrawOverlay places every overlay. */
+static void port_MatchUiBox(
+    const PortUiFrame *ui, s32 x, s32 y, s32 w, s32 h, PortRect *box) {
+    box->x = x - ui->frame[PORT_UI_CONSOLE].x;
+    box->y = y - ui->frame[PORT_UI_CONSOLE].y;
+    box->w = w;
+    box->h = h;
+}
+
+/* The marks over a fight of a match, at the hud frame's two corners. */
+static s32 port_MatchHudPixels(
+    const PortMatch *match, const u32 **pixels, PortRect *box) {
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    const PortRect *hud;
+    s32 fresh;
+    s32 key;
+    s32 h;
+
+    if (!g_port_settings.is_hud) {
+        return FALSE;
+    }
+    port_UiFrameNow(&ui);
+    hud = &ui.frame[PORT_UI_HUD];
+    canvas.ui = &ui;
+    canvas.frame = PORT_UI_HUD;
+    h = port_MatchHudHeight(&canvas);
+    key = port_MatchKey(PORT_MATCH_SHOWN_HUD, match) ^ (g_seen_roster[0] << 3) ^
+          (g_seen_roster[1] << 11) ^ ui.hud_scale;
+    if (!port_MatchUiCanvas(&g_match_hud, hud->w, h, key, &fresh)) {
+        return FALSE;
+    }
+    if (fresh) {
+        canvas.pixels = g_match_hud.pixels;
+        canvas.w = hud->w;
+        canvas.h = h;
+        port_MatchUiSide(&canvas, match, 0);
+        port_MatchUiSide(&canvas, match, 1);
+        g_port_match_page_drawn++;
+    }
+    *pixels = g_match_hud.pixels;
+    port_MatchUiBox(
+        &ui, hud->x, port_MatchHudTop(&ui, match->mode), hud->w, h, box);
+    return TRUE;
+}
+
+/* The card's words: what the fight came to, or the match. */
+static void port_MatchCardTitle(char *out, s32 room, const PortMatch *match) {
+    char name[NAME_BYTES];
+
+    if (match->card == PORT_MATCH_CARD_RESULT) {
+        port_MatchFighterName(name, sizeof(name), match->winner != 0);
+        snprintf(out, (size_t)room, "%s wins the match",
+                 name[0] != 0         ? name
+                 : match->winner == 0 ? "1P"
+                                      : "2P");
+    } else if (match->last == PORT_MATCH_DRAW) {
+        snprintf(out, (size_t)room, "Both fell: a draw");
+    } else {
+        s32 side = match->last == PORT_MATCH_WON_P2;
+
+        port_MatchFighterName(name, sizeof(name), side);
+        snprintf(out, (size_t)room, "%s takes the fight",
+                 name[0] != 0 ? name : port_MatchTag(match, side));
+    }
+}
+
+/* The card after a fight: the rule, what it came to, each side. */
+static void port_MatchUiCard(PortUiCanvas *canvas, const PortMatch *match) {
+    static const PortUiPrompt g_next[] = {{PORT_UI_ACT_CONFIRM, "Next fight"}};
+    static const PortUiPrompt g_done[] = {{PORT_UI_ACT_CONFIRM, "Continue"}};
+    char rule[24];
+    char line[96];
+    char name[NAME_BYTES];
+    PortRect panel;
+    PortRect bar;
+    s32 pad = port_UiCanvasPx(canvas, CARD_UI_PAD);
+    s32 shadow = port_UiCanvasPx(canvas, CARD_UI_SHADOW);
+    s32 y;
+    s32 side;
+
+    panel.x = 0;
+    panel.y = 0;
+    panel.w = canvas->w - shadow;
+    panel.h = canvas->h - shadow;
+    port_UiPanel(canvas, &panel, PORT_UI_PANEL_CARD);
+    port_MatchRuleName(rule, sizeof(rule), match->rule, match->count);
+    if (match->card == PORT_MATCH_CARD_RESULT) {
+        snprintf(line, sizeof(line), "%s \xB7 the match", rule);
+    } else {
+        snprintf(
+            line, sizeof(line), "%s \xB7 fight %d", rule, (int)match->fights);
+    }
+    y = pad + port_UiTextAscent(canvas, PORT_UI_TYPE_SMALL);
+    port_UiText(canvas, pad, y, line, PORT_UI_TYPE_SMALL, PORT_UI_GRAY);
+    port_MatchCardTitle(line, sizeof(line), match);
+    y += port_UiTextAscent(canvas, PORT_UI_TYPE_TITLE) +
+         port_UiCanvasPx(canvas, HUD_PIPS_BELOW);
+    port_UiText(canvas, pad, y, line, PORT_UI_TYPE_TITLE, PORT_UI_WHITE);
+    y += port_UiCanvasPx(canvas, HUD_PIPS_BELOW);
+    port_UiRule(canvas, pad, panel.w - pad, y);
+    y += port_UiTextAscent(canvas, PORT_UI_TYPE_HEADING) +
+         port_UiCanvasPx(canvas, HUD_PIPS_BELOW * 2);
+    for (side = 0; side < 2; side++) {
+        s32 x = side == 0 ? pad : panel.w / 2 + pad / 2;
+        s32 tag_w =
+            port_UiText(canvas, x, y, port_MatchTag(match, side),
+                        PORT_UI_TYPE_HEADING, port_MatchSideColor(side));
+
+        port_MatchFighterName(name, sizeof(name), side);
+        port_UiText(canvas, x + tag_w + port_UiCanvasPx(canvas, HUD_TAG_GAP), y,
+                    name, PORT_UI_TYPE_HEADING, PORT_UI_WHITE);
+        port_MatchUiPips(canvas, match, side, x,
+                         y + port_UiCanvasPx(canvas, HUD_PIPS_BELOW * 2), 1);
+    }
+    if (match->card != PORT_MATCH_CARD_RESULT &&
+        match->last != PORT_MATCH_DRAW) {
+        char wounds[48];
+
+        port_MatchWoundWords(
+            wounds, sizeof(wounds), match, match->last == PORT_MATCH_WON_P2);
+        if (wounds[0] != 0) {
+            snprintf(line, sizeof(line), "Wounded: %s", wounds);
+            port_UiText(canvas, pad,
+                        y + port_UiCanvasPx(canvas, HUD_PIPS_BELOW * 2) +
+                            port_UiTextAscent(canvas, PORT_UI_TYPE_TEXT) * 2,
+                        line, PORT_UI_TYPE_TEXT, PORT_UI_GRAY);
+        }
+    }
+    bar.x = pad;
+    bar.w = panel.w - 2 * pad;
+    bar.h = port_UiCanvasPx(canvas, CARD_UI_PROMPT);
+    bar.y = panel.h - bar.h - pad / 2;
+    port_UiPrompts(
+        canvas, &bar, match->card == PORT_MATCH_CARD_RESULT ? g_done : g_next,
+        1, port_UiPromptSetNow());
+}
+
+/* The card's pixels, above the middle of the hud frame. */
+static s32 port_MatchCardPixels(
+    const PortMatch *match, const u32 **pixels, PortRect *box) {
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    const PortRect *hud;
+    s32 fresh;
+    s32 key;
+    s32 w;
+    s32 h;
+
+    port_UiFrameNow(&ui);
+    hud = &ui.frame[PORT_UI_HUD];
+    canvas.ui = &ui;
+    canvas.frame = PORT_UI_HUD;
+    w = port_UiCanvasPx(&canvas, CARD_UI_W + CARD_UI_SHADOW);
+    h = port_UiCanvasPx(&canvas, CARD_UI_H + CARD_UI_SHADOW);
+    key = port_MatchKey(PORT_MATCH_SHOWN_CARD, match) ^
+          (g_seen_roster[0] << 3) ^ (g_seen_roster[1] << 11) ^ ui.hud_scale ^
+          (port_UiPromptSetNow() << 29);
+    if (!port_MatchUiCanvas(&g_match_card, w, h, key, &fresh)) {
+        return FALSE;
+    }
+    if (fresh) {
+        canvas.pixels = g_match_card.pixels;
+        canvas.w = w;
+        canvas.h = h;
+        port_MatchUiCard(&canvas, match);
+        g_port_match_page_drawn++;
+    }
+    *pixels = g_match_card.pixels;
+    port_MatchUiBox(
+        &ui, hud->x + (hud->w - w) / 2,
+        hud->y + hud->h * CARD_UI_ABOVE / PER_CENT - h / 2, w, h, box);
+    return TRUE;
+}
+
+/* A card of a made-up match into a canvas of the interface's (the test
+ * page, --ui-test-page): Stock 3, the first fight, the first side's,
+ * the second a life down. Its width and height in `w` and `h`. */
+void port_MatchDrawSampleCard(PortUiCanvas *canvas, s32 x, s32 y) {
+    PortMatch match;
+    PortUiCanvas card = *canvas;
+    s32 kept[2];
+
+    memset(&match, 0, sizeof(match));
+    match.rule = PORT_MATCH_STOCK;
+    match.count = 3;
+    match.lives[0] = 3;
+    match.lives[1] = 2;
+    match.fights = 1;
+    match.last = PORT_MATCH_WON_P1;
+    match.card = PORT_MATCH_CARD_SCORE;
+    kept[0] = g_seen_roster[0];
+    kept[1] = g_seen_roster[1];
+    g_seen_roster[0] = 3; /* Kannuki */
+    g_seen_roster[1] = 5; /* Mikado */
+    card.w = port_UiCanvasPx(canvas, CARD_UI_W + CARD_UI_SHADOW);
+    card.h = port_UiCanvasPx(canvas, CARD_UI_H + CARD_UI_SHADOW);
+    if (x >= 0 && y >= 0 && x + card.w <= canvas->w &&
+        y + card.h <= canvas->h) {
+        /* drawn into a canvas of the card's own size over the page's */
+        u32 *pixels = malloc((size_t)card.w * (size_t)card.h * sizeof(u32));
+        s32 j;
+
+        if (pixels != NULL) {
+            memset(pixels, 0, (size_t)card.w * (size_t)card.h * sizeof(u32));
+            card.pixels = pixels;
+            port_MatchUiCard(&card, &match);
+            for (j = 0; j < card.h; j++) {
+                s32 i;
+
+                for (i = 0; i < card.w; i++) {
+                    u32 top = pixels[j * card.w + i];
+
+                    if (top >> 24 != 0) {
+                        canvas->pixels[(y + j) * canvas->w + x + i] = top;
+                    }
+                }
+            }
+            free(pixels);
+        }
+    }
+    g_seen_roster[0] = kept[0];
+    g_seen_roster[1] = kept[1];
+}
+
 u32 g_port_match_page_drawn;
+
+/* the frame of the last box port_MatchPixels made */
+static s32 g_match_frame = PORT_UI_CONSOLE;
+
+s32 port_MatchPageFrame(void) { return g_match_frame; }
 
 s32 port_MatchPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
@@ -918,6 +1169,14 @@ s32 port_MatchPixels(
     if (shown == PORT_MATCH_SHOWN_NONE || area_w <= 0 || area_h <= 0) {
         return FALSE;
     }
+    g_match_frame = PORT_UI_HUD;
+    if (shown == PORT_MATCH_SHOWN_HUD) {
+        return port_MatchHudPixels(match, pixels, box);
+    }
+    if (shown == PORT_MATCH_SHOWN_CARD && match->rule != PORT_MATCH_CREW) {
+        return port_MatchCardPixels(match, pixels, box);
+    }
+    g_match_frame = PORT_UI_CONSOLE;
     if (!g_canvas->font_ok) {
         g_canvas->font_ok = port_FontStart();
         if (!g_canvas->font_ok) {
@@ -950,12 +1209,8 @@ s32 port_MatchPixels(
             port_MatchRulePage(match);
         } else if (shown == PORT_MATCH_SHOWN_PICK) {
             port_MatchCrewPick(match);
-        } else if (shown == PORT_MATCH_SHOWN_HUD) {
-            port_MatchLightHud(match);
-        } else if (match->rule == PORT_MATCH_CREW) {
-            port_MatchCrewCard(match);
         } else {
-            port_MatchCard(match);
+            port_MatchCrewCard(match);
         }
         g_canvas->drawn = TRUE;
         g_port_match_page_drawn++;
@@ -981,10 +1236,12 @@ s32 port_MatchPixels(
 #define DUO_NAME_W 20 /* a fighter's name's room before his pip */
 #define DUO_STEP 34   /* from one fighter of a team to the other */
 #define DUO_BAND_W (2 * DUO_STEP + 4)
-#define DUO_TAG_W 36
-#define DUO_TAG_H 22
-#define DUO_TAG_TEXT 9   /* the name's baseline in the tag */
-#define DUO_TAG_MARKS 19 /* the targeters' numbers' */
+/* a tag over a head, in reference pixels: its size, its name's room
+ * under its baseline, a target's chevron */
+#define DUO_TAG_UI_W 150
+#define DUO_TAG_UI_H 70
+#define DUO_TAG_UI_BELOW 8
+#define DUO_TAG_UI_MARK 18
 #define DUO_TAGS PORT_DUO_FIGHTERS
 
 static MatchCanvas g_duo_band;
@@ -1044,80 +1301,114 @@ static s32 port_DuoCanvas(MatchCanvas *canvas, s32 area_w, s32 area_h, s32 key,
     return TRUE;
 }
 
-/* The band of both teams: who stands. */
-static void port_DuoBand(const PortDuoShown *shown) {
-    s32 side;
-    s32 i;
-
-    port_MatchRect(0, 0, DUO_BAND_W, DUO_BAND_H, COLOR_LIGHT);
-    port_MatchRect(GAME_W - DUO_BAND_W, 0, DUO_BAND_W, DUO_BAND_H, COLOR_LIGHT);
-    for (side = 0; side < PORT_DUO_TEAMS; side++) {
-        for (i = 0; i < 2; i++) {
-            s32 who = side + 2 * i;
-            s32 x = side == 0 ? 3 + i * DUO_STEP
-                              : GAME_W - 3 - DUO_NAME_W - 4 - i * DUO_STEP;
-
-            port_MatchText(x, DUO_BAND_H - 2, SIZE_HUD - 1, PORT_FACE_BOLD,
-                           port_DuoName(shown, who), port_DuoColor(who), -1);
-            port_MatchPip(x + DUO_NAME_W + 1, DUO_BAND_H / 2, LIGHT_PIP_R,
-                          shown->alive[who] ? port_DuoColor(who) : COLOR_LOST,
-                          shown->alive[who]);
-        }
-    }
-}
-
+/* Two on two's band (window.h): each team's fighters under the marks. */
 s32 port_DuoBandPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
     PortDuoShown shown;
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    const PortRect *hud;
     s32 key = 0;
-    s32 top;
     s32 fresh;
     s32 who;
+    s32 line;
+    s32 h;
+    s32 top;
+    s32 first;
 
     port_DuoShown(&shown);
-    if (!shown.on || area_w <= 0 || area_h <= 0) {
+    if (!shown.on || area_w <= 0 || area_h <= 0 || !g_port_settings.is_hud) {
         return FALSE;
     }
+    port_UiFrameNow(&ui);
+    hud = &ui.frame[PORT_UI_HUD];
+    canvas.ui = &ui;
+    canvas.frame = PORT_UI_HUD;
+    line = port_UiTextAscent(&canvas, PORT_UI_TYPE_HUD) +
+           port_UiCanvasPx(&canvas, HUD_PIPS_BELOW);
+    /* under the match's marks, which name each team's first, the partners
+     * alone; with no match both of each team */
+    first = port_MatchShown() == PORT_MATCH_SHOWN_HUD ? 1 : 0;
+    h = (2 - first) * line + port_UiCanvasPx(&canvas, HUD_BELOW);
     for (who = 0; who < PORT_DUO_FIGHTERS; who++) {
         key = key * 4 + shown.alive[who] * 2 + shown.is_cpu[who];
     }
-    if (!port_DuoCanvas(
-            &g_duo_band, area_w, area_h, key, GAME_W, DUO_BAND_H, &fresh)) {
+    key ^= (ui.hud_scale << 8) ^ (first << 30);
+    if (!port_MatchUiCanvas(&g_duo_band, hud->w, h, key, &fresh)) {
         return FALSE;
     }
     if (fresh) {
-        g_canvas = &g_duo_band;
-        port_DuoBand(&shown);
-        g_canvas = &g_match_page;
+        s32 side;
+        s32 i;
+
+        canvas.pixels = g_duo_band.pixels;
+        canvas.w = hud->w;
+        canvas.h = h;
+        /* each team's two, its first above, a fallen one dimmed */
+        for (side = 0; side < PORT_DUO_TEAMS; side++) {
+            for (i = first; i < 2; i++) {
+                s32 fighter = side + 2 * i;
+                const char *tag = port_DuoName(&shown, fighter);
+                s32 tag_w = port_UiTextWidth(&canvas, tag, PORT_UI_TYPE_HUD);
+                s32 size = port_UiCanvasPx(&canvas, HUD_PIP);
+                s32 gap = port_UiCanvasPx(&canvas, HUD_TAG_GAP);
+                s32 baseline = (i - first) * line +
+                               port_UiTextAscent(&canvas, PORT_UI_TYPE_HUD);
+                s32 middle =
+                    baseline - port_UiTextAscent(&canvas, PORT_UI_TYPE_HUD) / 2;
+                u32 color =
+                    shown.alive[fighter] ? port_DuoColor(fighter) : PORT_UI_DIM;
+                s32 x = side == 0 ? 0 : canvas.w - tag_w;
+
+                port_UiText(&canvas, x, baseline, tag, PORT_UI_TYPE_HUD, color);
+                port_UiPip(
+                    &canvas,
+                    side == 0 ? tag_w + gap + size / 2 : x - gap - size / 2,
+                    middle, size, color, shown.alive[fighter]);
+            }
+        }
     }
-    top = g_seen_match.mode == MODE_VSCPU ? DUO_BAND_Y_CPU : DUO_BAND_Y;
+    top = port_MatchHudTop(&ui, g_seen_match.mode);
+    if (port_MatchShown() == PORT_MATCH_SHOWN_HUD) {
+        /* under the match's marks */
+        top += port_MatchHudHeight(&canvas);
+    }
     *pixels = g_duo_band.pixels;
-    *box = g_duo_band.box;
-    box->y = top * area_h / GAME_H;
+    port_MatchUiBox(&ui, hud->x, top, hud->w, h, box);
     return TRUE;
 }
 
 void port_DuoTagChoose(s32 who) { g_duo_tag_now = who; }
 
+/* A tag over a head, with the chevrons of those who have him (window.h). */
 s32 port_DuoTagPixels(
     s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
     PortDuoShown shown;
-    MatchCanvas *canvas;
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    MatchCanvas *tag_canvas;
     s32 who = g_duo_tag_now;
     s32 key;
     s32 fresh;
     s32 other;
     s32 marks = 0;
+    s32 w;
+    s32 h;
+    s32 head_x;
+    s32 head_y;
+    s32 x;
+    s32 y;
+    const PortRect *window;
 
     if (who < 0 || who >= DUO_TAGS) {
         return FALSE;
     }
     port_DuoShown(&shown);
     if (!shown.on || !shown.alive[who] || !shown.tag[who].seen || area_w <= 0 ||
-        area_h <= 0) {
+        area_h <= 0 || !g_port_settings.is_hud) {
         return FALSE;
     }
-    canvas = &g_duo_tags[who];
+    tag_canvas = &g_duo_tags[who];
     /* the players who have him as their target */
     for (other = 0; other < PORT_DUO_FIGHTERS; other++) {
         if (!shown.is_cpu[other] && shown.alive[other] &&
@@ -1125,45 +1416,55 @@ s32 port_DuoTagPixels(
             marks |= 1 << other;
         }
     }
-    key = marks * 2 + shown.is_cpu[who];
-    if (!port_DuoCanvas(
-            canvas, area_w, area_h, key, DUO_TAG_W, DUO_TAG_H, &fresh)) {
+    port_UiFrameNow(&ui);
+    canvas.ui = &ui;
+    canvas.frame = PORT_UI_HUD;
+    w = port_UiCanvasPx(&canvas, DUO_TAG_UI_W);
+    h = port_UiCanvasPx(&canvas, DUO_TAG_UI_H);
+    key = (marks * 2 + shown.is_cpu[who]) ^ (ui.hud_scale << 6);
+    if (!port_MatchUiCanvas(tag_canvas, w, h, key, &fresh)) {
         return FALSE;
     }
     if (fresh) {
-        char line[16];
-        s32 used = 0;
+        const char *tag = port_DuoName(&shown, who);
+        s32 baseline = h - port_UiCanvasPx(&canvas, DUO_TAG_UI_BELOW);
+        s32 size = port_UiCanvasPx(&canvas, DUO_TAG_UI_MARK);
+        s32 count = 0;
+        s32 at = 0;
 
-        g_canvas = canvas;
-        port_MatchRect(DUO_TAG_W / 2 - 9, 1, 18, DUO_TAG_TEXT + 1, COLOR_LIGHT);
-        port_MatchText(
-            DUO_TAG_W / 2, DUO_TAG_TEXT, SIZE_HUD - 1, PORT_FACE_BOLD,
-            port_DuoName(&shown, who), port_DuoColor(who), 0);
-        line[0] = 0;
+        canvas.pixels = tag_canvas->pixels;
+        canvas.w = w;
+        canvas.h = h;
+        port_UiText(
+            &canvas, (w - port_UiTextWidth(&canvas, tag, PORT_UI_TYPE_HUD)) / 2,
+            baseline, tag, PORT_UI_TYPE_HUD, port_DuoColor(who));
+        for (other = 0; other < PORT_DUO_FIGHTERS; other++) {
+            count += (marks >> other) & 1;
+        }
+        /* a chevron for each who has him, in his own colour, above */
         for (other = 0; other < PORT_DUO_FIGHTERS; other++) {
             if (marks & (1 << other)) {
-                used += snprintf(line + used, sizeof(line) - (size_t)used,
-                                 "%s%d", used == 0 ? "" : " ", (int)other + 1);
+                s32 cx = w / 2 + (2 * at - (count - 1)) * size * 3 / 4;
+
+                port_UiChevron(
+                    &canvas, cx,
+                    baseline - port_UiTextAscent(&canvas, PORT_UI_TYPE_HUD) -
+                        size / 2,
+                    size, port_DuoColor(other));
+                at++;
             }
         }
-        if (used > 0) {
-            port_MatchText(
-                DUO_TAG_W / 2, DUO_TAG_MARKS, SIZE_HUD - 2, PORT_FACE_BOLD,
-                line, port_DuoColor(PORT_DUO_SLOT(who) ^ 1), 0);
-        }
-        g_canvas = &g_match_page;
     }
-    *pixels = canvas->pixels;
-    *box = canvas->box;
-    box->x = (shown.tag[who].x - DUO_TAG_W / 2) * area_w / GAME_W;
-    box->y = (shown.tag[who].y - DUO_TAG_H) * area_h / GAME_H;
-    /* kept in the area: a head off its edge has its tag at the edge */
-    box->x = box->x < 0                        ? 0
-             : box->x > area_w - canvas->box.w ? area_w - canvas->box.w
-                                               : box->x;
-    box->y = box->y < 0                        ? 0
-             : box->y > area_h - canvas->box.h ? area_h - canvas->box.h
-                                               : box->y;
+    *pixels = tag_canvas->pixels;
+    /* over his head, wherever on the picture it is: the bands of a wide
+     * one too */
+    port_UiFromGame(&ui, shown.tag[who].x, shown.tag[who].y, &head_x, &head_y);
+    window = &ui.frame[PORT_UI_WINDOW];
+    x = head_x - w / 2;
+    y = head_y - h;
+    x = x < 0 ? 0 : x > window->w - w ? window->w - w : x;
+    y = y < 0 ? 0 : y > window->h - h ? window->h - h : y;
+    port_MatchUiBox(&ui, x, y, w, h, box);
     return TRUE;
 }
 
