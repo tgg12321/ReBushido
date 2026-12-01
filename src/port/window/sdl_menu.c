@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include "menu.h"
+#include "port_match.h"
 #include "port_net.h"
 #include "port_online.h"
 #include "port_remaster.h"
@@ -126,15 +127,19 @@ s32 port_PageIsBeside(void) {
            port_OnlinePagesAreBeside();
 }
 
-/* The top menu covered by a page or not (sdl_window.h), with what kind
- * of page: the game draws its own wide panel under a 4:3 one alone. */
+/* The top menu or the pause covered by a page or not (sdl_window.h), with
+ * what kind of page: the game draws its own wide panel under a 4:3 one
+ * alone, and its pause panel under none with a panel of its own. Not the
+ * pause of a session's fight, which is every machine's. */
 void port_PageCover(s32 on) {
     PortGameState now;
     s32 cover;
 
     port_ReadGameState(&now);
-    on = on && now.is_top_menu && now.is_top_menu_ours;
-    g_port_page.covered = on;
+    /* (the pause's picture is darkened under the page all the same:
+     * `covered` is the top menu's, whose backdrop the game draws) */
+    g_port_page.covered = on && now.is_top_menu && now.is_top_menu_ours;
+    on = on && (g_port_page.covered || (now.is_paused && !port_SessionIsOn()));
     /* the settings menu's page has its panel; the 4:3 pages the game's */
     cover = !on                                    ? PORT_TOP_COVER_NONE
             : port_MenuIsOpen() && port_MenuIsUi() ? PORT_TOP_COVER_OWN_PANEL
@@ -815,7 +820,7 @@ static void port_MenuBesideTurn(u32 blank) {
         return;
     }
     port_MenuTick();
-    if (g_port_page.covered) {
+    if (port_TopMenuIsCovered()) {
         /* the page's kind may have changed (the bracket's, 4:3) */
         port_PageCover(TRUE);
     }

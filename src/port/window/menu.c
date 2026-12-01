@@ -54,6 +54,7 @@ enum {
 /* The settings of the picture, by name: a page over the game is seen
  * through while the cursor is on one (docs/UI.md, 7.6, "Live preview"). */
 static const char * const g_menu_preview_settings[] = {
+    "graphics",
     "image",
     "filter",
     "monitor",

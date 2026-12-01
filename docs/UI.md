@@ -860,6 +860,16 @@ rooms, the tournament's bracket in the new look; the bracket is still
 the 4:3 page), a button's glyph on its Controls row, and the pause's
 panel under the page (chunk 8).
 
+Chunk 8, first part, the pause's cover (2026-12-01): a page with a
+panel of its own (the settings menu) over the fight's pause asks the game
+to leave out the pause's panel (`hud_DrawPanel` returns at once under
+`RB_PORT`), through the top menu's cover (`PORT_TOP_COVER_OWN_PANEL`),
+which the game takes in with its input and a replay keeps; not in a
+session's fight. The picture is still darkened under the page. Still to
+do: the prompts' bar under the game's pages, the battle type page's
+focus and panel, the 4:3 pages in a squarer window and the bands' night
+sky (7.10).
+
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every
 chunk is proved headless:

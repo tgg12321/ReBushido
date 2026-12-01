@@ -332,6 +332,14 @@ s32 hud_DrawPanel(s32 panel, s32 cursor_and_options, s32 prims, s32 ot_index) {
     draw.col_g = DIM_GRAY;
     draw.col_r = DIM_GRAY;
     draw.has_color = 0;
+#if RB_PORT
+    if (panel != HUD_PANEL_AFTER_FIGHT && port_TopMenuPageHasPanel()) {
+        /* a page of the window's with a panel of its own is up over the
+         * pause: the pause's panel is not drawn under it, as the top
+         * menu's rows are not (port_top_menu.h, covered) */
+        return 0;
+    }
+#endif
 
     switch (panel) {
     case HUD_PANEL_PAUSE_OPTIONS:

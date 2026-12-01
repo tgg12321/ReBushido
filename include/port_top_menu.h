@@ -125,10 +125,11 @@ typedef struct {
      * for the first or second pad, 3 for nobody; 0 while it goes on */
     u8 session_result;
     /* a page of the window's (the settings menu, the online pages) is up
-     * over the menu (PORT_TOP_COVER_...): the game draws its backdrop
-     * alone, and its wide panel under a page with none of its own, takes
-     * no press and does not count the time to its movie
-     * (port_TopMenuSetCovered) */
+     * over the menu or the fight's pause (PORT_TOP_COVER_...): the game
+     * draws the menu's backdrop alone, and its wide panel under a page
+     * with none of its own, takes no press and does not count the time to
+     * its movie; under a page with a panel of its own it draws no pause
+     * panel (port_TopMenuSetCovered) */
     u8 covered;
     u32 session_left;
     /* The pause's and the menu after a fight's two last rows, which
@@ -190,10 +191,10 @@ extern void port_TopMenuAsk(s32 page);
  * record and the save's flags (menu_screen.c, menu_pages.c). */
 extern void port_TopMenuTakeOptions(void);
 
-/* What covers the top menu (`covered`): nothing, a page of the window's
- * in the game's 4:3 that the game's wide panel is drawn under (the online
- * pages, the tournament's bracket), or one with a panel of its own (the
- * settings menu, docs/UI.md, 7.6). */
+/* What covers the top menu or the pause (`covered`): nothing, a page of
+ * the window's in the game's 4:3 that the game's wide panel is drawn
+ * under (the online pages, the tournament's bracket), or one with a panel
+ * of its own (the settings menu, docs/UI.md, 7.5 and 7.6). */
 enum {
     PORT_TOP_COVER_NONE = 0,
     PORT_TOP_COVER_GAME_PANEL = 1,
