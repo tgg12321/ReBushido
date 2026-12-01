@@ -877,9 +877,11 @@ game's menus (`is_menus`) the remastered picture is the console's 4:3
 alone, its margins left out (`port_GlShowPicture`'s `is_middle`), so
 that in a window squarer than 16:9 the game's pages are the largest 4:3
 it holds (1280 by 960 at 1280 by 1024, was 960 by 720); the fight keeps
-its shape. Still to do: the stage pages' keys as glyphs in a bar, and the
-bands' night sky (7.10), which needs `gl_sky` drawn with no stage's
-camera.
+its shape. Since: the stage pages' panel is the one look's strip and its
+keys the prompt bars' glyphs in the pad or keyboard in hand
+(`port_UiGlyph`; a key's side word kept short on a cap, R Shift).
+Still to do: the bands' night sky (7.10), which needs `gl_sky` drawn
+with no stage's camera.
 
 Chunk 9, the first start (2026-12-01): `prepare.c` draws its screen
 with `ui_draw.c` into its own pixels (960 by 540, the interface at 150%):
@@ -916,9 +918,9 @@ and the rollback while Select is held, or always with `net_details = on`.
 The theatre's strip has its prompts over the track (Pause, Free camera,
 Hide HUD, Leave; three more actions for them: Circle as such and the
 two sticks), and photo mode has a strip of its own keys at the foot of
-`hud`. Still open: the Crew card in the new look, the result's
-Rematch / Character select / Main menu, frame data (4b), an update ready
-as a toast and the connection's waits as toasts.
+`hud`. Since: the Crew card in the one look's panel with a gold rule
+(`port_ui_shots.py card_crew`), and the toasts (below). Still open: the
+result's Rematch / Character select / Main menu, frame data (4b).
 
 Chunk 5b, first part (2026-12-01): every page still drawn in the
 game's 4:3 (the online pages, the tournament's setup and bracket) has

@@ -30,6 +30,10 @@
 #include "port_match.h"
 #include "port_png.h"
 #include "port_stage_choice.h"
+#include "sdl_window.h"
+#include "ui_draw.h"
+#include "ui_layout.h"
+#include "ui_style.h"
 
 /* The game's screen, whose places the page's are given in: 640 by 240,
  * shown 4:3, so that a unit across is half a unit down. */
@@ -44,17 +48,10 @@
 #define COLOR_TEXT 0xFFEDEDF2U
 #define COLOR_DIM 0xFF8E96AAU
 #define COLOR_CARD 0xFF1A1E2AU
-#define COLOR_CAP 0xFF2C3346U
-#define COLOR_CAP_EDGE 0xFF56607CU
 /* the scroll's lettering, measured from the stage pages: the names in a
  * dark ink, the cursor's white with a dark edge */
 #define COLOR_INK 0xFF212119U
 #define COLOR_INK_EDGE 0xFF16160EU
-/* the pad's own colours for its symbols */
-#define COLOR_SQUARE 0xFFE59AC6U
-#define COLOR_CROSS 0xFF8FB8EAU
-#define COLOR_TRIANGLE 0xFF5FCDA8U
-#define COLOR_CIRCLE 0xFFE8737AU
 
 /* The panel under the stage pages' scroll, whose foot is at 207, and the
  * arenas' page, from the map's frame to the panel's foot, in the game's
@@ -114,7 +111,6 @@
 #define SIZE_NAME 11
 #define SIZE_NAME_LEAST 7
 #define SIZE_LABEL 8
-#define SIZE_CAP 6
 
 typedef struct {
     s32 tried;
@@ -138,6 +134,7 @@ static struct {
     s32 music_rule;
     s32 stage; /* the stage under the cursor, for its own piece */
     s32 match; /* the match rule's column (port_PageMatchKey) */
+    s32 set;   /* the glyphs' set (port_UiPromptSetNow) */
     /* the pixels, `box` of the game's area */
     u32 *pixels;
     u32 room;
@@ -210,138 +207,54 @@ static s32 port_PageLine(void) { return g_page.area_h >= 960 ? 2 : 1; }
 
 /* ---- the buttons ---- */
 
-/* A square root good to far less than a pixel, for the symbols' edges
- * (nothing of the window's links libm). */
-static float port_PageRoot(float value) {
-    float root = value > 1.0f ? value : 1.0f;
-    s32 i;
+/* A button's name as the panel's columns give it, and its action
+ * (ui_layout.h): the face buttons by their symbols' names. */
+static const struct {
+    const char *name;
+    s32 action;
+} g_page_caps[] = {
+    {"#cross", PORT_UI_ACT_CONFIRM},
+    {"#triangle", PORT_UI_ACT_BACK},
+    {"#square", PORT_UI_ACT_ALTERNATE},
+    {"#circle", PORT_UI_ACT_CANCEL},
+    {"SELECT", PORT_UI_ACT_MORE},
+    {"START", PORT_UI_ACT_CLOSE},
+    {"L1", PORT_UI_ACT_L1},
+    {"R1", PORT_UI_ACT_R1},
+    {"L2", PORT_UI_ACT_L2},
+    {"R2", PORT_UI_ACT_R2},
+};
 
-    if (value <= 0.0f) {
-        return 0.0f;
-    }
-    for (i = 0; i < 16; i++) {
-        root = 0.5f * (root + value / root);
-    }
-    return root;
-}
-
-/* How far (px, py) is from the segment (ax, ay)-(bx, by). */
-static float port_PageToSegment(
-    float px, float py, float ax, float ay, float bx, float by) {
-    float dx = bx - ax;
-    float dy = by - ay;
-    float t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy);
-    float ex;
-    float ey;
-
-    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
-    ex = px - (ax + t * dx);
-    ey = py - (ay + t * dy);
-    return port_PageRoot(ex * ex + ey * ey);
-}
-
-enum { SYMBOL_SQUARE, SYMBOL_CROSS, SYMBOL_TRIANGLE, SYMBOL_CIRCLE, SYMBOLS };
-
-/* How far a pixel's middle (x, y), from the symbol's middle, is from the
- * symbol's stroke, `r` pixels out. */
-static float port_PageSymbolDistance(s32 symbol, float x, float y, float r) {
-    float d;
-    float d1;
-    float d2;
-
-    if (symbol == SYMBOL_SQUARE) {
-        float ax = x < 0.0f ? -x : x;
-        float ay = y < 0.0f ? -y : y;
-
-        d = (ax > ay ? ax : ay) - r * 0.8f;
-        return d < 0.0f ? -d : d;
-    }
-    if (symbol == SYMBOL_CIRCLE) {
-        d = port_PageRoot(x * x + y * y) - r * 0.85f;
-        return d < 0.0f ? -d : d;
-    }
-    if (symbol == SYMBOL_CROSS) {
-        r *= 0.8f;
-        d = port_PageToSegment(x, y, -r, -r, r, r);
-        d1 = port_PageToSegment(x, y, -r, r, r, -r);
-        return d1 < d ? d1 : d;
-    }
-    /* a triangle on its base, its middle a little low */
-    d = port_PageToSegment(x, y, 0.0f, -r, r, r * 0.72f);
-    d1 = port_PageToSegment(x, y, r, r * 0.72f, -r, r * 0.72f);
-    d2 = port_PageToSegment(x, y, -r, r * 0.72f, 0.0f, -r);
-    d = d1 < d ? d1 : d;
-    return d2 < d ? d2 : d;
-}
-
-/* One of the pad's symbols round (cx, cy), `r` pixels out, its stroke
- * `stroke` pixels wide and its edges smoothed. */
-static void port_PageSymbol(
-    s32 symbol, s32 cx, s32 cy, s32 r, float stroke, u32 color) {
-    s32 i;
-    s32 j;
-
-    for (j = cy - r - 2; j <= cy + r + 2; j++) {
-        for (i = cx - r - 2; i <= cx + r + 2; i++) {
-            float d = port_PageSymbolDistance(symbol, (float)(i - cx) + 0.5f,
-                                              (float)(j - cy) + 0.5f, (float)r);
-            float cover = stroke * 0.5f + 0.5f - d;
-            u32 alpha;
-
-            if (cover <= 0.0f) {
-                continue;
-            }
-            alpha = (u32)((cover > 1.0f ? 1.0f : cover) * (float)(color >> 24));
-            port_PageFill(i, j, 1, 1, (alpha << 24) | (color & 0xFFFFFFU));
-        }
-    }
-}
-
-/* A button's cap at `x`, the line's baseline at `baseline` (pixels of the
- * page): a dark key with the button's name on it, or the pad's symbol.
- * `name` is the name, or "#square", "#cross", "#triangle", "#circle".
- * Drawn if
- * `draw`; its width in pixels either way. */
+/* A button's glyph at `x`, the line's baseline at `baseline` (pixels of
+ * the page), in the look of the pad or keyboard in hand (ui_draw.c,
+ * port_UiGlyph), as every prompt bar's are. Drawn if `draw`; its width
+ * in pixels either way. */
 static s32 port_PageCap(s32 x, s32 baseline, const char *name, s32 draw) {
-    static const u32 colors[SYMBOLS] = {
-        COLOR_SQUARE, COLOR_CROSS, COLOR_TRIANGLE, COLOR_CIRCLE};
     PortTextStyle label = port_PageStyle(PORT_FACE_TEXT, SIZE_LABEL, 0);
-    PortTextStyle style = port_PageStyle(PORT_FACE_BOLD, SIZE_CAP, COLOR_TEXT);
     s32 ascent = port_TextAscent(&label);
     s32 pad = port_PageSize(SIZE_LABEL) / 5 + 1;
     s32 h = ascent + 2 * pad;
-    s32 top = baseline - ascent - pad;
-    s32 line = port_PageLine();
-    s32 symbol = -1;
-    s32 w;
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    s32 action = PORT_UI_ACT_CONFIRM;
+    u32 i;
 
-    if (strcmp(name, "#square") == 0) {
-        symbol = SYMBOL_SQUARE;
-    } else if (strcmp(name, "#cross") == 0) {
-        symbol = SYMBOL_CROSS;
-    } else if (strcmp(name, "#triangle") == 0) {
-        symbol = SYMBOL_TRIANGLE;
-    } else if (strcmp(name, "#circle") == 0) {
-        symbol = SYMBOL_CIRCLE;
+    for (i = 0; i < sizeof(g_page_caps) / sizeof(g_page_caps[0]); i++) {
+        if (strcmp(name, g_page_caps[i].name) == 0) {
+            action = g_page_caps[i].action;
+        }
     }
-    w = symbol >= 0 ? h : port_TextMeasure(name, &style) + 2 * pad + 2 * line;
+    port_UiFrameNow(&ui);
+    canvas.pixels = g_page.pixels;
+    canvas.w = g_page.box.w;
+    canvas.h = g_page.box.h;
+    canvas.ui = &ui;
+    canvas.frame = PORT_UI_PAGE;
     if (!draw) {
-        return w;
+        return port_UiGlyphWidth(&canvas, h, action, g_page.set);
     }
-    /* the key, its corners cut by a line's width */
-    port_PageFill(x + line, top, w - 2 * line, h, COLOR_CAP_EDGE);
-    port_PageFill(x, top + line, w, h - 2 * line, COLOR_CAP_EDGE);
-    port_PageFill(x + line, top + line, w - 2 * line, h - 2 * line, COLOR_CAP);
-    if (symbol >= 0) {
-        float stroke = (float)h / 9.0f;
-
-        port_PageSymbol(symbol, x + w / 2, top + h / 2, h * 3 / 10,
-                        stroke < 1.2f ? 1.2f : stroke, colors[symbol]);
-    } else {
-        port_PageTextAt(x + (w - port_TextMeasure(name, &style)) / 2,
-                        top + (h + port_TextAscent(&style)) / 2, name, &style);
-    }
-    return w;
+    return port_UiGlyph(
+        &canvas, x, baseline - ascent / 2, h, action, g_page.set);
 }
 
 /* What buttons do: their caps (`between`, a word or NULL, between them),
@@ -510,10 +423,24 @@ static void port_PageColumns(const Column *columns, s32 n) {
     s32 pad = port_PageX(STRIP_X + COLUMN_PAD) - port_PageX(STRIP_X);
     s32 i;
 
-    port_PageRect(STRIP_X, STRIP_Y, STRIP_W, STRIP_H, COLOR_STRIP);
-    port_PageFill(port_PageX(STRIP_X), port_PageY(STRIP_Y),
-                  port_PageX(STRIP_X + STRIP_W) - port_PageX(STRIP_X),
-                  port_PageLine(), COLOR_EDGE);
+    {
+        /* the strip in the one look (docs/UI.md, "Panels") */
+        PortUiFrame ui;
+        PortUiCanvas canvas;
+        PortRect strip;
+
+        port_UiFrameNow(&ui);
+        canvas.pixels = g_page.pixels;
+        canvas.w = g_page.box.w;
+        canvas.h = g_page.box.h;
+        canvas.ui = &ui;
+        canvas.frame = PORT_UI_PAGE;
+        strip.x = port_PageX(STRIP_X);
+        strip.y = port_PageY(STRIP_Y);
+        strip.w = port_PageX(STRIP_X + STRIP_W) - strip.x;
+        strip.h = port_PageY(STRIP_Y + STRIP_H) - strip.y;
+        port_UiPanel(&canvas, &strip, PORT_UI_PANEL_STRIP);
+    }
     for (i = 0; i < n; i++) {
         s32 x0 = left + (right - left) * i / n;
         s32 x1 = left + (right - left) * (i + 1) / n;
@@ -764,8 +691,10 @@ s32 port_StagePagePixels(
         g_page.music_rule != port_GetFightMusicRule() ||
         g_page.time != choice->cursor_time ||
         g_page.stage != choice->cursor_stage ||
-        g_page.match != port_PageMatchKey()) {
+        g_page.match != port_PageMatchKey() ||
+        g_page.set != port_UiPromptSetNow()) {
         g_page.match = port_PageMatchKey();
+        g_page.set = port_UiPromptSetNow();
         g_page.music = g_port_fight_music.row;
         g_page.music_rule = port_GetFightMusicRule();
         g_page.area_w = area_w;

@@ -81,6 +81,11 @@
  * `Keypad #` (port_KeyName) */
 #define KEY_NAME_HASH "Hash"
 #define KEY_NAME_KEYPAD_HASH "Keypad Hash"
+/* a key's cap name, its side's word kept short (port_UiKeyFor) */
+#define KEY_CAP_BYTES 48
+#define KEY_RIGHT "Right "
+#define KEY_LEFT "Left "
+#define KEY_WORD(word) (sizeof(word) - 1)
 /* The window as it opens: the picture three times. */
 #define WINDOW_WIDTH (3 * PORT_PICTURE_UNIT_W)
 #define WINDOW_HEIGHT (3 * PORT_PICTURE_UNIT_H)
@@ -2825,11 +2830,28 @@ void port_UiNoteEvent(const SDL_Event *event) {
     }
 }
 
+/* The key a pad's button is on, its cap's name (ui_draw.h). */
 const char *port_UiKeyFor(u32 button) {
+    static char cap[KEY_CAP_BYTES];
     const PortBinding *binding =
         port_FindBinding(&g_port_settings, TRUE, 0, button);
+    const char *name;
 
-    return binding != NULL ? port_KeyName(binding->code) : NULL;
+    if (binding == NULL) {
+        return NULL;
+    }
+    name = port_KeyName(binding->code);
+    /* a cap's name kept short: Right Shift is R Shift, Left Ctrl L Ctrl
+     * (the arrows, Left and Right alone, as they are) */
+    if (strncmp(name, KEY_RIGHT, KEY_WORD(KEY_RIGHT)) == 0) {
+        snprintf(cap, sizeof(cap), "R %s", name + KEY_WORD(KEY_RIGHT));
+        return cap;
+    }
+    if (strncmp(name, KEY_LEFT, KEY_WORD(KEY_LEFT)) == 0) {
+        snprintf(cap, sizeof(cap), "L %s", name + KEY_WORD(KEY_LEFT));
+        return cap;
+    }
+    return name;
 }
 
 /* The test page's measures, in reference pixels: its margin, the lead
