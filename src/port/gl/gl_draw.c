@@ -4595,6 +4595,9 @@ void port_GlClearWindow(s32 window_w, s32 window_h) {
     port_GlLeaveWindow();
 }
 
+/* the blit's two triangles' corners */
+#define BAND_CORNERS 6
+
 /* The bands beside the picture shown at (x, y, w, h) of the window, from
  * `texture`'s rectangle (source_x, source_y, source_w, source_h) of it:
  * the left one and the right, where there is room (g_gl_band_fragment_
@@ -4630,7 +4633,7 @@ static void port_GlShowBands(
         glUniform4f(g_gl.band_at_band, (GLfloat)band_x, (GLfloat)y,
                     (GLfloat)band_w, (GLfloat)h);
         glUniform1f(g_gl.band_at_side, (GLfloat)side);
-        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glDrawArrays(GL_TRIANGLES, 0, BAND_CORNERS);
     }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
