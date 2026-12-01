@@ -66,6 +66,11 @@
 #define HELP_Y 202
 #define FOOT_Y 236
 #define ROWS_SHOWN 9
+/* the cursor's band: from this far left of a row's name, this far over
+ * its baseline, to this far in from the panel's right */
+#define FOCUS_OUT 8
+#define FOCUS_UP 4
+#define FOCUS_IN 12
 /* The colours, 0xAARRGGBB: the game's Option Menu's (menu.h); the cursor's
  * glows (g_pages.pulse). */
 #define COLOR_CURSOR port_LookPulse(g_pages.pulse)
@@ -954,6 +959,9 @@ static void port_PageDrawRows(void) {
         }
         if (is_cursor) {
             help = row_help;
+            port_LookFocus(
+                g_pages.look, ROWS_X - FOCUS_OUT, y - ROW_PITCH + FOCUS_UP,
+                PANEL_X + PANEL_W - ROWS_X + FOCUS_OUT - FOCUS_IN, ROW_PITCH);
         }
         port_PageText(ROWS_X, y, SIZE_ROW, name, color, ALIGN_LEFT);
         if (value[0] != 0) {

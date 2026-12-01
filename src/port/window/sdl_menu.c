@@ -140,10 +140,8 @@ void port_PageCover(s32 on) {
      * `covered` is the top menu's, whose backdrop the game draws) */
     g_port_page.covered = on && now.is_top_menu && now.is_top_menu_ours;
     on = on && (g_port_page.covered || (now.is_paused && !port_SessionIsOn()));
-    /* the settings menu's page has its panel; the 4:3 pages the game's */
-    cover = !on                                    ? PORT_TOP_COVER_NONE
-            : port_MenuIsOpen() && port_MenuIsUi() ? PORT_TOP_COVER_OWN_PANEL
-                                                   : PORT_TOP_COVER_GAME_PANEL;
+    /* every page draws its own panel in the one look (page_look.c) */
+    cover = on ? PORT_TOP_COVER_OWN_PANEL : PORT_TOP_COVER_NONE;
     if (cover != port_TopMenuIsCovered()) {
         port_SetTopMenuCovered(cover);
     }

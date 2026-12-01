@@ -917,6 +917,17 @@ two sticks), and photo mode has a strip of its own keys at the foot of
 Rematch / Character select / Main menu, frame data (4b), an update ready
 as a toast and the connection's waits as toasts.
 
+Chunk 5b, first part (2026-12-01): every page still drawn in the
+game's 4:3 (the online pages, the tournament's setup and bracket) has
+the one look's panel where the game's wide panel was (`port_LookPanel`
+over a canvas of the look's pixels), its title in the display style at
+the panel's left over it, and on the online pages the focus's band and
+gold bar on the cursor's row (`port_LookFocus`); over ReBushido's main
+menu the game draws its backdrop alone under any page
+(`PORT_TOP_COVER_OWN_PANEL`). `port_ui_shots.py` has `online` and
+`online_rooms`. Still to do: their own two-column layout in the page
+frame, the rooms' list with bars and locks (7.7).
+
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every
 chunk is proved headless:

@@ -19,10 +19,14 @@
  * Everything is placed in the game's own screen, 640 by 240 shown 4:3,
  * and drawn at the window's resolution in the port's typeface (font.c),
  * the same over the console's picture and the remastered one. */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "menu.h"
+#include "sdl_window.h"
+#include "ui_draw.h"
+#include "ui_style.h"
 
 /* the game's MENU_PULSE (menu_pages.c): frames once round, the depth
  * either side of the plain tint, which is 0x80; and the sine of each of
@@ -39,11 +43,8 @@ static const s16 g_pulse_sine[PULSE_FRAMES] = {
 #define ALPHA_SHIFT 24
 /* the shadow under the letters, down and right, in 14ths of their size */
 #define SHADOW_SHARE 14
-/* the grey rule under a title (menu_DrawTitleRule): reaches past the
- * title this far each side, in the game's places, a line of it light and
- * two fainter above */
-#define RULE_REACH 10
-#define RULE_GAP 3
+/* a title's baseline over the panel, in reference pixels */
+#define LOOK_TITLE_UP 16
 /* a line cut to fit (port_LookFit): what ends it, the longest line it
  * cuts, and how far back it goes to cut at a space rather than a word */
 #define FIT_MORE "..."
@@ -93,15 +94,47 @@ void port_LookBox(PortLook *look, s32 x, s32 y, s32 w, s32 h, u32 color) {
         port_LookX(look, x + w) - left, port_LookY(look, y + h) - top, color);
 }
 
+/* A canvas of the interface's over a look's pixels, at the page frame's
+ * scale (ui_draw.h). */
+static void port_LookCanvas(
+    PortLook *look, PortUiFrame *ui, PortUiCanvas *canvas) {
+    port_UiFrameNow(ui);
+    canvas->pixels = look->pixels;
+    canvas->w = look->area_w;
+    canvas->h = look->area_h;
+    canvas->ui = ui;
+    canvas->frame = PORT_UI_PAGE;
+}
+
+/* The panel in the one look (docs/UI.md, "Panels"), where the game's wide
+ * panel was (PORT_LOOK_PANEL_...): over the top menu the game draws its
+ * backdrop alone under a page (port_top_menu.h, covered), over the pause
+ * the window darkens the picture (sdl_window.c). */
 void port_LookPanel(PortLook *look, s32 is_own) {
-    if (!is_own) {
-        return;
-    }
-    /* the game's wide panel (menu_DrawPageFrame, MENU_PANEL_WIDE): its
-     * slate blue laid half over what is under it, which the window has
-     * darkened, as the game's backdrop is dark (sdl_window.c) */
-    port_LookBox(look, PORT_LOOK_PANEL_X, PORT_LOOK_PANEL_Y, PORT_LOOK_PANEL_W,
-                 PORT_LOOK_PANEL_H, PORT_LOOK_PANEL);
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    PortRect box;
+
+    (void)is_own;
+    port_LookCanvas(look, &ui, &canvas);
+    box.x = port_LookX(look, PORT_LOOK_PANEL_X);
+    box.y = port_LookY(look, PORT_LOOK_PANEL_Y);
+    box.w = port_LookX(look, PORT_LOOK_PANEL_X + PORT_LOOK_PANEL_W) - box.x;
+    box.h = port_LookY(look, PORT_LOOK_PANEL_Y + PORT_LOOK_PANEL_H) - box.y;
+    port_UiPanel(&canvas, &box, PORT_UI_PANEL_PAGE);
+}
+
+void port_LookFocus(PortLook *look, s32 x, s32 y, s32 w, s32 h) {
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    PortRect box;
+
+    port_LookCanvas(look, &ui, &canvas);
+    box.x = port_LookX(look, x);
+    box.y = port_LookY(look, y);
+    box.w = port_LookX(look, x + w) - box.x;
+    box.h = port_LookY(look, y + h) - box.y;
+    port_UiFocus(&canvas, &box);
 }
 
 s32 port_LookText(PortLook *look, s32 x, s32 y, s32 lines, s32 face,
@@ -198,23 +231,22 @@ s32 port_LookFit(
     return port_LookMeasure(look, lines, face, text);
 }
 
+/* A page's title in the one look: at the panel's left over it, in the
+ * display style of the ramp, cut to the panel's width. */
 void port_LookTitle(PortLook *look, const char *title) {
-    s32 width = port_LookText(
-        look, PORT_LOOK_GAME_W / 2, PORT_LOOK_TITLE_Y, PORT_LOOK_SIZE_TITLE,
-        PORT_FACE_TITLE, title, PORT_LOOK_WHITE, PORT_LOOK_CENTRE);
-    s32 left = PORT_LOOK_GAME_W / 2 - width / 2 - RULE_REACH;
-    s32 line = port_LookY(look, 1) > 1 ? port_LookY(look, 1) : 1;
-    s32 x = port_LookX(look, left);
-    s32 w = port_LookX(look, left + width + 2 * RULE_REACH) - x;
-    s32 y = port_LookY(look, PORT_LOOK_RULE_Y);
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    char shown[FIT_BYTES];
+    s32 x = port_LookX(look, PORT_LOOK_PANEL_X);
 
-    /* the light line, and the two fainter above it */
-    port_FillRect(look->pixels, look->area_w, look->area_h, x, y, w, line,
-                  PORT_LOOK_RULE);
-    port_FillRect(look->pixels, look->area_w, look->area_h, x,
-                  y - RULE_GAP * line / 2, w, line, PORT_LOOK_RULE_FAINT);
-    port_FillRect(look->pixels, look->area_w, look->area_h, x,
-                  y - RULE_GAP * line, w, line, PORT_LOOK_RULE_FAINTER);
+    port_LookCanvas(look, &ui, &canvas);
+    snprintf(shown, sizeof(shown), "%s", title);
+    port_UiFit(&canvas, shown, PORT_UI_TYPE_DISPLAY,
+               port_LookX(look, PORT_LOOK_PANEL_X + PORT_LOOK_PANEL_W) - x);
+    port_UiText(&canvas, x,
+                port_LookY(look, PORT_LOOK_PANEL_Y) -
+                    port_UiCanvasPx(&canvas, LOOK_TITLE_UP),
+                shown, PORT_UI_TYPE_DISPLAY, PORT_UI_WHITE);
 }
 
 u32 port_LookPulse(s32 frames) {

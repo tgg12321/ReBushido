@@ -93,6 +93,11 @@ SCENARIOS = {
     # under it: a plan to the top page and Options, the page's picture
     # its own (--menu-shots); its blank the run's length
     'settings_top': (['--menu', 'rebushido', '--menu-keys', 'wait:40,shot,wait:60'], 1500, ''),
+    # the online pages over the main menu (Multiplayer, Online Play), the
+    # first page and the rooms' list (docs/UI.md, 7.7)
+    'online': (['--menu', 'rebushido', '--online-keys', 'wait:40,shot,wait:60'], 1500, ''),
+    'online_rooms': (['--menu', 'rebushido', '--online-keys', 'wait:40,down,accept,wait:60,shot,wait:60'], 1500,
+                     ''),
     'settings_ps': (MENU + ['--menu-keys', 'wait:4,down,accept,wait:200'], 880, 'prompts = playstation\n'),
     # the software GPU's picture, the same run after run: what --against
     # holds a change that is to move nothing to
@@ -104,6 +109,8 @@ SCENARIOS = {
 
 # ReBushido's top page: down to Multiplayer, down to Options, Options
 TOP_OPTIONS = ['menu+60 DOWN', 'menu+80 DOWN', 'menu+100 CROSS']
+# ... down to Multiplayer, Multiplayer, down to Online Play, Online Play
+TOP_ONLINE = ['menu+60 DOWN', 'menu+100 CROSS', 'menu+140 DOWN', 'menu+180 CROSS']
 
 # the bench's case whose plan the training scenario plays, and how many
 # blanks before its end the picture is taken
@@ -170,12 +177,14 @@ def run(name, size, out, bin_dir, with_boxes=True):
         shot = port_bench.frames_of(TRAINING) - TRAINING_BEFORE_END
         words = ['--plan', plan, '--out', folder] + words
     menu_shots = None
-    if name == 'settings_top':
+    if name in ('settings_top', 'online', 'online_rooms'):
         import port_menus_test
         menu_shots = os.path.join(folder, 'menu-shots')
         shutil.rmtree(menu_shots, ignore_errors=True)
         plan = port_menus_test.write_plan(os.path.join(bin_dir, 'rebushido.exe'), folder,
-                                          port_menus_test.BOOT + TOP_OPTIONS, port_menus_test.TOP, 300)
+                                          port_menus_test.BOOT + (TOP_OPTIONS if name == 'settings_top'
+                                                                  else TOP_ONLINE),
+                                          port_menus_test.TOP, 300)
         words = ['--plan', plan, '--menu-shots', menu_shots] + words
     cfg = os.path.join(folder, 'rebushido.cfg')
     with open(cfg, 'w', encoding='utf-8', newline='\n') as f:
