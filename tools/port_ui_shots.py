@@ -78,6 +78,8 @@ SCENARIOS = {
     # every piece of the one look over a fight (docs/UI.md, chunk 2)
     'test_page': (FIGHT + ['--ui-test-page'], 600, ''),
     'test_page_ps': (FIGHT + ['--ui-test-page'], 600, 'prompts = playstation\n'),
+    # two notices over a fight (docs/UI.md, 7.8, ui_toast.c)
+    'toasts': (FIGHT + ['--match', 'stock:3', '--toast-at', '560'], 600, ''),
     # the settings menu over the pause (docs/UI.md, 7.6), its presses
     # (--menu-keys) and a wait past the picture, as the words' end closes it
     'settings': (MENU + ['--menu-keys', 'wait:200'], 880, ''),

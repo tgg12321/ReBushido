@@ -19,7 +19,7 @@
  *             [--fast] [--inject keys|pads] [--tap-frames FOLDER]
  *             [--tap-window FOLDER] [--tap-every N] [--tap-audio FILE]
  *             [--ui-boxes FILE] [--ui-test-page] [--prepare-picture FILE]
- *             [--toggle-at N] [--shot-at N] [--fault-at N]
+ *             [--toggle-at N] [--shot-at N] [--toast-at N] [--fault-at N]
  *             [--fault-in-sound N] [--menu-at N[,N...]] [--menu-keys WORDS]
  *             [--menu-shots FOLDER] [--escape-at N[,N...]] [--profile FILE]
  * [--sample FILE]
@@ -227,6 +227,7 @@ static const char g_port_window_usage_end[] =
     "Nth blank),\n"
     "--shot-at N[,P] (what F12 does, at blank N, keeping the Pth\n"
     "picture of it: 0 is the game's own frame and -1 the last shown),\n"
+    "--toast-at N (two notices at blank N, as F12's and a controller's),\n"
     "--window WxH (a window, not the full screen, that size as it opens), --tap-audio FILE\n"
     "(the samples as they are queued), --film-read FILM FOLDER --film-at\n"
     "N[,N...] (a film read back: those frames, as --tap-window's files,\n"
@@ -1115,6 +1116,8 @@ int main(int argc, char **argv) {
             log = argv[++i];
         } else if (strcmp(word, "--toggle-at") == 0 && has_value) {
             options->toggle_at = atoi(argv[++i]);
+        } else if (strcmp(word, "--toast-at") == 0 && has_value) {
+            options->toast_at = atoi(argv[++i]);
         } else if (strcmp(word, "--shot-at") == 0 && has_value) {
             const char *at = argv[++i];
             const char *comma = strchr(at, ',');

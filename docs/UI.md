@@ -889,6 +889,16 @@ the time, why it is made, and under the panel "Skip" in the buttons of
 the pad last pressed (its events go through `port_UiNoteEvent`).
 `--prepare-picture FILE` draws it with a made-up state and ends.
 
+The toasts (7.8, 2026-12-01): `ui_toast.c`, one stack at the bottom
+right of `safe`, newest at the bottom, three at most, each a strip of
+one line with a gold mark, sliding 12 px in over 150 ms, 3 s, then out
+over 200 ms (SDL's clock). Said by F12 ("Picture kept: screenshots/..."),
+F9 ("Report kept: ..."), a controller plugged in or pulled out, and the
+settings menu's file written; the last two not over a fight.
+`--toast-at N` says two at blank N (`port_ui_shots.py toasts`). Still to
+do: an update ready as a toast, and the connection's waits as toasts at
+the top (7.7).
+
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every
 chunk is proved headless:

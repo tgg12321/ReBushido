@@ -485,6 +485,7 @@ static void port_MenuWriteFile(void) {
     }
     g_menu.changed = FALSE;
     port_Say("settings menu: the settings are kept in %s", g_menu.path);
+    port_ToastSay(FALSE, "Settings kept");
 }
 
 /* A line of the file changed; the note says so where it cannot be. */

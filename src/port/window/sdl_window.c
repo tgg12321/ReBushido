@@ -907,6 +907,10 @@ static void port_AddController(int device) {
     g_port_controller_ids[pad] = id;
     port_Say("player %d's controller: %s", pad + 1,
              SDL_GameControllerName(controller));
+    port_ToastSay(FALSE, "Player %d: %s", pad + 1,
+                  SDL_GameControllerName(controller) != NULL
+                      ? SDL_GameControllerName(controller)
+                      : "a controller");
 }
 
 /* A controller was pulled out: what it held is let go. */
@@ -920,6 +924,7 @@ static void port_RemoveController(SDL_JoystickID id) {
     g_port_controllers[pad] = NULL;
     port_ReleaseController(&g_port_settings, pad);
     port_Say("player %d's controller was unplugged", pad + 1);
+    port_ToastSay(FALSE, "Player %d's controller unplugged", pad + 1);
 }
 
 /* Two controllers of SDL's own making, for a test's presses. A trigger
@@ -2039,6 +2044,7 @@ static void port_MakeReport(void) {
     port_Say("F9: a report of the last seconds%s: %s",
              picture ? ", with a picture of the window" : "",
              g_port_report_folder);
+    port_ToastSay(TRUE, "Report kept: %s", g_port_report_folder);
     port_DescribeForReport(about, sizeof(about));
     port_WriteReport(g_port_report_folder, about);
 }
@@ -2090,6 +2096,8 @@ static void port_WriteShot(void) {
         g_port_shot_between == 0 ? "the game's own frame"
                                  : "a picture between two frames",
         path);
+    port_ToastSay(TRUE, "Picture kept: %s%s", SHOTS_FOLDER,
+                  strrchr(path, '/') != NULL ? strrchr(path, '/') : "");
 }
 
 static void port_DrawPicture(u32 blank, s32 may_tap);
@@ -2759,6 +2767,7 @@ static void port_DrawOverlay(PortOverlay *overlay, PortOverlayPixels make,
  * the page frame ---- */
 
 static PortOverlay g_port_ui_test_overlay;
+static PortOverlay g_port_toast_overlay;
 static u32 *g_port_ui_test_pixels;
 static s32 g_port_ui_test_room;
 static u32 g_port_ui_test_drawn;
@@ -3203,6 +3212,10 @@ static void port_DrawCounter(void) {
                            &g_port_ui_test_drawn, "ui_test_page", PORT_UI_PAGE,
                            PORT_UI_TOP_LEFT);
     }
+    /* the notices over everything (ui_toast.c): small, given each picture
+     * while one is up */
+    port_DrawOverlayIn(&g_port_toast_overlay, port_ToastPixels, NULL, "toasts",
+                       PORT_UI_SAFE, PORT_UI_BOTTOM_RIGHT);
     port_UiWriteBoxes();
     if (!g_port_show_fps) {
         return;
@@ -5736,6 +5749,13 @@ static void port_ShowBlank(u32 blank) {
         if (shot != NULL && !port_WriteWindowPng(shot)) {
             port_Say("--menu-shots: %s cannot be written", shot);
         }
+    }
+    if (g_port_window_options.toast_at > 0 &&
+        blank == (u32)g_port_window_options.toast_at) {
+        /* a test's notices, as F12's and a controller's say them */
+        port_ToastSay(
+            TRUE, "Picture kept: screenshots/shot-20261201-120000-000.png");
+        port_ToastSay(TRUE, "Player 2: Xbox Series X Controller");
     }
     if (g_port_window_options.shot_at > 0 &&
         blank == (u32)g_port_window_options.shot_at) {

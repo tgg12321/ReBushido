@@ -40,6 +40,7 @@ typedef struct {
     const char *tap_audio; /* a file for the samples as they are queued */
     s32 toggle_at;         /* change picture at every this many blanks */
     s32 shot_at;           /* what F12 does, at this blank */
+    s32 toast_at;          /* two notices said at this blank (a test's) */
     /* ... of which picture of it: 0 is the game's own frame, and -1 the
      * last one shown, which is a picture between two frames where more
      * a second than the game's are drawn */
@@ -505,6 +506,14 @@ extern void port_WriteReport(const char *folder, const char *about);
 extern s32 port_PrepareMods(
     const char *beside, const char *image, const char *key, s32 is_hidden,
     const char *shots, s32 *closed);
+/* A notice of the window's (ui_toast.c; docs/UI.md, 7.8): a line at the
+ * bottom right for three seconds, newest at the bottom, three at most;
+ * over a fight only where `over_fight` (F12, F9, the connection). */
+extern void port_ToastSay(s32 over_fight, const char *format, ...);
+/* ... their pixels, in the safe frame's bottom right corner (box from the
+ * console frame's corner): FALSE where none is up. */
+extern s32 port_ToastPixels(
+    s32 area_w, s32 area_h, const u32 **pixels, PortRect *box);
 /* The first start's screen, the second of three mods under way, into a
  * PNG (--prepare-picture): TRUE if it is written. */
 extern s32 port_PreparePicture(const char *path);
