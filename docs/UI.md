@@ -919,8 +919,12 @@ The theatre's strip has its prompts over the track (Pause, Free camera,
 Hide HUD, Leave; three more actions for them: Circle as such and the
 two sticks), and photo mode has a strip of its own keys at the foot of
 `hud`. Since: the Crew card in the one look's panel with a gold rule
-(`port_ui_shots.py card_crew`), and the toasts (below). Still open: the
-result's Rematch / Character select / Main menu, frame data (4b).
+(`port_ui_shots.py card_crew`), the toasts (below), and the result of a
+match of versus: Cross Rematch (the same fighters, weapons and stage, the
+match afresh, no select screen), Square Character select, Triangle Main
+menu, the stage select as before if left to time out
+(`port_MatchHasChoices`; `port_match.py` vs_rematch, vs_characters,
+vs_main_menu). Still open: frame data (4b).
 
 Chunk 5b, first part (2026-12-01): every page still drawn in the
 game's 4:3 (the online pages, the tournament's setup and bracket) has

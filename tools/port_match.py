@@ -12,6 +12,10 @@ checkpoints must hold the score the fights made.
   fighters kept, and Cross there starts a new match with them (the
   first fighter's presses end before that stage page, where their
   Circle would turn the rule).
+- vs_rematch, vs_characters, vs_main_menu: vs_stock's match, its
+  result's card answered by Cross (Rematch: the next fight on the same
+  stage with the same fighters, the match afresh), Square (the select
+  screen's grid, not its stage pages) and Triangle (the top menu).
 - vs_first_to: versus mode with --match stock:1, turned on the stage page
   to First to (Circle) and 2 (Start); two fights won, then the stage
   select.
@@ -147,6 +151,48 @@ within = 3000
 expect = ["mode == 4", "p1_character == %(p1)d", "p2_character == %(p2)d",
           "port_match_lives_p1 == 2", "port_match_lives_p2 == 2", "port_match_fights == 0"]
 '''
+
+
+
+def result_choice(name, press, after):
+    """vs_stock with the result's card answered by the second player's
+    `press` (docs/UI.md, 7.3; port_MatchHasChoices), and `after` the
+    checkpoint that follows the result's in place of the stage select's.
+    The card is shown after the winner's view, some 280 blanks after the
+    match is decided (`result`), or at once at a press, and takes no press
+    for its first 20 frames: the second press is the one that chooses where
+    the first ended the winner's view; the first player's presses are a fight's
+    frames, which stop with it."""
+    text = TOML_VS_STOCK.replace('Stock match of two lives', 'Stock match, its result: ' + name)
+    text = text.replace('"back+60 CROSS",', '"result+420 P2 %s", "result+520 P2 %s",' % (press, press))
+    return text[:text.index('[[checkpoint]]\nname = "back"')] + after
+
+
+# Rematch: the same fighters and stage, the match afresh, with no select
+# screen between
+TOML_VS_REMATCH = result_choice('Rematch', 'CROSS', '''[[checkpoint]]
+name = "again"
+when = "screen == SCREEN_FIGHT_UPDATE"
+at_frame = true
+within = 1500
+expect = ["mode == 4", "stage == %(stage)d", "p1_character == %(p1)d", "p2_character == %(p2)d",
+          "port_match_lives_p1 == 2", "port_match_lives_p2 == 2", "port_match_fights == 0",
+          "port_match_over == 0"]
+''')
+# Character select: the select screen begun afresh, not its stage pages
+TOML_VS_CHARACTERS = result_choice('Character select', 'SQUARE', '''[[checkpoint]]
+name = "grid"
+when = "screen == SCREEN_MENU_UPDATE && menu_page == MENU_PAGE_SELECT"
+within = 3000
+expect = ["port_on_stages == 0", "port_match_to_top == 0"]
+''')
+# Main menu: the game's top menu, as a Crew match's end
+TOML_VS_MAIN_MENU = result_choice('Main menu', 'TRIANGLE', '''[[checkpoint]]
+name = "top"
+when = "screen == SCREEN_MENU_UPDATE && menu_page == MENU_PAGE_TOP && port_match_to_top == 1"
+within = 3000
+expect = ["port_on_stages == 0"]
+''')
 
 TOML_VS_FIRST_TO = 'about = "Versus mode, First to 2 chosen on the stage page (tools/port_match.py)"\n' + \
     HEAD + '''input = [%(opening)s,
@@ -896,7 +942,7 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--out', default=os.path.join(REPO, 'build', 'match'))
     parser.add_argument('--shots', default=None)
-    parser.add_argument('--only', nargs='*', help='the plans to run (vs_stock, vs_first_to, vscpu_stock, vscpu_won, vs_crew, '
+    parser.add_argument('--only', nargs='*', help='the plans to run (vs_stock, vs_rematch, vs_characters, vs_main_menu, vs_first_to, vscpu_stock, vscpu_won, vs_crew, '
                         'vs_crew_drawn, vscpu_crew, rb_vs_crew, rb_vscpu_crew, rb_vs_stock, rb_vscpu_level, '
                         'rb_story_level, group_stock, '
                         'group_first_to, group_crew)')
@@ -914,6 +960,9 @@ def main(argv):
                   group_menu=group_menu(), group_presses=group_presses(), **rb_values())
     plans = [
         ('vs_stock', TOML_VS_STOCK, ['--mods', 'off', '--match', 'stock:2']),
+        ('vs_rematch', TOML_VS_REMATCH, ['--mods', 'off', '--match', 'stock:2']),
+        ('vs_characters', TOML_VS_CHARACTERS, ['--mods', 'off', '--match', 'stock:2']),
+        ('vs_main_menu', TOML_VS_MAIN_MENU, ['--mods', 'off', '--match', 'stock:2']),
         ('vs_first_to', wounded(TOML_VS_FIRST_TO, 'card'), ['--mods', 'off', '--match', 'stock:1'],
          wound_pokes('card_wound', both=False)),
         ('vscpu_stock', TOML_VSCPU_STOCK, ['--mods', 'off', '--stage-select', '--unlock-all', '--match', 'stock:2']),

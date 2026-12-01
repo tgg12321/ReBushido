@@ -474,23 +474,68 @@ static void port_MatchNextCrewFight(PortMatch *match) {
     g_sys_screen = SCREEN_FIGHT_INIT;
 }
 
+/* Whether a match's result offers its three ways on (port_match.h,
+ * port_MatchHasChoices): a match of versus decided, not a Crew match's,
+ * which goes back to the top menu, nor a tournament's. */
+s32 port_MatchHasChoices(const PortMatch *match) {
+    return match->card == PORT_MATCH_CARD_RESULT &&
+           match->mode == FIGHT_MODE_VS && match->rule != PORT_MATCH_CREW &&
+           !port_TournamentIsOn();
+}
+
+/* The select screen opened again from a match's result: on the stage
+ * pages with the fighters kept (`to_stages`), or the fighters' grid. */
+static void port_MatchToSelect(PortMatch *match, s32 to_stages) {
+    match->to_stages = (u8)to_stages;
+    cdrom_StopAndWait();
+    snd_EndFight();
+    g_menu_reopen_mode = 1;
+    g_sys_screen = SCREEN_MENU_INIT;
+}
+
 /* A frame after a fight of a match (port_match.h): the card, then the
  * next fight, the stage select, versus the CPU's next opponent, or the
- * game's own menu. */
+ * game's own menu; a match of versus decided, what its result's
+ * buttons chose (port_MatchHasChoices). */
 s32 port_MatchAfterFight(s32 pressed) {
     PortMatch *match = port_Match();
+    u32 buttons = PAD_ANY(PADRdown);
     s32 frames;
 
     if (match->rule == PORT_MATCH_SINGLE ||
         match->card == PORT_MATCH_CARD_NONE) {
         return FALSE;
     }
+    if (port_MatchHasChoices(match)) {
+        buttons |= PAD_ANY(PADRleft | PADRup);
+    }
     frames = match->card == PORT_MATCH_CARD_RESULT ? PORT_MATCH_RESULT_FRAMES
                                                    : PORT_MATCH_SCORE_FRAMES;
     match->card_frames++;
     if (match->card_frames < frames &&
-        (match->card_frames < PORT_MATCH_CARD_LEAST ||
-         !(pressed & PAD_ANY(PADRdown)))) {
+        (match->card_frames < PORT_MATCH_CARD_LEAST || !(pressed & buttons))) {
+        return TRUE;
+    }
+    if (port_MatchHasChoices(match) && match->card_frames < frames) {
+        match->card = PORT_MATCH_CARD_NONE;
+        if (pressed & PAD_ANY(PADRdown)) {
+            /* Rematch: the same fighters, weapons and stage, a match
+             * begun afresh, as the game's Rematch starts a fight */
+            port_MatchRestart(match);
+            port_MatchNextFight();
+        } else if (pressed & PAD_ANY(PADRleft)) {
+            /* Character select: the fighters' grid, begun afresh */
+            port_MatchToSelect(match, FALSE);
+        } else {
+            /* Main menu: as a Crew match's end (a session of two ends
+             * there, session.c) */
+            match->to_top = TRUE;
+            cdrom_StopAndWait();
+            snd_EndFight();
+            g_disp_loading_screen = LOADING_SCREEN_NONE;
+            g_menu_reopen_mode = 0;
+            g_sys_screen = SCREEN_MENU_INIT;
+        }
         return TRUE;
     }
     match->card = PORT_MATCH_CARD_NONE;
@@ -534,12 +579,9 @@ s32 port_MatchAfterFight(s32 pressed) {
         port_MatchRestart(match);
         return FALSE;
     }
-    /* versus and link: the stage select, the fighters kept */
-    match->to_stages = TRUE;
-    cdrom_StopAndWait();
-    snd_EndFight();
-    g_menu_reopen_mode = 1;
-    g_sys_screen = SCREEN_MENU_INIT;
+    /* versus and link, the result's time out: the stage select, the
+     * fighters kept */
+    port_MatchToSelect(match, TRUE);
     return TRUE;
 }
 

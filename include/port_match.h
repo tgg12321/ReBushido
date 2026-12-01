@@ -27,7 +27,9 @@
  * Between fights the menu after a fight is not shown: a card of the score
  * is, for SCORE_FRAMES (Cross shortens it), and the next fight starts as
  * the game's Rematch starts it, where the fighters are. When the match is
- * decided a card of the result, then, in versus and online, the stage
+ * decided a card of the result; in versus its Cross is a Rematch, its
+ * Square the character select and its Triangle the main menu
+ * (port_MatchHasChoices); left to time out, and online, the stage
  * select, the fighters and weapons kept (Triangle goes back to them, as
  * on any stage page). Versus the CPU plays a match against each opponent:
  * the player's match won goes on to the next as the game does after a
@@ -268,6 +270,12 @@ extern void port_MatchOpponentChosen(void);
 extern s32 port_MatchRematchLoads(void);
 
 /* ---- the rule page, the wounds and the end (under RB_PORT) ---- */
+
+/* Whether a match's result card offers Rematch (Cross: the same fighters
+ * and stage, the match afresh), Character select (Square) and Main menu
+ * (Triangle): a match of versus decided, not Crew's nor a tournament's
+ * (docs/UI.md, 7.3). Left to time out, the stage select as before. */
+extern s32 port_MatchHasChoices(const PortMatch *match);
 
 /* The select screen loads (select.c, select_Load), `to_stages` if it opens
  * on the stage pages after a match, `open` the fighters its grid offers:

@@ -1094,6 +1094,10 @@ static void port_MatchUiCard(PortUiCanvas *canvas, const PortMatch *match) {
         {PORT_UI_ACT_CONFIRM, "Next fight", NULL}};
     static const PortUiPrompt g_done[] = {
         {PORT_UI_ACT_CONFIRM, "Continue", NULL}};
+    static const PortUiPrompt g_choices[] = {
+        {PORT_UI_ACT_CONFIRM, "Rematch", NULL},
+        {PORT_UI_ACT_ALTERNATE, "Character select", NULL},
+        {PORT_UI_ACT_BACK, "Main menu", NULL}};
     char rule[24];
     char line[96];
     char name[NAME_BYTES];
@@ -1156,9 +1160,13 @@ static void port_MatchUiCard(PortUiCanvas *canvas, const PortMatch *match) {
     bar.w = panel.w - 2 * pad;
     bar.h = port_UiCanvasPx(canvas, CARD_UI_PROMPT);
     bar.y = panel.h - bar.h - pad / 2;
-    port_UiPrompts(
-        canvas, &bar, match->card == PORT_MATCH_CARD_RESULT ? g_done : g_next,
-        1, port_UiPromptSetNow());
+    if (port_MatchHasChoices(match)) {
+        port_UiPrompts(canvas, &bar, g_choices, 3, port_UiPromptSetNow());
+    } else {
+        port_UiPrompts(canvas, &bar,
+                       match->card == PORT_MATCH_CARD_RESULT ? g_done : g_next,
+                       1, port_UiPromptSetNow());
+    }
 }
 
 /* The card's pixels, above the middle of the hud frame. */
