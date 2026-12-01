@@ -934,8 +934,10 @@ the panel's left over it, and on the online pages the focus's band and
 gold bar on the cursor's row (`port_LookFocus`); over ReBushido's main
 menu the game draws its backdrop alone under any page
 (`PORT_TOP_COVER_OWN_PANEL`). `port_ui_shots.py` has `online` and
-`online_rooms`. Still to do: their own two-column layout in the page
-frame, the rooms' list with bars and locks (7.7).
+`online_rooms`. The rooms' list: a padlock after a locked room's name
+and its host's ping as four bars at the row's end, in the net mark's
+colours and steps (`port_NetBars`). Still to do: their own two-column
+layout in the page frame (7.7).
 
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every

@@ -41,6 +41,7 @@
 #include "port_room.h"
 #include "shared.h"
 #include "sdl_window.h"
+#include "ui_style.h"
 #include "update.h"
 
 /* The game's screen, whose places the pages are laid out in, as its own
@@ -83,6 +84,26 @@
 #define COLOR_KEY 0x80181C34U
 #define COLOR_KEY_ON 0xA0484830U
 #define COLOR_FIELD 0x90000010U
+#define COLOR_SEAL PORT_UI_SEAL
+#define COLOR_BAR_OFF 0x60FFFFFFU
+/* a room's row (docs/UI.md, 7.7), in the game's places: the lock after
+ * its name, its width, a side's and the body's and the shackle's
+ * heights; the ping's four bars, in from the panel's right, each one's
+ * width, the gap after it, the first's height and each one's more; three
+ * bars and more are good, two a warning */
+#define LOCK_AFTER 6
+#define LOCK_W 10
+#define LOCK_SIDE 2
+#define LOCK_BODY_H 5
+#define LOCK_SHACKLE_H 4
+#define BARS 4
+#define BARS_IN 18
+#define BAR_W 4
+#define BAR_GAP 2
+#define BAR_LEAST 3
+#define BAR_RISE 2
+#define BARS_GOOD 3
+#define BARS_WARN 2
 #define ROOMS_MAX 12
 #define TEXT_BYTES 400
 #define WORD_BYTES 64
@@ -867,7 +888,8 @@ static void port_PageRow(s32 row, char *name, u32 name_room, char *value,
 
             s32 most = room->group ? PORT_ROOM_MEMBERS : room->seats;
 
-            snprintf(name, name_room, "%s%s%s", room->locked ? "[locked] " : "",
+            /* (a lock is drawn after a locked room's name) */
+            snprintf(name, name_room, "%s%s",
                      room->group       ? "[several] "
                      : room->seats > 2 ? "[four] "
                                        : "",
@@ -879,9 +901,9 @@ static void port_PageRow(s32 row, char *name, u32 name_room, char *value,
                 snprintf(value, value_room, "%s   %d/%d   full", room->player,
                          most, most);
             } else {
-                snprintf(value, value_room,
-                         "%s   %d/%d   ping ~%u ms   open %u min", room->player,
-                         room->players, most, room->ping,
+                /* (the ping is the bars at the row's end) */
+                snprintf(value, value_room, "%s   %d/%d   open %u min",
+                         room->player, room->players, most,
                          room->age / SECONDS_A_MINUTE);
             }
             *help = differs != NULL ? "Its setup code is not yours: it "
@@ -927,6 +949,37 @@ static void port_PageFoot(const char *left) {
                   ALIGN_RIGHT);
 }
 
+/* A padlock whose foot is at the baseline `y`, from `x` (the game's
+ * places): its body and its shackle over it. */
+static void port_PageLock(s32 x, s32 y, u32 color) {
+    s32 top = y - LOCK_BODY_H - LOCK_SHACKLE_H;
+
+    port_PageBox(x, y - LOCK_BODY_H, LOCK_W, LOCK_BODY_H, color);
+    /* the shackle: two legs and a bar over them, open between */
+    port_PageBox(x + LOCK_SIDE / 2, top, LOCK_SIDE, LOCK_SHACKLE_H, color);
+    port_PageBox(x + LOCK_W - LOCK_SIDE - LOCK_SIDE / 2, top, LOCK_SIDE,
+                 LOCK_SHACKLE_H, color);
+    port_PageBox(x + LOCK_SIDE / 2, top, LOCK_W - LOCK_SIDE, 1, color);
+}
+
+/* A ping as four bars rising, their feet at the baseline `y` and the last
+ * ending at `right`: lit as many as it is worth (port_NetBars), in the
+ * net mark's colours, the rest dim. */
+static void port_PageBars(s32 right, s32 y, u32 ping_ms) {
+    s32 bars = port_NetBars(ping_ms);
+    u32 lit = bars >= BARS_GOOD   ? COLOR_GOOD
+              : bars >= BARS_WARN ? COLOR_WARN
+                                  : COLOR_SEAL;
+    s32 i;
+
+    for (i = 0; i < BARS; i++) {
+        s32 h = BAR_LEAST + i * BAR_RISE;
+
+        port_PageBox(right - (BARS - i) * (BAR_W + BAR_GAP), y - h, BAR_W, h,
+                     i < bars ? lit : COLOR_BAR_OFF);
+    }
+}
+
 /* The rows of a page with rows, the cursor's lit. */
 static void port_PageDrawRows(void) {
     s32 rows = port_PageRowCount();
@@ -962,6 +1015,22 @@ static void port_PageDrawRows(void) {
             port_LookFocus(
                 g_pages.look, ROWS_X - FOCUS_OUT, y - ROW_PITCH + FOCUS_UP,
                 PANEL_X + PANEL_W - ROWS_X + FOCUS_OUT - FOCUS_IN, ROW_PITCH);
+        }
+        if (g_pages.page == PAGE_ROOMS && i < g_pages.room_count) {
+            /* a room's lock after its name, its host's ping as bars at
+             * the row's end (docs/UI.md, 7.7) */
+            const PortRoom *room = &g_pages.rooms[i];
+
+            if (room->locked) {
+                port_PageLock(ROWS_X +
+                                  port_LookMeasure(g_pages.look, SIZE_ROW,
+                                                   PORT_FACE_BOLD, name) +
+                                  LOCK_AFTER,
+                              y, color);
+            }
+            if (port_PagesDiffer(room->setup) == NULL) {
+                port_PageBars(PANEL_X + PANEL_W - BARS_IN, y, room->ping);
+            }
         }
         port_PageText(ROWS_X, y, SIZE_ROW, name, color, ALIGN_LEFT);
         if (value[0] != 0) {

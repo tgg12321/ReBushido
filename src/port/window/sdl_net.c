@@ -239,8 +239,8 @@ static u32 port_NetWords(char *out, u32 room) {
 /* the ping a bar fewer is shown past, each, and the last's colour */
 static const u32 g_mark_ping_steps[MARK_BARS - 1] = {60, 100, 160};
 
-/* How many bars a ping is worth, of MARK_BARS. */
-static s32 port_NetBars(u32 ping_ms) {
+/* How many bars a ping is worth, of MARK_BARS (sdl_window.h). */
+s32 port_NetBars(u32 ping_ms) {
     s32 bars = MARK_BARS;
     s32 i;
 

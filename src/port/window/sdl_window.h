@@ -295,6 +295,10 @@ extern void port_UiFrameNow(PortUiFrame *ui);
 /* The set of buttons the prompts show now: `prompts`, or the last
  * device's (ui_layout.h, port_UiPromptSet). */
 extern s32 port_UiPromptSetNow(void);
+/* How many of a connection's four bars a ping in ms is worth: four to
+ * 60 ms, one past 160 (sdl_net.c), as the net mark and the rooms' list
+ * show it. */
+extern s32 port_NetBars(u32 ping_ms);
 /* A point of the mouse's (SDL's, in the window's own units) in the
  * window's pixels. */
 extern void port_MouseToPixels(s32 *x, s32 *y);
