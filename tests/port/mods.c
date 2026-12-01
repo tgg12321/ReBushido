@@ -13,6 +13,7 @@
 #include "src/port/text.c"
 #include "src/port/png.c"
 #include "src/port/mods.c"
+#include "tests/port/fuzz.h"
 #include "runtime/runtime.h"
 
 /* ---- the host, in memory ---- */
@@ -178,6 +179,20 @@ static void test_Manifest(void) {
     /* an empty manifest says nothing and changes nothing */
     problems = port_ModParseManifest("", 0, &manifest, problem, 16);
     CHECK_EQ(problems, 0);
+    /* the least version of ReBushido it needs: numbers and dots */
+    manifest.needs[0] = 0;
+    CHECK_EQ(port_ModParseManifest(
+                 "needs = 0.2\n", 12, &manifest, problem, sizeof(problem)),
+             0);
+    CHECK(test_StringsEqual(manifest.needs, "0.2"));
+    CHECK_EQ(port_ModParseManifest(
+                 "needs = soon\n", 13, &manifest, problem, sizeof(problem)),
+             1);
+    CHECK(port_ModCompareVersions("0.1", "0.2") < 0);
+    CHECK(port_ModCompareVersions("0.10", "0.9") > 0);
+    CHECK(port_ModCompareVersions("1.0", "1") == 0);
+    CHECK(port_ModCompareVersions("0.1", "0.1.0") == 0);
+    CHECK(port_ModCompareVersions("2", "1.9.9") > 0);
     CHECK(test_StringsEqual(manifest.name, "Better Menus"));
 }
 
@@ -604,8 +619,33 @@ static void test_WritePng(void) {
           !test_BytesEqual(back, rgba, sizeof(rgba)));
 }
 
+/* A manifest mutated (tests/port/fuzz.h): the reader comes back from
+ * each with its name and version ended inside their room. */
+static void test_FuzzManifest(void) {
+    static const char text[] =
+        "name = Better Menus\nversion = 1.2.0\n"
+        "order = -3\nauthor = someone\n"
+        "enabled = on\n";
+    static char mutated[FUZZ_BYTES + 1];
+    PortModManifest manifest;
+    char problem[128];
+    u32 n;
+
+    for (n = 0; n < FUZZ_MUTATIONS; n++) {
+        u32 length = fuzz_Mutate(text, sizeof(text) - 1, n, mutated);
+
+        manifest.name[0] = 0;
+        manifest.version[0] = 0;
+        port_ModParseManifest(
+            mutated, length, &manifest, problem, sizeof(problem));
+        CHECK(port_TextLength(manifest.name) < sizeof(manifest.name));
+        CHECK(port_TextLength(manifest.version) < sizeof(manifest.version));
+    }
+}
+
 void test_Main(void) {
     test_Manifest();
+    test_FuzzManifest();
     test_Folder();
     test_Keys();
     test_PageKeys();

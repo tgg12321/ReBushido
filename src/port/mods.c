@@ -167,6 +167,16 @@ static const char *port_ModsTakeLine(
     } else if (port_TextWordIs(name, name_length, "version")) {
         port_ModsCopy(
             manifest->version, sizeof(manifest->version), value, value_length);
+    } else if (port_TextWordIs(name, name_length, "needs")) {
+        u32 i;
+
+        for (i = 0; i < value_length; i++) {
+            if ((value[i] < '0' || value[i] > '9') && value[i] != '.') {
+                return "needs is a version: numbers and dots (0.2)";
+            }
+        }
+        port_ModsCopy(
+            manifest->needs, sizeof(manifest->needs), value, value_length);
     } else if (port_TextWordIs(name, name_length, "order")) {
         port_ModsCopy(number, sizeof(number), value, value_length);
         if (!port_ParseNumber(number, &parsed)) {
@@ -185,6 +195,38 @@ static const char *port_ModsTakeLine(
         return "a name the manifest does not have";
     }
     return NULL;
+}
+
+/* Two versions of numbers and dots compared number by number (a number
+ * missing is 0): less than 0, 0 or more than 0 as `one` is older, the
+ * same or newer (port_mods.h). */
+s32 port_ModCompareVersions(const char *one, const char *two) {
+    while (*one != TEXT_END || *two != TEXT_END) {
+        s32 a = 0;
+        s32 b = 0;
+
+        while (*one >= '0' && *one <= '9') {
+            a = a * 10 + (*one++ - '0');
+        }
+        while (*two >= '0' && *two <= '9') {
+            b = b * 10 + (*two++ - '0');
+        }
+        if (a != b) {
+            return a < b ? -1 : 1;
+        }
+        if (*one == '.') {
+            one++;
+        } else if (*one != TEXT_END) {
+            /* (a letter after the numbers: the rest is not compared) */
+            break;
+        }
+        if (*two == '.') {
+            two++;
+        } else if (*two != TEXT_END) {
+            break;
+        }
+    }
+    return 0;
 }
 
 /* The manifest a line at a time (port_mods.h). */
@@ -338,6 +380,18 @@ static void port_ModsAdd(
     slot = port_ModsSlotOf(kind, key, hash);
     path_at = port_ModsKeep(path, path_length);
     if (path_at < 0) {
+        g_port_mods.lost++;
+        return;
+    }
+    if (*slot >= 0 && g_port_mods.files[*slot].mod == mod) {
+        /* two files of one mod for one key (`Katana.txt` and
+         * `katana.TXT`, or two endings): the first is kept, and said */
+        char second[PORT_MOD_KEY_SIZE * 2];
+
+        port_ModsCopy(second, sizeof(second), path, path_length);
+        port_Log("mods: %s has two files for one key, %s: the second, "
+                 "%s, is not used\n",
+                 g_port_mods.mods[mod].folder, key, second);
         g_port_mods.lost++;
         return;
     }
@@ -517,6 +571,14 @@ static void port_ModsEachMod(void *context, const char *name, s32 is_folder) {
                      problems, problems == 1 ? "" : "s", PORT_MOD_MANIFEST,
                      problem);
         }
+    }
+    if (mod->manifest.needs[0] != TEXT_END &&
+        port_ModCompareVersions(RB_VERSION_NUMBER, mod->manifest.needs) < 0) {
+        /* made for a newer program than this one */
+        port_Log("mods: %s needs ReBushido %s or later, and this is %s: "
+                 "left out\n",
+                 name, mod->manifest.needs, RB_VERSION_NUMBER);
+        mod->manifest.is_enabled = FALSE;
     }
     if (mod->is_left_out) {
         mod->manifest.is_enabled = FALSE;

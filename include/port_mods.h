@@ -45,12 +45,19 @@ enum {
 typedef struct {
     char name[PORT_MOD_NAME_SIZE];
     char version[PORT_MOD_VERSION_SIZE];
+    /* `needs = 0.2`: the least of ReBushido's versions it is made for,
+     * numbers and dots ("" for any); an older program leaves it out */
+    char needs[PORT_MOD_VERSION_SIZE];
     /* Where it comes in the order: a mod later in it overrides an earlier
      * one's file of the same key. 0 if it does not say; mods of the same
      * order go by their folders' names. */
     s32 order;
     s32 is_enabled; /* `enabled = no` leaves it out */
 } PortModManifest;
+
+/* Two versions of numbers and dots compared number by number: less than
+ * 0, 0 or more than 0 as `one` is older than `two`, the same, or newer. */
+extern s32 port_ModCompareVersions(const char *one, const char *two);
 
 /* The manifest `text` of `length` bytes into `manifest`, over what it
  * held (the caller sets the defaults): how many lines it did not

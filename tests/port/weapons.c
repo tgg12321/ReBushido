@@ -14,6 +14,7 @@
 #include "src/port/mods.c"
 #include "src/port/weapons.c"
 #include "src/port/weapon_pick.c"
+#include "tests/port/fuzz.h"
 #include "runtime/runtime.h"
 
 /* ---- the game's tables ---- */
@@ -765,7 +766,28 @@ static void test_Pick(void) {
     CHECK(port_WeaponOf(0, WEAPON_ID_KATANA) == NULL);
 }
 
+/* A weapon's file mutated (tests/port/fuzz.h): the reader comes back
+ * from each, and a weapon it takes has its key. */
+static void test_Fuzz(void) {
+    static char mutated[FUZZ_BYTES + 1];
+    const char *text = g_made_tree[3].text;
+    PortWeapon weapon;
+    char problem[128];
+    u32 n;
+
+    for (n = 0; n < FUZZ_MUTATIONS; n++) {
+        u32 length = fuzz_Mutate(text, port_TextLength(text), n, mutated);
+
+        test_Copy(weapon.key, "test", 5);
+        if (port_WeaponParse(
+                mutated, length, &weapon, problem, sizeof(problem))) {
+            CHECK(weapon.key[0] != 0);
+        }
+    }
+}
+
 void test_Main(void) {
+    test_Fuzz();
     test_MakeBank(g_made_bank);
     test_MakeBank(g_made_bad_bank);
     g_made_bad_bank[BANK_VH] = 'x';

@@ -71,11 +71,16 @@ name = English top menu
 version = 1.0
 order = 10        # later in the order wins; 0 if it does not say
 enabled = yes     # no leaves the mod out without moving it
+needs = 0.2       # the least version of ReBushido it is made for
 author = you      # read and not used, as `about` and `url` are
 ```
 
 A mod without a manifest is a mod all the same, named for its folder,
-in order 0.
+in order 0. `needs` is numbers and dots, compared number by number with
+the program's version (`0.10` is after `0.9`): a program older than it
+leaves the mod out and says so in the log. Two files of one mod for one
+key (`Katana.txt` and `katana.png` in one folder of the same kind, or
+two cases of one name) keep the first; the log names the second.
 
 ### Made from your disc
 

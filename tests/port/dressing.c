@@ -16,6 +16,7 @@
 #include "src/port/mods.c"
 #include "src/port/dressing.c"
 #include "runtime/runtime.h"
+#include "tests/port/fuzz.h"
 
 #define PROBLEM_SIZE 160
 
@@ -468,9 +469,37 @@ static void test_Shipped(void) {
     }
 }
 
+/* The first shipped file mutated (tests/port/fuzz.h): the reader comes
+ * back from each with no more blocks than a set holds. */
+static void test_Fuzz(void) {
+    static PortDressSet set;
+    static char mutated[FUZZ_BYTES + 1];
+    char problem[PROBLEM_SIZE];
+    unsigned size = 0;
+    const char *text;
+    u32 n;
+
+    if (test_Arg(0) == NULL) {
+        return;
+    }
+    text = (const char *)test_ReadFile(test_Arg(0), &size);
+    CHECK(text != NULL);
+    if (text == NULL) {
+        return;
+    }
+    for (n = 0; n < FUZZ_MUTATIONS; n++) {
+        u32 length = fuzz_Mutate(text, size, n, mutated);
+
+        set.count = 0;
+        port_DressingParse(mutated, length, &set, problem, PROBLEM_SIZE);
+        CHECK(set.count >= 0 && set.count <= PORT_DRESSING_MOST);
+    }
+}
+
 void test_Main(void) {
     test_File();
     test_Weather();
     test_Layers();
     test_Shipped();
+    test_Fuzz();
 }
