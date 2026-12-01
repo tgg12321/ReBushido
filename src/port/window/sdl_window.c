@@ -2496,10 +2496,9 @@ static void port_DrawOverlay(
                 g_port_kept_given++;
             }
         } else {
-            port_GlShowPixels(
-                pixels, pixels_w, pixels_h, window_w, window_h, where.x,
-                where.y, where.w, where.h,
-                pixels_w != box.w || pixels_h != box.h, TRUE);
+            port_GlShowPixels(pixels, pixels_w, pixels_h, window_w, window_h,
+                              where.x, where.y, where.w, where.h,
+                              pixels_w != box.w || pixels_h != box.h, TRUE);
         }
         return;
     }
