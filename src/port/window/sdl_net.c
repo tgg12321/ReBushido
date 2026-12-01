@@ -30,6 +30,8 @@
 #include "port_spu.h"
 #include "shared.h"
 #include "sdl_window.h"
+#include "ui_draw.h"
+#include "ui_style.h"
 
 #define LINE_BYTES 400
 /* A failure's panel: the least time it is shown before a key closes it,
@@ -222,14 +224,50 @@ static u32 port_NetWords(char *out, u32 room) {
     return COLOR_TEXT;
 }
 
+/* The connection's mark at the top middle of the hud frame (docs/UI.md,
+ * 7.7): in play, four bars of its quality, the player's tag and the
+ * ping; a wait, a resync, a leaving or a replay's line, one line of
+ * words in the same strip, until it clears. */
+#define MARK_BARS 4
+#define MARK_BAR_W 6 /* a bar's width and the gap after it, reference */
+#define MARK_BAR_GAP 3
+#define MARK_BAR_H 22 /* the tallest bar */
+#define MARK_PAD_X 18 /* the strip's room inside its ends */
+#define MARK_PAD_Y 10
+#define MARK_GAP 14   /* between the bars, the tag and the ping */
+#define MARK_WORDS 32 /* the tag's and the ping's words, at most */
+/* the ping a bar fewer is shown past, each, and the last's colour */
+static const u32 g_mark_ping_steps[MARK_BARS - 1] = {60, 100, 160};
+
+/* How many bars a ping is worth, of MARK_BARS. */
+static s32 port_NetBars(u32 ping_ms) {
+    s32 bars = MARK_BARS;
+    s32 i;
+
+    for (i = 0; i < MARK_BARS - 1; i++) {
+        bars -= ping_ms > g_mark_ping_steps[i];
+    }
+    return bars;
+}
+
 void port_DrawNetLine(void) {
     char words[LINE_BYTES];
+    char ping[MARK_WORDS];
+    char tag[MARK_WORDS];
     u32 color = port_NetWords(words, sizeof(words));
-    s32 window_w = 0;
-    s32 window_h = 0;
-    s32 line;
-    s32 pad;
-    s32 box_w;
+    PortNetplayStats stats;
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    const PortRect *hud;
+    s32 is_mark;
+    s32 bars = 0;
+    s32 pad_x;
+    s32 pad_y;
+    s32 gap;
+    s32 text_w;
+    s32 w;
+    s32 h;
+    s32 x;
     s32 i;
 
     /* the router's lease asked again when half of it has gone */
@@ -237,26 +275,73 @@ void port_DrawNetLine(void) {
     if (words[0] == 0 || !port_NetFont()) {
         return;
     }
-    port_GetWindowSize(&window_w, &window_h);
-    line = window_h / LINE_PART;
-    if (line < LINE_LEAST) {
-        line = LINE_LEAST;
+    port_GetNetplayStats(&stats);
+    port_UiFrameNow(&ui);
+    hud = &ui.frame[PORT_UI_HUD];
+    canvas.ui = &ui;
+    canvas.frame = PORT_UI_HUD;
+    /* in play and nothing to say: the mark alone */
+    is_mark = stats.is_on && !stats.watching && color == COLOR_TEXT &&
+              stats.state == PORT_NETPLAY_PLAYING;
+    pad_x = port_UiCanvasPx(&canvas, MARK_PAD_X);
+    pad_y = port_UiCanvasPx(&canvas, MARK_PAD_Y);
+    gap = port_UiCanvasPx(&canvas, MARK_GAP);
+    h = port_UiTextAscent(&canvas, PORT_UI_TYPE_SMALL) + 2 * pad_y +
+        port_UiCanvasPx(&canvas, MARK_PAD_Y);
+    if (is_mark) {
+        bars = port_NetBars(stats.ping_ms);
+        snprintf(tag, sizeof(tag), "%dP", stats.pad + 1);
+        snprintf(ping, sizeof(ping), "%u ms", stats.ping_ms);
+        text_w =
+            MARK_BARS * port_UiCanvasPx(&canvas, MARK_BAR_W + MARK_BAR_GAP) +
+            gap + port_UiTextWidth(&canvas, tag, PORT_UI_TYPE_SMALL) + gap +
+            port_UiTextWidth(&canvas, ping, PORT_UI_TYPE_SMALL);
+    } else {
+        text_w = port_UiTextWidth(&canvas, words, PORT_UI_TYPE_SMALL);
     }
-    pad = line / 3;
-    port_FontSetSize(line * LETTER_PERCENT / PERCENT);
-    box_w = port_FontMeasure(words) + 2 * pad;
-    if (box_w > window_w) {
-        box_w = window_w;
-    }
-    if (box_w <= 0 || !port_NetRoom(box_w, line)) {
+    w = text_w + 2 * pad_x;
+    w = w < hud->w ? w : hud->w;
+    if (w <= 0 || h <= 0 || !port_NetRoom(w, h)) {
         return;
     }
-    for (i = 0; i < box_w * line; i++) {
-        g_net.pixels[i] = COLOR_BOX;
+    canvas.pixels = g_net.pixels;
+    canvas.w = w;
+    canvas.h = h;
+    port_UiClear(&canvas);
+    {
+        PortRect strip = {0, 0, w, h};
+
+        port_UiPanel(&canvas, &strip, PORT_UI_PANEL_STRIP);
     }
-    port_FontDraw(g_net.pixels, box_w, line, pad,
-                  (line + port_FontAscent()) / 2 - line / 10, words, color);
-    port_LayPixels(g_net.pixels, box_w, line, (window_w - box_w) / 2, pad);
+    x = pad_x;
+    if (is_mark) {
+        s32 baseline = (h + port_UiTextAscent(&canvas, PORT_UI_TYPE_SMALL)) / 2;
+        s32 bar_w = port_UiCanvasPx(&canvas, MARK_BAR_W);
+        s32 step = port_UiCanvasPx(&canvas, MARK_BAR_W + MARK_BAR_GAP);
+        s32 tallest = port_UiCanvasPx(&canvas, MARK_BAR_H);
+        u32 lit = bars >= 3   ? PORT_UI_GOOD
+                  : bars == 2 ? PORT_UI_WARN
+                              : PORT_UI_SEAL;
+
+        for (i = 0; i < MARK_BARS; i++) {
+            s32 bar_h = tallest * (i + 1) / MARK_BARS;
+
+            port_UiFill(&canvas, x + i * step, baseline - bar_h, bar_w, bar_h,
+                        i < bars ? lit : PORT_UI_DIM);
+        }
+        x += MARK_BARS * step + gap;
+        x += port_UiText(&canvas, x, baseline, tag, PORT_UI_TYPE_SMALL,
+                         stats.pad == 0 ? PORT_UI_SIDE_1 : PORT_UI_SIDE_2) +
+             gap;
+        port_UiText(
+            &canvas, x, baseline, ping, PORT_UI_TYPE_SMALL, PORT_UI_GRAY);
+    } else {
+        port_UiText(&canvas, x,
+                    (h + port_UiTextAscent(&canvas, PORT_UI_TYPE_SMALL)) / 2,
+                    words, PORT_UI_TYPE_SMALL,
+                    color == COLOR_TEXT ? PORT_UI_WHITE : PORT_UI_WARN);
+    }
+    port_LayPixels(g_net.pixels, w, h, hud->x + (hud->w - w) / 2, hud->y);
 }
 
 /* `text` drawn into the panel's pixels in lines no wider than `width`,

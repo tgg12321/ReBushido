@@ -25,6 +25,8 @@
 #include <string.h>
 
 #include "menu.h"
+#include "sdl_window.h"
+#include "ui_layout.h"
 #include "port_training.h"
 
 /* The game's screen, whose places these are given in: 640 by 240, shown
@@ -1023,6 +1025,34 @@ static void port_TrainingColumnDraw(
 
 void port_TrainingCanvasChoose(s32 which) { g_training_now = which; }
 
+/* The input columns' top under the hud frame's, in reference pixels: under
+ * the game's count of wins. */
+#define COLUMNS_DOWN 110
+
+/* Where the input columns and the line of what training does are shown
+ * (docs/UI.md, 7.4): the columns at the hud frame's left and right edges,
+ * under the marks' room, the line at its foot in the middle; each drawn
+ * as before and only placed there. In window pixels from the console
+ * frame's corner, as port_DrawOverlay lays a box. */
+static void port_TrainingPlace(s32 which, PortRect *box) {
+    PortUiFrame ui;
+    const PortRect *hud;
+    const PortRect *console;
+
+    port_UiFrameNow(&ui);
+    hud = &ui.frame[PORT_UI_HUD];
+    console = &ui.frame[PORT_UI_CONSOLE];
+    if (which == CANVAS_STATUS) {
+        box->x = hud->x + (hud->w - box->w) / 2;
+        box->y = hud->y + hud->h - box->h;
+    } else {
+        box->x = which == 0 ? hud->x : hud->x + hud->w - box->w;
+        box->y = hud->y + port_UiPx(&ui, PORT_UI_HUD, COLUMNS_DOWN);
+    }
+    box->x -= console->x;
+    box->y -= console->y;
+}
+
 void port_TrainingPixelsSize(s32 *w, s32 *h) {
     *w = g_training_pixels_w;
     *h = g_training_pixels_h;
@@ -1131,6 +1161,10 @@ s32 port_TrainingPixels(
             (g_canvas->box.x + g_canvas->box.w) * shown_w / area_w - box->x;
         box->h =
             (g_canvas->box.y + g_canvas->box.h) * shown_h / area_h - box->y;
+    }
+    if (which != CANVAS_AREAS) {
+        /* anchored to the hud frame's edges, not floating in the 4:3 */
+        port_TrainingPlace(which, box);
     }
     return TRUE;
 }

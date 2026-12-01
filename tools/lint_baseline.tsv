@@ -328,7 +328,7 @@ src/port/window/sdl_main.c	includes	1
 src/port/window/sdl_menu.c	dec	3
 src/port/window/sdl_menu.c	func-comment	7
 src/port/window/sdl_menu.c	includes	1
-src/port/window/sdl_net.c	dec	4
+src/port/window/sdl_net.c	dec	3
 src/port/window/sdl_net.c	func-comment	1
 src/port/window/sdl_net.c	includes	1
 src/port/window/sdl_replay.c	dec	6

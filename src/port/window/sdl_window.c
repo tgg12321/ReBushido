@@ -2983,8 +2983,12 @@ static void port_DrawMatchPage(void) {
             continue;
         }
         port_TrainingCanvasChoose(who);
-        port_DrawOverlay(
-            &g_port_training_pages[who], port_TrainingPixels, NULL, "training");
+        /* the columns and the line at the hud frame's edges, the hit
+         * areas over the fighters, wherever they are */
+        port_DrawOverlayIn(
+            &g_port_training_pages[who], port_TrainingPixels, NULL, "training",
+            who == PORT_TRAINING_CANVAS_AREAS ? PORT_UI_WINDOW : PORT_UI_HUD,
+            PORT_UI_TOP_LEFT);
     }
 }
 

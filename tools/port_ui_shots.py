@@ -66,6 +66,10 @@ SCENARIOS = {
     'duo': (FIGHT + ['--teams', 'cpu', '--partners', 'tatsumi:nodachi', 'utsusemi:yari'], 900, ''),
     'pause': (FIGHT + ['--match', 'stock:3', '--escape-at', '800'], 900, ''),
     'menu_over_pause': (FIGHT + ['--match', 'stock:3', '--escape-at', '700', '--menu-at', '800'], 880, ''),
+    # a fight of training with the input display (docs/UI.md, 7.4): the
+    # bench's plan (tools/port_bench.py, ra1-training) through ReBushido's
+    # menus; its blank is the plan's end (TRAINING)
+    'training': (['--menu', 'rebushido'], 0, 'training_inputs = on\n'),
     # the score card after a fight of CPUs (docs/UI.md, 7.3)
     'card': (FIGHT + ['--match', 'stock:3', '--fight-cpu'], 6000, ''),
     'duo_hud': (FIGHT + ['--match', 'stock:2', '--teams', 'cpu', '--partners', 'tatsumi:nodachi',
@@ -80,6 +84,11 @@ SCENARIOS = {
     'duo_original': (FIGHT + ['--teams', 'cpu', '--partners', 'tatsumi:nodachi', 'utsusemi:yari', '--graphics',
                               'original'], 900, ''),
 }
+
+# the bench's case whose plan the training scenario plays, and how many
+# blanks before its end the picture is taken
+TRAINING = 'ra1-training'
+TRAINING_BEFORE_END = 60
 
 # frame: the frame it must lie in
 NESTED = {'console': 'picture', 'safe': 'picture', 'hud': 'picture', 'picture': 'window', 'page': 'window'}
@@ -133,6 +142,13 @@ def run(name, size, out, bin_dir, with_boxes=True):
     words, shot, extra = SCENARIOS[name]
     folder = os.path.join(out, 'runs', '%s_%s' % (name, size))
     os.makedirs(folder, exist_ok=True)
+    if name == 'training':
+        import port_bench
+        port_bench.PROGRAM = os.path.join(bin_dir, 'rebushido.exe')
+        plan = os.path.join(folder, 'plan.txt')
+        port_bench.write_plan(plan, case=TRAINING)
+        shot = port_bench.frames_of(TRAINING) - TRAINING_BEFORE_END
+        words = ['--plan', plan, '--out', folder] + words
     cfg = os.path.join(folder, 'rebushido.cfg')
     with open(cfg, 'w', encoding='utf-8', newline='\n') as f:
         f.write(CFG + extra)
@@ -241,7 +257,7 @@ def main():
     out = os.path.abspath(args.out)
     bin_dir = os.path.join(out, 'bin')
     os.makedirs(bin_dir, exist_ok=True)
-    for f in ('rebushido.exe', 'SDL2.dll'):
+    for f in ('rebushido.exe', 'rebushido.exe.sym', 'SDL2.dll'):
         shutil.copy2(os.path.join(args.program, f), bin_dir)
     import card_lock
     card_lock.hold(False, 'port_ui_shots')

@@ -804,6 +804,22 @@ partner's name on the band, the Crew card in the new look, and the
 result's Rematch / Character select / Main menu (the card's twenty
 blanks before a press counts are the match's own already).
 
+Chunk 4, training, first part (2026-12-01): the input columns at the
+`hud` frame's left and right edges, 110 reference pixels down (under
+the game's count of wins, which they now line up with), and the line
+of what training does at the frame's foot in the middle; drawn as
+before, only placed (`port_TrainingPlace`). Still to do: the columns'
+buttons as the pad in hand's glyphs, lines fading with age, the strip
+in the new look, frame data (4b).
+
+Chunk 6, the connection, first part (2026-12-01): the netplay line is
+now the mark at the top middle of `hud`: four bars of the ping's
+quality (`GOOD` at three or four, `WARN` at two, `SEAL` at one: past
+60, 100 and 160 ms), the player's tag in his side's colour and the ping
+in a strip; a wait, a resync, a leaving or a replay's line is one line
+of words in the same strip, in `WARN`. Still to do: the delay and
+rollback while Select is held, the toasts (`ui_toast.c`).
+
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every
 chunk is proved headless:
