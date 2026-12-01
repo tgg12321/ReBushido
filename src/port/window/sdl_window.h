@@ -22,6 +22,8 @@ typedef struct {
     s32 is_hidden; /* a window never shown: agents' runs on a real card */
     /* make the mods of the disc (prepare.c) and end, with no game */
     s32 prepare_only;
+    /* a file for the first start's screen with a made-up state, and end */
+    const char *prepare_picture;
     s32 inject;             /* PORT_INJECT_... */
     const char *tap_frames; /* a folder for the pictures as they are shown */
     /* ... and for the window's own pixels, which only the build with a
@@ -503,6 +505,13 @@ extern void port_WriteReport(const char *folder, const char *about);
 extern s32 port_PrepareMods(
     const char *beside, const char *image, const char *key, s32 is_hidden,
     const char *shots, s32 *closed);
+/* The first start's screen, the second of three mods under way, into a
+ * PNG (--prepare-picture): TRUE if it is written. */
+extern s32 port_PreparePicture(const char *path);
+/* The kind of device an event is of, where it is a press: the prompts
+ * show that one's buttons (port_UiPromptSetNow). */
+union SDL_Event;
+extern void port_UiNoteEvent(const union SDL_Event *event);
 
 /* ---- the session's log (sdl_log.c) ---- */
 

@@ -2777,7 +2777,7 @@ s32 port_UiPromptSetNow(void) {
 }
 
 /* The kind of device an event is of, where it is a press. */
-static void port_UiNoteEvent(const SDL_Event *event) {
+void port_UiNoteEvent(const SDL_Event *event) {
     SDL_GameController *controller = NULL;
 
     if (event->type == SDL_KEYDOWN) {

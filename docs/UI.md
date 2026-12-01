@@ -881,6 +881,14 @@ its shape. Still to do: the stage pages' keys as glyphs in a bar, and the
 bands' night sky (7.10), which needs `gl_sky` drawn with no stage's
 camera.
 
+Chunk 9, the first start (2026-12-01): `prepare.c` draws its screen
+with `ui_draw.c` into its own pixels (960 by 540, the interface at 150%):
+the title and the mod's number, a panel with the mod's name, what the
+tool is doing, a gold rule of how far it has come with the per cent and
+the time, why it is made, and under the panel "Skip" in the buttons of
+the pad last pressed (its events go through `port_UiNoteEvent`).
+`--prepare-picture FILE` draws it with a made-up state and ends.
+
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every
 chunk is proved headless:

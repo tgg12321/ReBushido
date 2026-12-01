@@ -18,7 +18,7 @@
  *
  *             [--fast] [--inject keys|pads] [--tap-frames FOLDER]
  *             [--tap-window FOLDER] [--tap-every N] [--tap-audio FILE]
- *             [--ui-boxes FILE] [--ui-test-page]
+ *             [--ui-boxes FILE] [--ui-test-page] [--prepare-picture FILE]
  *             [--toggle-at N] [--shot-at N] [--fault-at N]
  *             [--fault-in-sound N] [--menu-at N[,N...]] [--menu-keys WORDS]
  *             [--menu-shots FOLDER] [--escape-at N[,N...]] [--profile FILE]
@@ -212,7 +212,9 @@ static const char g_port_window_usage_end[] =
     "--trace, --plan, --dump, --out, --shots, --every, --vram, --wav,\n"
     "--spu), --prepare-only (make the mods of the disc that prepare/\n"
     "beside the program makes, as the first start does, and end:\n"
-    "docs/MODS.md, \"Made from your disc\"), and for the tests, which show\n"
+    "docs/MODS.md, \"Made from your disc\"), --prepare-picture FILE\n"
+    "(that screen with a made-up state, into a PNG, and end), and for\n"
+    "the tests, which show\n"
     "and sound nothing: --fast\n"
     "(never wait), --inject keys|pads (a plan's presses as key events,\n"
     "or as two controllers SDL makes up), --tap-frames FOLDER and\n"
@@ -1095,6 +1097,8 @@ int main(int argc, char **argv) {
             options->is_hidden = 1;
         } else if (strcmp(word, "--prepare-only") == 0) {
             options->prepare_only = 1;
+        } else if (strcmp(word, "--prepare-picture") == 0 && has_value) {
+            options->prepare_picture = argv[++i];
         } else if (strcmp(word, "--update-url") == 0 && has_value) {
             options->update_url = argv[++i];
         } else if (strcmp(word, "--update-key") == 0 && has_value) {
@@ -1605,6 +1609,14 @@ int main(int argc, char **argv) {
         /* started by the step that installed an update: it has started,
          * its settings and the disc read, so it is kept */
         port_UpdateSayStarted();
+    }
+    if (options->prepare_picture != NULL) {
+        /* the first start's screen alone, for a test (prepare.c) */
+        code = port_PreparePicture(options->prepare_picture)
+                   ? PORT_EXIT_OK
+                   : PORT_EXIT_FAILED;
+        port_EndSession(code);
+        return code;
     }
     /* the mods made from the player's disc, the first time it is played
      * (prepare.c): in a player's session with the mods beside the

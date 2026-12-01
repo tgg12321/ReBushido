@@ -298,8 +298,7 @@ src/port/window/portmap.c	includes	1
 src/port/window/portmap.h	top-comment	1
 src/port/window/portmap.h	guard	1
 src/port/window/prepare.c	names	1
-src/port/window/prepare.c	dec	36
-src/port/window/prepare.c	lower-hex	6
+src/port/window/prepare.c	dec	10
 src/port/window/prepare.c	c-types	4
 src/port/window/prepare.c	func-comment	1
 src/port/window/prepare.c	includes	1

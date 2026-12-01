@@ -29,6 +29,8 @@
 #include "port_gpu.h"
 #include "port_host.h"
 #include "sdl_window.h"
+#include "ui_draw.h"
+#include "ui_style.h"
 
 #define PREPARE_W 960
 #define PREPARE_H 540
@@ -40,12 +42,6 @@
 /* how often the screen is drawn again while the tool works, in ms */
 #define FRAME_MS 33
 #define PERMILLE 1000
-#define BACKGROUND 0xFF0E0E12u
-#define TITLE_COLOR 0xFFF2EEE6u
-#define TEXT_COLOR 0xFFC8C2B8u
-#define DIM_COLOR 0xFF8A857Cu
-#define BAR_BACK 0xFF2A2A30u
-#define BAR_FRONT 0xFFB8963Cu
 
 /* the mods the tool makes, in the order it makes them */
 static const char * const g_prepare_mods[] = {"art", "stages-hd", "fighters"};
@@ -88,8 +84,6 @@ static s32 port_PrepareNeeded(
     return 1;
 }
 
-#if defined(_WIN32)
-
 /* What the tool has said, for the screen. */
 typedef struct {
     s32 step;                 /* the mod being made, from 1 */
@@ -102,6 +96,155 @@ typedef struct {
     s32 made;
     s32 failed;
 } PortPrepareState;
+
+/* The screen's measures in reference pixels (docs/UI.md, 7.11): the
+ * panel's width at most and its margin, the title's room over it, the
+ * progress rule's thickness and its gaps, a line's pitch, the prompts'
+ * room under the panel. */
+#define PAINT_PANEL_W 1400
+#define PAINT_PAD 48
+#define PAINT_TITLE_ROOM 110
+#define PAINT_TITLE_UP 26
+#define PAINT_RULE 8
+#define PAINT_RULE_GAP 30
+#define PAINT_LINE 44
+#define PAINT_BAR_ROOM 70
+#define PAINT_BAR_GAP 14
+#define PAINT_LINES 8
+/* the interface's scale on this small window (per cent): its letters as
+ * large as a page's on a window of 1440 by 810 */
+#define PAINT_SCALE 150
+/* the progress rule's track */
+#define PAINT_TRACK 0x40D6BA70U
+
+/* The screen in the one look (ui_draw.c): over the interface's ink, the
+ * title and the mod's number, a panel with the mod's name, what the tool
+ * is doing, a gold rule of how far it has come with the per cent and the
+ * time, and why it is made; under the panel the prompt to skip it in the
+ * buttons of the pad last pressed (`set`). */
+static void port_PreparePaint(
+    u32 *pixels, const PortPrepareState *state, u32 seconds, s32 set) {
+    static const PortUiPrompt g_skip[] = {{PORT_UI_ACT_BACK, "Skip", "Esc"}};
+    PortUiAsked asked = {PAINT_SCALE, 0, PORT_UI_HUD_16_9};
+    PortRect whole = {0, 0, PREPARE_W, PREPARE_H};
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    PortRect panel;
+    PortRect bar;
+    char line[LINE_BYTES];
+    s32 pad;
+    s32 pitch;
+    s32 track;
+    s32 y;
+
+    port_UiFrameMake(PREPARE_W, PREPARE_H, &whole, &asked, &ui);
+    canvas.pixels = pixels;
+    canvas.w = PREPARE_W;
+    canvas.h = PREPARE_H;
+    canvas.ui = &ui;
+    canvas.frame = PORT_UI_PAGE;
+    pad = port_UiCanvasPx(&canvas, PAINT_PAD);
+    pitch = port_UiCanvasPx(&canvas, PAINT_LINE);
+    port_UiClear(&canvas);
+    port_UiFill(&canvas, 0, 0, PREPARE_W, PREPARE_H, PORT_UI_INK);
+    panel.w = port_UiCanvasPx(&canvas, PAINT_PANEL_W);
+    panel.w =
+        panel.w < ui.frame[PORT_UI_PAGE].w ? panel.w : ui.frame[PORT_UI_PAGE].w;
+    panel.h = 2 * pad + PAINT_LINES * pitch;
+    panel.x = (PREPARE_W - panel.w) / 2;
+    panel.y = (PREPARE_H - port_UiCanvasPx(&canvas, PAINT_TITLE_ROOM) -
+               panel.h - port_UiCanvasPx(&canvas, PAINT_BAR_ROOM)) /
+                  2 +
+              port_UiCanvasPx(&canvas, PAINT_TITLE_ROOM);
+    y = panel.y - port_UiCanvasPx(&canvas, PAINT_TITLE_UP);
+    port_UiText(&canvas, panel.x, y, "Preparing the remastered art",
+                PORT_UI_TYPE_TITLE, PORT_UI_WHITE);
+    snprintf(line, sizeof(line), "%d of %d", state->step > 0 ? state->step : 1,
+             state->steps > 0 ? state->steps : 1);
+    port_UiText(&canvas,
+                panel.x + panel.w -
+                    port_UiTextWidth(&canvas, line, PORT_UI_TYPE_HEADING),
+                y, line, PORT_UI_TYPE_HEADING, PORT_UI_GOLD);
+    port_UiPanel(&canvas, &panel, PORT_UI_PANEL_PAGE);
+    y = panel.y + pad + port_UiTextAscent(&canvas, PORT_UI_TYPE_HEADING);
+    snprintf(line, sizeof(line), "%s", state->title);
+    port_UiFit(&canvas, line, PORT_UI_TYPE_HEADING, panel.w - 2 * pad);
+    port_UiText(
+        &canvas, panel.x + pad, y, line, PORT_UI_TYPE_HEADING, PORT_UI_WHITE);
+    y += pitch;
+    snprintf(line, sizeof(line), "%s", state->text);
+    port_UiFit(&canvas, line, PORT_UI_TYPE_TEXT, panel.w - 2 * pad);
+    port_UiText(
+        &canvas, panel.x + pad, y, line, PORT_UI_TYPE_TEXT, PORT_UI_GRAY);
+    /* the rule of how far it has come */
+    y += port_UiCanvasPx(&canvas, PAINT_RULE_GAP);
+    track = panel.w - 2 * pad;
+    port_UiFill(&canvas, panel.x + pad, y, track,
+                port_UiCanvasPx(&canvas, PAINT_RULE), PAINT_TRACK);
+    port_UiFill(
+        &canvas, panel.x + pad, y,
+        track * (state->permille < PERMILLE ? state->permille : PERMILLE) /
+            PERMILLE,
+        port_UiCanvasPx(&canvas, PAINT_RULE), PORT_UI_GOLD);
+    y += port_UiCanvasPx(&canvas, PAINT_RULE + PAINT_RULE_GAP) +
+         port_UiTextAscent(&canvas, PORT_UI_TYPE_SMALL);
+    snprintf(line, sizeof(line), "%d%%", state->permille / 10);
+    port_UiText(
+        &canvas, panel.x + pad, y, line, PORT_UI_TYPE_SMALL, PORT_UI_WHITE);
+    snprintf(line, sizeof(line), "%u:%02u", seconds / 60, seconds % 60);
+    port_UiText(&canvas,
+                panel.x + panel.w - pad -
+                    port_UiTextWidth(&canvas, line, PORT_UI_TYPE_SMALL),
+                y, line, PORT_UI_TYPE_SMALL, PORT_UI_GRAY);
+    y += 2 * pitch;
+    port_UiRule(&canvas, panel.x + pad, panel.x + panel.w - pad, y - pitch);
+    port_UiText(&canvas, panel.x + pad, y,
+                "Made once, from your own disc, in a few minutes: the menus' "
+                "art,",
+                PORT_UI_TYPE_SMALL, PORT_UI_DIM);
+    port_UiText(&canvas, panel.x + pad, y + pitch,
+                "the stages' textures and the fighters, which no download "
+                "may carry.",
+                PORT_UI_TYPE_SMALL, PORT_UI_DIM);
+    port_UiText(&canvas, panel.x + pad, y + 2 * pitch,
+                "Skipped, what is done is kept; the next start goes on from "
+                "there.",
+                PORT_UI_TYPE_SMALL, PORT_UI_DIM);
+    bar.x = panel.x;
+    bar.y = panel.y + panel.h + port_UiCanvasPx(&canvas, PAINT_BAR_GAP);
+    bar.w = panel.w;
+    bar.h = port_UiCanvasPx(&canvas, PAINT_BAR_ROOM - PAINT_BAR_GAP);
+    port_UiPrompts(&canvas, &bar, g_skip, 1, set);
+}
+
+/* The screen with a made-up state into a PNG (--prepare-picture FILE, a
+ * test's): the second of three mods under way. TRUE if it is written. */
+s32 port_PreparePicture(const char *path) {
+    static u32 pixels[PREPARE_W * PREPARE_H];
+    PortPrepareState state;
+    s32 file;
+    s32 ok;
+
+    memset(&state, 0, sizeof(state));
+    state.step = 2;
+    state.steps = 3;
+    state.permille = 437;
+    snprintf(state.title, sizeof(state.title), "The stages' pages, larger");
+    snprintf(state.text, sizeof(state.text),
+             "Dumping the stages' textures: 412 of 1024");
+    if (!port_FontStart()) {
+        return FALSE;
+    }
+    port_PreparePaint(pixels, &state, 95, port_UiPromptSetNow());
+    file = port_HostCreate(path);
+    ok = file >= 0 && port_WritePixelsPng(file, pixels, PREPARE_W, PREPARE_H);
+    if (file >= 0) {
+        port_HostClose(file);
+    }
+    return ok;
+}
+
+#if defined(_WIN32)
 
 /* UTF-8 (or, failing that, the PC's own code page: the command line's)
  * as Windows' wide characters, into `out`. */
@@ -167,56 +310,6 @@ static void port_PrepareRead(PortPrepareState *state, HANDLE pipe) {
     }
 }
 
-static void port_PrepareText(u32 *pixels, s32 x, s32 baseline, const char *text,
-                             s32 face, s32 size, u32 color) {
-    PortTextStyle style;
-
-    memset(&style, 0, sizeof(style));
-    style.face = face;
-    style.size = size;
-    style.color = color;
-    port_TextDraw(pixels, PREPARE_W, PREPARE_H, x, baseline, text, &style);
-}
-
-/* The screen: the title with the mod's number, what the tool is doing,
- * the bar, and how to skip. */
-static void port_PreparePaint(
-    u32 *pixels, const PortPrepareState *state, u32 seconds) {
-    char line[LINE_BYTES];
-    s32 bar_w = PREPARE_W - 160;
-    s32 done = state->permille * bar_w / PERMILLE;
-    s32 i;
-
-    for (i = 0; i < PREPARE_W * PREPARE_H; i++) {
-        pixels[i] = BACKGROUND;
-    }
-    snprintf(line, sizeof(line),
-             "Preparing the remastered art from your disc... %d/%d",
-             state->step > 0 ? state->step : 1,
-             state->steps > 0 ? state->steps : 1);
-    port_PrepareText(pixels, 80, 150, line, PORT_FACE_TITLE, 34, TITLE_COLOR);
-    port_PrepareText(
-        pixels, 80, 205, state->title, PORT_FACE_BOLD, 26, TEXT_COLOR);
-    port_PrepareText(
-        pixels, 80, 245, state->text, PORT_FACE_TEXT, 22, DIM_COLOR);
-    port_FillRect(pixels, PREPARE_W, PREPARE_H, 80, 280, bar_w, 14, BAR_BACK);
-    port_FillRect(pixels, PREPARE_W, PREPARE_H, 80, 280, done, 14, BAR_FRONT);
-    snprintf(line, sizeof(line), "%d%%   %u:%02u", state->permille / 10,
-             seconds / 60, seconds % 60);
-    port_PrepareText(pixels, 80, 330, line, PORT_FACE_TEXT, 22, TEXT_COLOR);
-    port_PrepareText(pixels, 80, 410,
-                     "Made once, from your own disc, in a few minutes: the "
-                     "menus' art, the stages'",
-                     PORT_FACE_TEXT, 20, DIM_COLOR);
-    port_PrepareText(pixels, 80, 438,
-                     "textures and the fighters, which no download may "
-                     "carry. Escape (or B) skips it;",
-                     PORT_FACE_TEXT, 20, DIM_COLOR);
-    port_PrepareText(
-        pixels, 80, 466, "it goes on from where it was at the next start.",
-        PORT_FACE_TEXT, 20, DIM_COLOR);
-}
-
 static void port_PrepareShow(
     SDL_Renderer *renderer, SDL_Texture *texture, const u32 *pixels) {
     SDL_UpdateTexture(texture, NULL, pixels, PREPARE_W * (s32)sizeof(u32));
@@ -248,6 +341,8 @@ static s32 port_PrepareSkipped(s32 *closed) {
     s32 skipped = 0;
 
     while (SDL_PollEvent(&event)) {
+        /* the prompt in the buttons of the pad last pressed */
+        port_UiNoteEvent(&event);
         if (event.type == SDL_QUIT) {
             *closed = 1;
             skipped = 1;
@@ -406,7 +501,8 @@ s32 port_PrepareMods(const char *beside, const char *image, const char *key,
             skipped = 1;
             break;
         }
-        port_PreparePaint(pixels, &state, (SDL_GetTicks() - began) / 1000);
+        port_PreparePaint(pixels, &state, (SDL_GetTicks() - began) / 1000,
+                          port_UiPromptSetNow());
         if (texture != NULL) {
             port_PrepareShow(renderer, texture, pixels);
         }

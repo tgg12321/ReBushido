@@ -898,7 +898,13 @@ static void menu_DrawPageFrame(MenuCtx *ctx, s32 panels, GpuDb *db) {
 
     tile = ctx->prims.tile;
 
-    if (panels == MENU_PANEL_PAIR) {
+#if RB_PORT
+    if (panels == MENU_PANEL_NONE) {
+        /* the backdrop alone, under a page of the window's with a panel
+         * of its own (port_top_menu.h, covered): no panel */
+    } else
+#endif
+        if (panels == MENU_PANEL_PAIR) {
         SetTile(tile);
         menu_SetPanelColor(tile);
         tile->x0 = PANEL_PAIR_X;
@@ -927,7 +933,7 @@ static void menu_DrawPageFrame(MenuCtx *ctx, s32 panels, GpuDb *db) {
         SetSemiTrans(tile, 1);
         AddPrim(g_disp_ot + MENU_LAYER_PANEL, tile);
         tile++;
-    } else if (panels != MENU_PANEL_NONE) {
+    } else {
         SetTile(tile);
         menu_SetPanelColor(tile);
         tile->x0 = PANEL_TOP_X;
