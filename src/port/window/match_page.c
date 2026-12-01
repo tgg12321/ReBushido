@@ -334,8 +334,24 @@ static void port_MatchCrewCard(const PortMatch *match) {
     s32 side;
     s32 place;
 
-    port_MatchRect(CREW_CARD_X, CREW_CARD_Y, CREW_CARD_W, h, COLOR_PANEL);
-    port_MatchFrame(CREW_CARD_X, CREW_CARD_Y, CREW_CARD_W, h, COLOR_EDGE);
+    {
+        /* the panel in the one look (docs/UI.md, "Panels") */
+        PortUiFrame ui;
+        PortUiCanvas canvas;
+        PortRect box;
+
+        port_UiFrameNow(&ui);
+        canvas.pixels = g_canvas->pixels;
+        canvas.w = g_canvas->box.w;
+        canvas.h = g_canvas->box.h;
+        canvas.ui = &ui;
+        canvas.frame = PORT_UI_PAGE;
+        box.x = port_MatchX(CREW_CARD_X);
+        box.y = port_MatchY(CREW_CARD_Y);
+        box.w = port_MatchX(CREW_CARD_X + CREW_CARD_W) - box.x;
+        box.h = port_MatchY(CREW_CARD_Y + h) - box.y;
+        port_UiPanel(&canvas, &box, PORT_UI_PANEL_CARD);
+    }
     port_MatchRuleName(rule, sizeof(rule), match->rule, match->count);
     if (match->card == PORT_MATCH_CARD_RESULT) {
         snprintf(line, sizeof(line), "%s: the match", rule);
@@ -345,7 +361,7 @@ static void port_MatchCrewCard(const PortMatch *match) {
     port_MatchText(GAME_W / 2, CREW_CARD_Y + CREW_CARD_TITLE, SIZE_TITLE,
                    PORT_FACE_TITLE, line, COLOR_GOLD, 0);
     port_MatchRect(CREW_CARD_X + 20, CREW_CARD_Y + CREW_CARD_TITLE + 5,
-                   CREW_CARD_W - 40, 1, COLOR_EDGE);
+                   CREW_CARD_W - 40, 1, PORT_UI_GOLD_LINE);
     for (side = 0; side < 2; side++) {
         s32 x = GAME_W / 2 + (side == 0 ? -CREW_CARD_SIDE : CREW_CARD_SIDE);
         u32 color = side == 0 ? COLOR_SIDE_1 : COLOR_SIDE_2;
