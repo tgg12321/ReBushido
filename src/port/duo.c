@@ -213,6 +213,8 @@ PORT_DUO_AT(rest, 20);
 PORT_DUO_AT(bound, 25);
 PORT_DUO_AT(kind, 29);
 PORT_DUO_AT(character, 33);
+PORT_DUO_AT(off_target, 37);
+PORT_DUO_AT(off_mate, 41);
 
 static PortDuo g_port_duo;
 
