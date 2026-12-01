@@ -7,6 +7,7 @@
 #include "port_dressing.h"
 #include "port_host.h"
 #include "port_mods.h"
+#include "port_text.h"
 #include "bb2.h"
 
 /* the largest dressing file read */
@@ -94,27 +95,6 @@ static void port_DressingSay(char *out, u32 room, const char *format, ...) {
     PORT_ARGS_END(args);
 }
 
-static s32 port_DressingIsSpace(char character) {
-    return character == ' ' || character == '\t' || character == '\r';
-}
-
-static char port_DressingLower(char character) {
-    return character >= 'A' && character <= 'Z' ? (char)(character - 'A' + 'a')
-                                                : character;
-}
-
-/* Whether the `length` characters at `text` are `word`, of either case. */
-static s32 port_DressingWordIs(const char *text, u32 length, const char *word) {
-    u32 i;
-
-    for (i = 0; i < length; i++) {
-        if (word[i] == TEXT_END || port_DressingLower(text[i]) != word[i]) {
-            return FALSE;
-        }
-    }
-    return word[length] == TEXT_END;
-}
-
 /* The next word of `*text` (up to `end`), its length; *text moves past
  * it. 0 at the end. */
 static u32 port_DressingWord(
@@ -122,11 +102,11 @@ static u32 port_DressingWord(
     const char *at = *text;
     u32 length = 0;
 
-    while (at < end && port_DressingIsSpace(*at)) {
+    while (at < end && port_TextIsBlank(*at)) {
         at++;
     }
     *word = at;
-    while (at + length < end && !port_DressingIsSpace(at[length])) {
+    while (at + length < end && !port_TextIsBlank(at[length])) {
         length++;
     }
     *text = at + length;
@@ -202,7 +182,7 @@ static s32 port_DressingOneFraction(
 }
 
 static s32 port_DressingHexDigit(char character) {
-    character = port_DressingLower(character);
+    character = port_TextLower(character);
     if (character >= '0' && character <= '9') {
         return character - '0';
     }
@@ -253,13 +233,13 @@ static s32 port_DressingYesOrNo(const char *text, const char *end, s32 *out) {
     if (port_DressingWord(&text, end, &rest) != 0) {
         return FALSE;
     }
-    if (port_DressingWordIs(word, length, "yes") ||
-        port_DressingWordIs(word, length, "on")) {
+    if (port_TextWordIs(word, length, "yes") ||
+        port_TextWordIs(word, length, "on")) {
         *out = TRUE;
         return TRUE;
     }
-    if (port_DressingWordIs(word, length, "no") ||
-        port_DressingWordIs(word, length, "off")) {
+    if (port_TextWordIs(word, length, "no") ||
+        port_TextWordIs(word, length, "off")) {
         *out = FALSE;
         return TRUE;
     }
@@ -275,7 +255,7 @@ static const char *port_DressingComment(const char *at, const char *end) {
     for (hash = at; hash < end; hash++) {
         s32 digits = 0;
 
-        if (*hash != '#' || (hash > at && !port_DressingIsSpace(hash[-1]))) {
+        if (*hash != '#' || (hash > at && !port_TextIsBlank(hash[-1]))) {
             continue;
         }
         while (digits < COLOR_DIGITS && hash + 1 + digits < end &&
@@ -284,7 +264,7 @@ static const char *port_DressingComment(const char *at, const char *end) {
         }
         if (digits == COLOR_DIGITS &&
             (hash + COLOR_TEXT_LENGTH == end ||
-             port_DressingIsSpace(hash[COLOR_TEXT_LENGTH]))) {
+             port_TextIsBlank(hash[COLOR_TEXT_LENGTH]))) {
             continue; /* a colour */
         }
         return hash;
@@ -298,7 +278,7 @@ static s32 port_DressingWhich(
     s32 i;
 
     for (i = 0; i < count; i++) {
-        if (port_DressingWordIs(word, length, names[i])) {
+        if (port_TextWordIs(word, length, names[i])) {
             return i;
         }
     }
@@ -329,7 +309,7 @@ void port_DressDefault(
         bytes[i] = 0;
     }
     for (i = 0; i < length && i + 1 < PORT_DRESSING_NAME_SIZE; i++) {
-        block->name[i] = port_DressingLower(name[i]);
+        block->name[i] = port_TextLower(name[i]);
     }
     block->kind = kind;
     block->width = PORT_DRESSING_ONE;
@@ -392,7 +372,7 @@ static s32 port_DressingNamed(
 
     for (i = 0; i < set->count; i++) {
         if ((kind < 0 || set->block[i].kind == kind) &&
-            port_DressingWordIs(name, length, set->block[i].name)) {
+            port_TextWordIs(name, length, set->block[i].name)) {
             return i;
         }
     }
@@ -420,7 +400,7 @@ static const char *port_DressingTimes(
 
     while ((length = port_DressingWord(&value, end, &word)) != 0) {
         words++;
-        if (port_DressingWordIs(word, length, "always")) {
+        if (port_TextWordIs(word, length, "always")) {
             continue;
         }
         which = port_DressingWhich(word, length, names, TIMES);
@@ -498,29 +478,29 @@ static const char *port_DressingSetShared(
     const char *end) {
     s32 numbers[3];
 
-    if (port_DressingWordIs(name, name_length, "area")) {
+    if (port_TextWordIs(name, name_length, "area")) {
         return port_DressingRectangle(
             value, end, block->area, &block->area_count,
             block->kind == PORT_DRESS_WATER ? SEA_MOST : WORLD_MOST);
     }
-    if (port_DressingWordIs(name, name_length, "avoid")) {
+    if (port_TextWordIs(name, name_length, "avoid")) {
         return port_DressingRectangle(
             value, end, block->avoid, &block->avoid_count,
             block->kind == PORT_DRESS_WATER ? SEA_MOST : WORLD_MOST);
     }
-    if (port_DressingWordIs(name, name_length, "count")) {
+    if (port_TextWordIs(name, name_length, "count")) {
         return port_DressingWholeIn(
                    value, end, &block->count, 0, PORT_DRESSING_COUNT_MOST)
                    ? NULL
                    : "`count` is a number of 0 to 20,000";
     }
-    if (port_DressingWordIs(name, name_length, "color") ||
-        port_DressingWordIs(name, name_length, "colour")) {
+    if (port_TextWordIs(name, name_length, "color") ||
+        port_TextWordIs(name, name_length, "colour")) {
         const char *word;
         const char *rest = value;
         u32 length = port_DressingWord(&rest, end, &word);
 
-        if (port_DressingWordIs(word, length, "ground") &&
+        if (port_TextWordIs(word, length, "ground") &&
             port_DressingWord(&rest, end, &word) == 0) {
             block->has_color = FALSE;
             return NULL;
@@ -531,7 +511,7 @@ static const char *port_DressingSetShared(
         block->has_color = TRUE;
         return NULL;
     }
-    if (port_DressingWordIs(name, name_length, "tint")) {
+    if (port_TextWordIs(name, name_length, "tint")) {
         u8 rgb[3];
         s32 i;
 
@@ -544,10 +524,10 @@ static const char *port_DressingSetShared(
         }
         return NULL;
     }
-    if (port_DressingWordIs(name, name_length, "times")) {
+    if (port_TextWordIs(name, name_length, "times")) {
         return port_DressingTimes(value, end, &block->times);
     }
-    if (port_DressingWordIs(name, name_length, "at")) {
+    if (port_TextWordIs(name, name_length, "at")) {
         if (!port_DressingWholes(value, end, numbers, 3)) {
             return "`at` is three numbers: x y z";
         }
@@ -556,17 +536,17 @@ static const char *port_DressingSetShared(
         block->at[2] = numbers[2];
         return NULL;
     }
-    if (port_DressingWordIs(name, name_length, "sit")) {
+    if (port_TextWordIs(name, name_length, "sit")) {
         return port_DressingYesOrNo(value, end, &block->sit)
                    ? NULL
                    : "`sit` is yes or no";
     }
-    if (port_DressingWordIs(name, name_length, "culms")) {
+    if (port_TextWordIs(name, name_length, "culms")) {
         return port_DressingYesOrNo(value, end, &block->culms)
                    ? NULL
                    : "`culms` is yes or no";
     }
-    if (port_DressingWordIs(name, name_length, "solid")) {
+    if (port_TextWordIs(name, name_length, "solid")) {
         return port_DressingYesOrNo(value, end, &block->solid)
                    ? NULL
                    : "`solid` is yes or no";
@@ -586,11 +566,11 @@ static const char *port_DressingOn(
         return "`on` is one word";
     }
     if (block->kind == PORT_DRESS_PARTICLES) {
-        if (port_DressingWordIs(word, length, "flames")) {
+        if (port_TextWordIs(word, length, "flames")) {
             block->on_flames = TRUE;
             return NULL;
         }
-        if (port_DressingWordIs(word, length, "area")) {
+        if (port_TextWordIs(word, length, "area")) {
             block->on_flames = FALSE;
             return NULL;
         }
@@ -621,7 +601,7 @@ static const char *port_DressingLights(
                    "at most 31 letters";
         }
         for (i = 0; i < length; i++) {
-            block->light[count][i] = port_DressingLower(word[i]);
+            block->light[count][i] = port_TextLower(word[i]);
         }
         block->light[count][length] = TEXT_END;
         count++;
@@ -640,43 +620,43 @@ static const char *port_DressingSetMore(
     const char *end) {
     s32 numbers[2];
 
-    if (port_DressingWordIs(name, name_length, "puddles")) {
+    if (port_TextWordIs(name, name_length, "puddles")) {
         return port_DressingFractionIn(
                    value, end, &block->puddles, 0, PORT_DRESSING_ONE)
                    ? NULL
                    : "`puddles` is a number of 0 to 1";
     }
-    if (port_DressingWordIs(name, name_length, "rain")) {
+    if (port_TextWordIs(name, name_length, "rain")) {
         return port_DressingFractionIn(
                    value, end, &block->rain, 0, 4 * PORT_DRESSING_ONE)
                    ? NULL
                    : "`rain` is a number of 0 to 4";
     }
-    if (port_DressingWordIs(name, name_length, "foam")) {
+    if (port_TextWordIs(name, name_length, "foam")) {
         return port_DressingFractionIn(
                    value, end, &block->foam, 0, 4 * PORT_DRESSING_ONE)
                    ? NULL
                    : "`foam` is a number of 0 to 4";
     }
-    if (port_DressingWordIs(name, name_length, "reflect")) {
+    if (port_TextWordIs(name, name_length, "reflect")) {
         return port_DressingFractionIn(
                    value, end, &block->reflect, 0, PORT_DRESSING_ONE)
                    ? NULL
                    : "`reflect` is a number of 0 to 1";
     }
-    if (port_DressingWordIs(name, name_length, "sky")) {
+    if (port_TextWordIs(name, name_length, "sky")) {
         return port_DressingFractionIn(
                    value, end, &block->sky, 0, PORT_DRESSING_ONE)
                    ? NULL
                    : "`sky` is a number of 0 to 1";
     }
-    if (port_DressingWordIs(name, name_length, "glow")) {
+    if (port_TextWordIs(name, name_length, "glow")) {
         return port_DressingFractionIn(
                    value, end, &block->glow, 0, 4 * PORT_DRESSING_ONE)
                    ? NULL
                    : "`glow` is a number of 0 to 4";
     }
-    if (port_DressingWordIs(name, name_length, "flow")) {
+    if (port_TextWordIs(name, name_length, "flow")) {
         if (!port_DressingWholes(value, end, numbers, 2) ||
             numbers[0] < -DEGREES_TURN || numbers[0] > DEGREES_TURN ||
             numbers[1] < 0 || numbers[1] > FLOW_MOST) {
@@ -687,14 +667,14 @@ static const char *port_DressingSetMore(
         block->flow[1] = numbers[1];
         return NULL;
     }
-    if (port_DressingWordIs(name, name_length, "shallow")) {
+    if (port_TextWordIs(name, name_length, "shallow")) {
         if (!port_DressingColor(value, end, block->shallow)) {
             return "`shallow` is #RRGGBB or three numbers of 0 to 255";
         }
         block->has_shallow = TRUE;
         return NULL;
     }
-    if (port_DressingWordIs(name, name_length, "light")) {
+    if (port_TextWordIs(name, name_length, "light")) {
         return port_DressingLights(block, value, end);
     }
     return "";
@@ -715,8 +695,8 @@ static const char *port_DressingSet(
     if (why == NULL || why[0] != TEXT_END) {
         return why;
     }
-    if (port_DressingWordIs(name, name_length, "height") ||
-        port_DressingWordIs(name, name_length, "size")) {
+    if (port_TextWordIs(name, name_length, "height") ||
+        port_TextWordIs(name, name_length, "size")) {
         const char *rest = value;
         const char *word;
         s32 words = 0;
@@ -739,22 +719,22 @@ static const char *port_DressingSet(
         block->height[1] = numbers[1];
         return NULL;
     }
-    if (port_DressingWordIs(name, name_length, "width")) {
+    if (port_TextWordIs(name, name_length, "width")) {
         return port_DressingFractionIn(
                    value, end, &block->width, 1, 10 * PORT_DRESSING_ONE)
                    ? NULL
                    : "`width` is a number above 0, up to 10";
     }
-    if (port_DressingWordIs(name, name_length, "on")) {
+    if (port_TextWordIs(name, name_length, "on")) {
         return port_DressingOn(block, value, end);
     }
-    if (port_DressingWordIs(name, name_length, "level")) {
+    if (port_TextWordIs(name, name_length, "level")) {
         return port_DressingFractionIn(
                    value, end, &block->level, 0, PORT_DRESSING_ONE)
                    ? NULL
                    : "`level` is a number of 0 to 1";
     }
-    if (port_DressingWordIs(name, name_length, "heights")) {
+    if (port_TextWordIs(name, name_length, "heights")) {
         if (!port_DressingWholes(value, end, numbers, 2) ||
             numbers[0] > numbers[1]) {
             return "`heights` is two numbers, the least y first";
@@ -764,36 +744,36 @@ static const char *port_DressingSet(
         block->heights[1] = numbers[1];
         return NULL;
     }
-    if (port_DressingWordIs(name, name_length, "sway")) {
+    if (port_TextWordIs(name, name_length, "sway")) {
         return port_DressingFractionIn(
                    value, end, &block->sway, 0, 4 * PORT_DRESSING_ONE)
                    ? NULL
                    : "`sway` is a number of 0 to 4";
     }
-    if (port_DressingWordIs(name, name_length, "y")) {
+    if (port_TextWordIs(name, name_length, "y")) {
         return port_DressingWholeIn(
                    value, end, &block->at[1], -WORLD_MOST, WORLD_MOST)
                    ? NULL
                    : "`y` is a height in world units (y runs down)";
     }
-    if (port_DressingWordIs(name, name_length, "turn")) {
+    if (port_TextWordIs(name, name_length, "turn")) {
         return port_DressingWholeIn(
                    value, end, &block->turn, -DEGREES_TURN, DEGREES_TURN)
                    ? NULL
                    : "`turn` is degrees, -360 to 360";
     }
-    if (port_DressingWordIs(name, name_length, "scale")) {
+    if (port_TextWordIs(name, name_length, "scale")) {
         return port_DressingFractionIn(
                    value, end, &block->scale, 1, 100 * PORT_DRESSING_ONE)
                    ? NULL
                    : "`scale` is a number above 0, up to 100";
     }
-    if (port_DressingWordIs(name, name_length, "piece")) {
+    if (port_TextWordIs(name, name_length, "piece")) {
         return port_DressingWholeIn(value, end, &block->piece, -1, PIECE_LAST)
                    ? NULL
                    : "`piece` is the stage's piece, 0 to 63, or -1";
     }
-    if (port_DressingWordIs(name, name_length, "file")) {
+    if (port_TextWordIs(name, name_length, "file")) {
         const char *word;
         const char *more;
         u32 length = port_DressingWord(&value, end, &word);
@@ -804,29 +784,29 @@ static const char *port_DressingSet(
             return "`file` is the mesh's key, one word of at most 31 letters";
         }
         for (i = 0; i < length; i++) {
-            block->file[i] = port_DressingLower(word[i]);
+            block->file[i] = port_TextLower(word[i]);
         }
         block->file[length] = TEXT_END;
         return NULL;
     }
-    if (port_DressingWordIs(name, name_length, "clarity")) {
+    if (port_TextWordIs(name, name_length, "clarity")) {
         return port_DressingFractionIn(
                    value, end, &block->clarity, 0, PORT_DRESSING_ONE)
                    ? NULL
                    : "`clarity` is a number of 0 to 1";
     }
-    if (port_DressingWordIs(name, name_length, "waves")) {
+    if (port_TextWordIs(name, name_length, "waves")) {
         return port_DressingFractionIn(
                    value, end, &block->waves, 0, 4 * PORT_DRESSING_ONE)
                    ? NULL
                    : "`waves` is a number of 0 to 4";
     }
-    if (port_DressingWordIs(name, name_length, "top")) {
+    if (port_TextWordIs(name, name_length, "top")) {
         return port_DressingWholeIn(value, end, &block->top, 0, HEIGHT_MOST)
                    ? NULL
                    : "`top` is world units above the ground, 0 to 20,000";
     }
-    if (port_DressingWordIs(name, name_length, "kind")) {
+    if (port_TextWordIs(name, name_length, "kind")) {
         const char *word;
         const char *more;
         u32 length = port_DressingWord(&value, end, &word);
@@ -842,19 +822,19 @@ static const char *port_DressingSet(
         block->subkind = which;
         return NULL;
     }
-    if (port_DressingWordIs(name, name_length, "strength")) {
+    if (port_TextWordIs(name, name_length, "strength")) {
         return port_DressingFractionIn(
                    value, end, &block->strength, 0, 4 * PORT_DRESSING_ONE)
                    ? NULL
                    : "`strength` is a number of 0 to 4";
     }
-    if (port_DressingWordIs(name, name_length, "direction")) {
+    if (port_TextWordIs(name, name_length, "direction")) {
         return port_DressingWholeIn(
                    value, end, &block->direction, -DEGREES_TURN, DEGREES_TURN)
                    ? NULL
                    : "`direction` is degrees, -360 to 360";
     }
-    if (port_DressingWordIs(name, name_length, "gusts")) {
+    if (port_TextWordIs(name, name_length, "gusts")) {
         return port_DressingFractionIn(
                    value, end, &block->gusts, 0, PORT_DRESSING_ONE)
                    ? NULL
@@ -961,7 +941,7 @@ s32 port_DressingParse(
         } else if (word[0] == '[') {
             current = port_DressingOpen(set, word, end, &why);
             is_skipping = current < 0;
-        } else if (port_DressingWordIs(word, word_length, "clear")) {
+        } else if (port_TextWordIs(word, word_length, "clear")) {
             if (port_DressingWord(&rest, end, &word) != 0) {
                 why = "`clear` alone";
             } else {
@@ -969,7 +949,7 @@ s32 port_DressingParse(
                 current = -1;
                 is_skipping = FALSE;
             }
-        } else if (port_DressingWordIs(word, word_length, "remove")) {
+        } else if (port_TextWordIs(word, word_length, "remove")) {
             why = port_DressingRemove(set, rest, end);
             if (why == NULL) {
                 current = -1;
@@ -984,13 +964,13 @@ s32 port_DressingParse(
                 equals++;
             }
             while (word + name_length < equals &&
-                   !port_DressingIsSpace(word[name_length])) {
+                   !port_TextIsBlank(word[name_length])) {
                 name_length++;
             }
             if (equals >= end) {
                 why = "not `name = value`, `[KIND NAME]`, `clear` nor "
                       "`remove NAME`";
-            } else if (port_DressingWordIs(word, name_length, "format")) {
+            } else if (port_TextWordIs(word, name_length, "format")) {
                 s32 format;
 
                 if (!port_DressingWholes(equals + 1, end, &format, 1) ||

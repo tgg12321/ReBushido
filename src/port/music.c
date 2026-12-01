@@ -25,6 +25,7 @@
 #include "port_music.h"
 #include "port_net.h"
 #include "port_spu.h"
+#include "port_text.h"
 #include "bb2.h"
 
 #define CHIP_RATE PORT_SPU_RATE
@@ -200,10 +201,6 @@ static void port_MusicSay(char *out, u32 room, const char *format, ...) {
     PORT_ARGS_END(args);
 }
 
-static char port_MusicLower(char letter) {
-    return letter >= 'A' && letter <= 'Z' ? (char)(letter - 'A' + 'a') : letter;
-}
-
 static u32 port_MusicHalf(const u8 *bytes) {
     return bytes[0] | (bytes[1] << 8);
 }
@@ -231,7 +228,7 @@ void port_MusicKey(const char *name, s32 channel, char *key, u32 room) {
         length = end - 1;
     }
     for (end = 0; end < length && end + 1 < room; end++) {
-        key[end] = port_MusicLower(name[end]);
+        key[end] = port_TextLower(name[end]);
     }
     key[end] = TEXT_END;
     if (channel >= 0) {
@@ -245,7 +242,7 @@ static const char *port_MusicTagValue(const char *tag, const char *name) {
     u32 i;
 
     for (i = 0; name[i] != TEXT_END; i++) {
-        if (port_MusicLower(tag[i]) != port_MusicLower(name[i])) {
+        if (port_TextLower(tag[i]) != port_TextLower(name[i])) {
             return NULL;
         }
     }

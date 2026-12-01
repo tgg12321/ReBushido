@@ -11,6 +11,7 @@
 #include "port_discfiles.h"
 #include "port_host.h"
 #include "port_mods.h"
+#include "port_text.h"
 #include "bb2.h"
 
 #define TEXT_END 0
@@ -73,23 +74,13 @@ static void port_WeaponSay(char *out, u32 room, const char *format, ...) {
     PORT_ARGS_END(args);
 }
 
-static char port_WeaponLower(char character) {
-    return character >= 'A' && character <= 'Z' ? (char)(character - 'A' + 'a')
-                                                : character;
-}
-
-static s32 port_WeaponIsSpace(char character) {
-    return character == ' ' || character == '\t' || character == '\r' ||
-           character == '\n';
-}
-
 /* Whether the `length` characters at `text` are `word`, letters of
  * either case, `-` the same as `_`. */
 static s32 port_WeaponWordIs(const char *text, u32 length, const char *word) {
     u32 i;
 
     for (i = 0; i < length; i++) {
-        char character = port_WeaponLower(text[i]);
+        char character = port_TextLower(text[i]);
 
         if (character == '-') {
             character = '_';
@@ -139,8 +130,8 @@ static s32 port_WeaponNumbers(
     while (at < length) {
         u32 start;
 
-        while (at < length &&
-               (port_WeaponIsSpace(value[at]) || value[at] == ',')) {
+        while (
+            at < length && (port_TextIsSpace(value[at]) || value[at] == ',')) {
             at++;
         }
         if (at == length) {
@@ -148,7 +139,7 @@ static s32 port_WeaponNumbers(
         }
         start = at;
         while (
-            at < length && !port_WeaponIsSpace(value[at]) && value[at] != ',') {
+            at < length && !port_TextIsSpace(value[at]) && value[at] != ',') {
             at++;
         }
         if (count >= room || at - start >= sizeof(word)) {
@@ -268,7 +259,7 @@ static s32 port_WeaponTakeKey(char *out, const char *value, u32 length) {
             value[i] < ' ') {
             return FALSE;
         }
-        out[i] = port_WeaponLower(value[i]);
+        out[i] = port_TextLower(value[i]);
     }
     out[length] = TEXT_END;
     return TRUE;
@@ -565,10 +556,10 @@ s32 port_WeaponParse(
                 break;
             }
         }
-        while (start < end && port_WeaponIsSpace(text[start])) {
+        while (start < end && port_TextIsSpace(text[start])) {
             start++;
         }
-        while (end > start && port_WeaponIsSpace(text[end - 1])) {
+        while (end > start && port_TextIsSpace(text[end - 1])) {
             end--;
         }
         if (start == end) {
@@ -577,11 +568,11 @@ s32 port_WeaponParse(
         for (equals = start; equals < end && text[equals] != '='; equals++) {
         }
         name_end = equals;
-        while (name_end > start && port_WeaponIsSpace(text[name_end - 1])) {
+        while (name_end > start && port_TextIsSpace(text[name_end - 1])) {
             name_end--;
         }
         value_start = equals + 1;
-        while (value_start < end && port_WeaponIsSpace(text[value_start])) {
+        while (value_start < end && port_TextIsSpace(text[value_start])) {
             value_start++;
         }
         if (equals == end || name_end == start) {
@@ -629,7 +620,7 @@ s32 port_WeaponsChoose(const char *side_and_key) {
     for (length = 0; g_port_weapons.chosen_key[side][length] != TEXT_END;
          length++) {
         g_port_weapons.chosen_key[side][length] =
-            port_WeaponLower(g_port_weapons.chosen_key[side][length]);
+            port_TextLower(g_port_weapons.chosen_key[side][length]);
     }
     return TRUE;
 }
@@ -650,9 +641,8 @@ static u32 port_WeaponMotionRoom(void) {
         const char *name = file->path + file->name_at;
         u32 at;
 
-        for (at = 0;
-             folder[at] != TEXT_END &&
-             port_WeaponLower(file->path[at]) == port_WeaponLower(folder[at]);
+        for (at = 0; folder[at] != TEXT_END && port_TextLower(file->path[at]) ==
+                                                   port_TextLower(folder[at]);
              at++) {
         }
         if (folder[at] != TEXT_END || at != file->name_at ||

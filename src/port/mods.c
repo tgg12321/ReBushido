@@ -10,6 +10,7 @@
 #include "port_gpu.h"
 #include "port_host.h"
 #include "port_mods.h"
+#include "port_text.h"
 #include "bb2.h"
 
 #define MODS_MAX 64
@@ -123,29 +124,6 @@ static void port_ModsSay(char *out, u32 room, const char *format, ...) {
     PORT_ARGS_END(args);
 }
 
-static char port_ModsLower(char character) {
-    return character >= 'A' && character <= 'Z' ? (char)(character - 'A' + 'a')
-                                                : character;
-}
-
-static s32 port_ModsIsSpace(char character) {
-    return character == ' ' || character == '\t' || character == '\r' ||
-           character == '\n';
-}
-
-/* Whether the `length` characters at `text` are `word`, letters of
- * either case. */
-static s32 port_ModsWordIs(const char *text, u32 length, const char *word) {
-    u32 i;
-
-    for (i = 0; i < length; i++) {
-        if (word[i] == 0 || port_ModsLower(text[i]) != word[i]) {
-            return FALSE;
-        }
-    }
-    return word[length] == 0;
-}
-
 static void port_ModsCopy(char *out, u32 room, const char *text, u32 length) {
     u32 i;
 
@@ -159,16 +137,16 @@ static void port_ModsCopy(char *out, u32 room, const char *text, u32 length) {
 
 /* A value that says yes or no: 1, 0, or -1 for neither. */
 static s32 port_ModsYesOrNo(const char *value, u32 length) {
-    if (port_ModsWordIs(value, length, "yes") ||
-        port_ModsWordIs(value, length, "on") ||
-        port_ModsWordIs(value, length, "true") ||
-        port_ModsWordIs(value, length, "1")) {
+    if (port_TextWordIs(value, length, "yes") ||
+        port_TextWordIs(value, length, "on") ||
+        port_TextWordIs(value, length, "true") ||
+        port_TextWordIs(value, length, "1")) {
         return TRUE;
     }
-    if (port_ModsWordIs(value, length, "no") ||
-        port_ModsWordIs(value, length, "off") ||
-        port_ModsWordIs(value, length, "false") ||
-        port_ModsWordIs(value, length, "0")) {
+    if (port_TextWordIs(value, length, "no") ||
+        port_TextWordIs(value, length, "off") ||
+        port_TextWordIs(value, length, "false") ||
+        port_TextWordIs(value, length, "0")) {
         return FALSE;
     }
     return -1;
@@ -183,27 +161,27 @@ static const char *port_ModsTakeLine(
     char number[LINE_VALUE_SIZE];
     s32 parsed;
 
-    if (port_ModsWordIs(name, name_length, "name")) {
+    if (port_TextWordIs(name, name_length, "name")) {
         port_ModsCopy(
             manifest->name, sizeof(manifest->name), value, value_length);
-    } else if (port_ModsWordIs(name, name_length, "version")) {
+    } else if (port_TextWordIs(name, name_length, "version")) {
         port_ModsCopy(
             manifest->version, sizeof(manifest->version), value, value_length);
-    } else if (port_ModsWordIs(name, name_length, "order")) {
+    } else if (port_TextWordIs(name, name_length, "order")) {
         port_ModsCopy(number, sizeof(number), value, value_length);
         if (!port_ParseNumber(number, &parsed)) {
             return "order takes a whole number";
         }
         manifest->order = parsed;
-    } else if (port_ModsWordIs(name, name_length, "enabled")) {
+    } else if (port_TextWordIs(name, name_length, "enabled")) {
         parsed = port_ModsYesOrNo(value, value_length);
         if (parsed < 0) {
             return "enabled is yes or no";
         }
         manifest->is_enabled = parsed;
-    } else if (!port_ModsWordIs(name, name_length, "author") &&
-               !port_ModsWordIs(name, name_length, "about") &&
-               !port_ModsWordIs(name, name_length, "url")) {
+    } else if (!port_TextWordIs(name, name_length, "author") &&
+               !port_TextWordIs(name, name_length, "about") &&
+               !port_TextWordIs(name, name_length, "url")) {
         return "a name the manifest does not have";
     }
     return NULL;
@@ -240,10 +218,10 @@ s32 port_ModParseManifest(const char *text, u32 length,
                 break;
             }
         }
-        while (start < end && port_ModsIsSpace(text[start])) {
+        while (start < end && port_TextIsSpace(text[start])) {
             start++;
         }
-        while (end > start && port_ModsIsSpace(text[end - 1])) {
+        while (end > start && port_TextIsSpace(text[end - 1])) {
             end--;
         }
         if (start == end) {
@@ -252,11 +230,11 @@ s32 port_ModParseManifest(const char *text, u32 length,
         for (equals = start; equals < end && text[equals] != '='; equals++) {
         }
         name_end = equals;
-        while (name_end > start && port_ModsIsSpace(text[name_end - 1])) {
+        while (name_end > start && port_TextIsSpace(text[name_end - 1])) {
             name_end--;
         }
         value_start = equals + 1;
-        while (value_start < end && port_ModsIsSpace(text[value_start])) {
+        while (value_start < end && port_TextIsSpace(text[value_start])) {
             value_start++;
         }
         if (equals == end || name_end == start) {
@@ -345,7 +323,7 @@ static void port_ModsAdd(
     PortModFile *file;
 
     while (name[length] != TEXT_END && length + 1 < sizeof(key)) {
-        key[length] = port_ModsLower(name[length]);
+        key[length] = port_TextLower(name[length]);
         length++;
     }
     key[length] = TEXT_END;
@@ -555,11 +533,11 @@ static s32 port_ModsComesBefore(const PortMod *first, const PortMod *second) {
         return first->manifest.order < second->manifest.order;
     }
     while (
-        *mine != TEXT_END && port_ModsLower(*mine) == port_ModsLower(*other)) {
+        *mine != TEXT_END && port_TextLower(*mine) == port_TextLower(*other)) {
         mine++;
         other++;
     }
-    return port_ModsLower(*mine) < port_ModsLower(*other);
+    return port_TextLower(*mine) < port_TextLower(*other);
 }
 
 /* The mods' order, an insertion sort into `order`: there are few. */

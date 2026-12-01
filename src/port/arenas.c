@@ -25,6 +25,7 @@
 #include "port_discfiles.h"
 #include "port_host.h"
 #include "port_mods.h"
+#include "port_text.h"
 #include "bb2.h"
 
 #define TEXT_END 0
@@ -105,11 +106,6 @@ static s32 port_ArenaIsSpace(char character) {
            character == ',';
 }
 
-static char port_ArenaLower(char character) {
-    return character >= 'A' && character <= 'Z' ? (char)(character - 'A' + 'a')
-                                                : character;
-}
-
 /* The words of `text` (`length` bytes) apart by spaces or commas, each
  * into `words` (WORD_SIZE bytes each, `room` of them): how many, or -1
  * for too many or one too long. */
@@ -147,7 +143,7 @@ static s32 port_ArenaNameIs(const char *text, u32 length, const char *name) {
     u32 i;
 
     for (i = 0; i < length; i++) {
-        char character = port_ArenaLower(text[i]);
+        char character = port_TextLower(text[i]);
 
         if (character == '-') {
             character = '_';
@@ -582,7 +578,7 @@ s32 port_ArenaAsk(const char *key) {
         if (i + 1 >= PORT_ARENA_KEY_SIZE) {
             return FALSE;
         }
-        g_port_arenas.asked[i] = port_ArenaLower(key[i]);
+        g_port_arenas.asked[i] = port_TextLower(key[i]);
     }
     g_port_arenas.asked[i] = TEXT_END;
     return TRUE;

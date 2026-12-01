@@ -6,6 +6,7 @@
 #include "common.h"
 #include "port_host.h"
 #include "port_mods.h"
+#include "port_text.h"
 #include "bb2.h"
 
 /* the largest light file read */
@@ -58,27 +59,6 @@ static void port_LightsSay(char *out, u32 room, const char *format, ...) {
     PORT_ARGS_END(args);
 }
 
-static s32 port_LightsIsSpace(char character) {
-    return character == ' ' || character == '\t' || character == '\r';
-}
-
-static char port_LightsLower(char character) {
-    return character >= 'A' && character <= 'Z' ? (char)(character - 'A' + 'a')
-                                                : character;
-}
-
-/* Whether the `length` characters at `text` are `word`, of either case. */
-static s32 port_LightsWordIs(const char *text, u32 length, const char *word) {
-    u32 i;
-
-    for (i = 0; i < length; i++) {
-        if (word[i] == TEXT_END || port_LightsLower(text[i]) != word[i]) {
-            return FALSE;
-        }
-    }
-    return word[length] == TEXT_END;
-}
-
 /* The next word of `*text` (up to `end`), its length; *text moves past
  * it. 0 at the end. */
 static u32 port_LightsWord(
@@ -86,11 +66,11 @@ static u32 port_LightsWord(
     const char *at = *text;
     u32 length = 0;
 
-    while (at < end && port_LightsIsSpace(*at)) {
+    while (at < end && port_TextIsBlank(*at)) {
         at++;
     }
     *word = at;
-    while (at + length < end && !port_LightsIsSpace(at[length])) {
+    while (at + length < end && !port_TextIsBlank(at[length])) {
         length++;
     }
     *text = at + length;
@@ -164,7 +144,7 @@ static s32 port_LightsOneFraction(const char *text, const char *end, s32 *out) {
 }
 
 static s32 port_LightsHexDigit(char character) {
-    character = port_LightsLower(character);
+    character = port_TextLower(character);
     if (character >= '0' && character <= '9') {
         return character - '0';
     }
@@ -215,13 +195,13 @@ static s32 port_LightsYesOrNo(const char *text, const char *end, s32 *out) {
     if (port_LightsWord(&text, end, &rest) != 0) {
         return FALSE;
     }
-    if (port_LightsWordIs(word, length, "yes") ||
-        port_LightsWordIs(word, length, "on")) {
+    if (port_TextWordIs(word, length, "yes") ||
+        port_TextWordIs(word, length, "on")) {
         *out = TRUE;
         return TRUE;
     }
-    if (port_LightsWordIs(word, length, "no") ||
-        port_LightsWordIs(word, length, "off")) {
+    if (port_TextWordIs(word, length, "no") ||
+        port_TextWordIs(word, length, "off")) {
         *out = FALSE;
         return TRUE;
     }
@@ -237,7 +217,7 @@ static const char *port_LightsComment(const char *at, const char *end) {
     for (hash = at; hash < end; hash++) {
         s32 digits = 0;
 
-        if (*hash != '#' || (hash > at && !port_LightsIsSpace(hash[-1]))) {
+        if (*hash != '#' || (hash > at && !port_TextIsBlank(hash[-1]))) {
             continue;
         }
         while (digits < COLOR_DIGITS && hash + 1 + digits < end &&
@@ -246,7 +226,7 @@ static const char *port_LightsComment(const char *at, const char *end) {
         }
         if (digits == COLOR_DIGITS &&
             (hash + COLOR_TEXT_LENGTH == end ||
-             port_LightsIsSpace(hash[COLOR_TEXT_LENGTH]))) {
+             port_TextIsBlank(hash[COLOR_TEXT_LENGTH]))) {
             continue; /* a colour */
         }
         return hash;
@@ -264,7 +244,7 @@ void port_LightDefault(PortLightDef *light, const char *name, u32 length) {
         bytes[i] = 0;
     }
     for (i = 0; i < length && i + 1 < PORT_LIGHT_NAME_SIZE; i++) {
-        light->name[i] = port_LightsLower(name[i]);
+        light->name[i] = port_TextLower(name[i]);
     }
     light->kind = PORT_LIGHT_POINT;
     light->on = PORT_LIGHT_ON_STAGE;
@@ -285,7 +265,7 @@ static s32 port_LightsNamed(
     s32 i;
 
     for (i = 0; i < set->count; i++) {
-        if (port_LightsWordIs(name, length, set->light[i].name)) {
+        if (port_TextWordIs(name, length, set->light[i].name)) {
             return i;
         }
     }
@@ -310,27 +290,27 @@ static const char *port_LightsOn(
     u32 number_length;
     s32 value;
 
-    if (port_LightsWordIs(word, length, "stage")) {
+    if (port_TextWordIs(word, length, "stage")) {
         light->on = PORT_LIGHT_ON_STAGE;
         light->on_index = 0;
         return port_LightsWord(&text, end, &word) == 0
                    ? NULL
                    : "`on = stage` alone";
     }
-    if (port_LightsWordIs(word, length, "flames")) {
+    if (port_TextWordIs(word, length, "flames")) {
         light->on = PORT_LIGHT_ON_FLAME;
         light->on_index = -1;
         return port_LightsWord(&text, end, &word) == 0
                    ? NULL
                    : "`on = flames` alone";
     }
-    if (port_LightsWordIs(word, length, "fighter")) {
+    if (port_TextWordIs(word, length, "fighter")) {
         light->on = PORT_LIGHT_ON_FIGHTER;
-    } else if (port_LightsWordIs(word, length, "weapon")) {
+    } else if (port_TextWordIs(word, length, "weapon")) {
         light->on = PORT_LIGHT_ON_WEAPON;
-    } else if (port_LightsWordIs(word, length, "piece")) {
+    } else if (port_TextWordIs(word, length, "piece")) {
         light->on = PORT_LIGHT_ON_PIECE;
-    } else if (port_LightsWordIs(word, length, "flame")) {
+    } else if (port_TextWordIs(word, length, "flame")) {
         light->on = PORT_LIGHT_ON_FLAME;
     } else {
         return "`on` is stage, flames, fighter N, weapon N, piece N or flame N";
@@ -358,7 +338,7 @@ static const char *port_LightsOn(
         return NULL;
     }
     if (light->on != PORT_LIGHT_ON_FIGHTER ||
-        !port_LightsWordIs(word, length, "bone")) {
+        !port_TextWordIs(word, length, "bone")) {
         return "only a fighter has `bone N` after it";
     }
     number_length = port_LightsWord(&text, end, &number);
@@ -386,11 +366,11 @@ static const char *port_LightsTimes(
 
     while ((length = port_LightsWord(&value, end, &word)) != 0) {
         words++;
-        if (port_LightsWordIs(word, length, "always")) {
+        if (port_TextWordIs(word, length, "always")) {
             continue;
         }
         for (i = 0; i < 4; i++) {
-            if (port_LightsWordIs(word, length, names[i])) {
+            if (port_TextWordIs(word, length, names[i])) {
                 out |= (u8)(1 << i);
                 break;
             }
@@ -415,11 +395,11 @@ static const char *port_LightsSet(
     const char *word;
     u32 length;
 
-    if (port_LightsWordIs(name, name_length, "kind")) {
+    if (port_TextWordIs(name, name_length, "kind")) {
         length = port_LightsWord(&value, end, &word);
-        if (port_LightsWordIs(word, length, "point")) {
+        if (port_TextWordIs(word, length, "point")) {
             light->kind = PORT_LIGHT_POINT;
-        } else if (port_LightsWordIs(word, length, "spot")) {
+        } else if (port_TextWordIs(word, length, "spot")) {
             light->kind = PORT_LIGHT_SPOT;
         } else {
             return "`kind` is point or spot";
@@ -428,36 +408,36 @@ static const char *port_LightsSet(
                    ? NULL
                    : "`kind` is one word";
     }
-    if (port_LightsWordIs(name, name_length, "at")) {
+    if (port_TextWordIs(name, name_length, "at")) {
         if (!port_LightsWholes(value, end, light->at, 3)) {
             return "`at` is three numbers: x y z";
         }
         return NULL;
     }
-    if (port_LightsWordIs(name, name_length, "on")) {
+    if (port_TextWordIs(name, name_length, "on")) {
         return port_LightsOn(value, end, light);
     }
-    if (port_LightsWordIs(name, name_length, "color") ||
-        port_LightsWordIs(name, name_length, "colour")) {
+    if (port_TextWordIs(name, name_length, "color") ||
+        port_TextWordIs(name, name_length, "colour")) {
         return port_LightsColor(value, end, light->color)
                    ? NULL
                    : "`color` is #RRGGBB or three numbers of 0 to 255";
     }
-    if (port_LightsWordIs(name, name_length, "intensity")) {
+    if (port_TextWordIs(name, name_length, "intensity")) {
         if (!port_LightsOneFraction(value, end, &fraction) || fraction <= 0) {
             return "`intensity` is a number above 0";
         }
         light->intensity = fraction;
         return NULL;
     }
-    if (port_LightsWordIs(name, name_length, "radius")) {
+    if (port_TextWordIs(name, name_length, "radius")) {
         if (!port_LightsWholes(value, end, numbers, 1) || numbers[0] <= 0) {
             return "`radius` is a number of world units above 0";
         }
         light->radius = numbers[0];
         return NULL;
     }
-    if (port_LightsWordIs(name, name_length, "direction")) {
+    if (port_TextWordIs(name, name_length, "direction")) {
         if (!port_LightsWholes(value, end, numbers, 3) ||
             (numbers[0] == 0 && numbers[1] == 0 && numbers[2] == 0)) {
             return "`direction` is three numbers, not all 0";
@@ -467,7 +447,7 @@ static const char *port_LightsSet(
         light->direction[2] = numbers[2];
         return NULL;
     }
-    if (port_LightsWordIs(name, name_length, "cone")) {
+    if (port_TextWordIs(name, name_length, "cone")) {
         if (!port_LightsWholes(value, end, numbers, 2) || numbers[0] < 0 ||
             numbers[0] > numbers[1] || numbers[1] > CONE_MOST ||
             numbers[1] == 0) {
@@ -477,7 +457,7 @@ static const char *port_LightsSet(
         light->cone_outer = numbers[1];
         return NULL;
     }
-    if (port_LightsWordIs(name, name_length, "flicker")) {
+    if (port_TextWordIs(name, name_length, "flicker")) {
         if (!port_LightsOneFraction(value, end, &fraction) || fraction < 0 ||
             fraction > PORT_LIGHT_ONE) {
             return "`flicker` is a number of 0 to 1";
@@ -485,12 +465,12 @@ static const char *port_LightsSet(
         light->flicker = fraction;
         return NULL;
     }
-    if (port_LightsWordIs(name, name_length, "shadow")) {
+    if (port_TextWordIs(name, name_length, "shadow")) {
         return port_LightsYesOrNo(value, end, &light->shadow)
                    ? NULL
                    : "`shadow` is yes or no";
     }
-    if (port_LightsWordIs(name, name_length, "times")) {
+    if (port_TextWordIs(name, name_length, "times")) {
         return port_LightsTimes(value, end, &light->times);
     }
     return "not a word a light has";
@@ -543,7 +523,7 @@ s32 port_LightsParse(
             rest = word + 1;
             name_length = port_LightsWord(&rest, close, &name);
             if (name_length > 0 &&
-                port_LightsWordIs(name, name_length, "light")) {
+                port_TextWordIs(name, name_length, "light")) {
                 name_length = port_LightsWord(&rest, close, &name);
             }
             {
@@ -569,7 +549,7 @@ s32 port_LightsParse(
                     }
                 }
             }
-        } else if (port_LightsWordIs(word, word_length, "clear")) {
+        } else if (port_TextWordIs(word, word_length, "clear")) {
             if (port_LightsWord(&rest, end, &word) != 0) {
                 why = "`clear` alone";
             } else {
@@ -577,7 +557,7 @@ s32 port_LightsParse(
                 current = -1;
                 is_skipping = FALSE;
             }
-        } else if (port_LightsWordIs(word, word_length, "remove")) {
+        } else if (port_TextWordIs(word, word_length, "remove")) {
             const char *name;
             u32 name_length = port_LightsWord(&rest, end, &name);
             const char *more;
@@ -606,14 +586,14 @@ s32 port_LightsParse(
             }
             name_length = 0;
             while (word + name_length < equals &&
-                   !port_LightsIsSpace(word[name_length])) {
+                   !port_TextIsBlank(word[name_length])) {
                 name_length++;
             }
             value = equals + 1;
             if (equals >= end) {
                 why = "not `name = value`, `[light NAME]`, `clear` nor "
                       "`remove NAME`";
-            } else if (port_LightsWordIs(word, name_length, "format")) {
+            } else if (port_TextWordIs(word, name_length, "format")) {
                 s32 format;
 
                 if (!port_LightsWholes(value, end, &format, 1) ||
@@ -666,7 +646,7 @@ const PortLightSet *port_LightsOfStage(s32 stage) {
     }
     if (arena != NULL) {
         for (i = 0; i + 1 < sizeof(key) && arena[i] != TEXT_END; i++) {
-            key[i] = port_LightsLower(arena[i]);
+            key[i] = port_TextLower(arena[i]);
         }
         key[i] = TEXT_END;
     } else {
