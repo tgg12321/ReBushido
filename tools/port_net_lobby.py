@@ -1609,6 +1609,19 @@ within = 100000000
 shot = false
 
 [[checkpoint]]
+name = "card2"
+when = "port_match_card == 1"
+within = 100000000
+shot = false
+
+[[checkpoint]]
+name = "fight3"
+when = "screen == SCREEN_FIGHT_UPDATE && winner == FIGHT_NOBODY && port_duo_on == 1"
+at_frame = true
+within = 100000000
+shot = false
+
+[[checkpoint]]
 name = "stay"
 after = 100000000
 shot = false
@@ -1620,13 +1633,16 @@ def write_room_stock_plan(folder):
     each program its own: --net-plan-pads): a room's match of four as
     rooms-four's, its first fight's rounds to the card, the second fight's
     rounds; each match of the room runs it from its start (the plan is the
-    player's own state, put back after a session)."""
-    def rounds(anchor, pad):
+    player's own state, put back after a session), and a third fight's
+    as four-between's: a CPU who plays the leaver may fall in the second
+    and leave two players who press nothing."""
+    def rounds(anchor, pad, count=BETWEEN_ROUNDS, of=port_net.FOUR_ROUNDS_OF):
         return ['%s+%df %s%s' % (anchor, 60 + n * 60 + offset, '' if pad == 1 else 'P%d ' % pad, button)
-                for n in range(BETWEEN_ROUNDS) for offset, button in port_net.FOUR_ROUNDS_OF[pad]]
+                for n in range(count) for offset, button in of[pad]]
     presses = port_net.FOUR_SELECT[:4] + port_net.PARTNER_PRESSES_FOUR + port_net.STAGE_AFTER_PARTNERS + \
         ['fight+20f P3 R2'] + sum((rounds(anchor, pad) for anchor in ('fight', 'fight2') for pad in (1, 2, 3, 4)),
-                                  [])
+                                  []) + \
+        sum((rounds('fight3', pad, BETWEEN_THIRD_ROUNDS, BETWEEN_THIRD_OF) for pad in (1, 2, 3, 4)), [])
     toml = os.path.join(folder, 'room_stock.toml')
     with open(toml, 'w', encoding='utf-8', newline='\n') as f:
         f.write('about = "A room of several\'s matches of four, each of several fights (rooms-four-stock)."\n')
