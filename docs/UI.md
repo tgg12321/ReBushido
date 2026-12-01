@@ -895,9 +895,12 @@ one line with a gold mark, sliding 12 px in over 150 ms, 3 s, then out
 over 200 ms (SDL's clock). Said by F12 ("Picture kept: screenshots/..."),
 F9 ("Report kept: ..."), a controller plugged in or pulled out, and the
 settings menu's file written; the last two not over a fight.
-`--toast-at N` says two at blank N (`port_ui_shots.py toasts`). Still to
-do: an update ready as a toast, and the connection's waits as toasts at
-the top (7.7).
+`--toast-at N` says two at blank N (`port_ui_shots.py toasts`). An
+update downloaded and ready, or a download that failed, is said once as
+the updater's status turns to it (`port_ToastWatchUpdate`). The
+connection's waits, a resync and a leaving are the net mark's one line
+at the top centre of `hud` in `WARN` until they clear (`sdl_net.c`,
+`port_NetWords`), as 7.7 asks: not toasts of this stack.
 
 The open bits, first pass (2026-12-01): two on two's band names each
 partner after his tag ("CPU Tatsumi", dimmed when he falls; the roster

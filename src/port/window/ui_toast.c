@@ -19,6 +19,7 @@
 #include "sdl_window.h"
 #include "ui_draw.h"
 #include "ui_style.h"
+#include "update.h"
 
 #define TOASTS_MOST 3
 #define TOAST_BYTES 160
@@ -49,6 +50,7 @@ static struct {
     s32 count;
     u32 *pixels;
     s32 room;
+    s32 update_status; /* the updater's, as last seen */
 } g_toasts;
 
 /* A notice (sdl_window.h): the oldest let go where three are up. */
@@ -72,6 +74,26 @@ void port_ToastSay(s32 over_fight, const char *format, ...) {
     vsnprintf(toast->text, sizeof(toast->text), format, args);
     va_end(args);
     toast->at = SDL_GetTicks();
+}
+
+/* The updater's news as it comes (update.h): a version downloaded and
+ * ready, or a try that failed, said once as the status turns to it. */
+static void port_ToastWatchUpdate(void) {
+    PortUpdateView view;
+
+    port_UpdateGetView(&view);
+    if (view.status == g_toasts.update_status) {
+        return;
+    }
+    g_toasts.update_status = view.status;
+    if (view.status == PORT_UPDATE_READY) {
+        port_ToastSay(FALSE, "Version %s is ready: %s", view.version,
+                      g_port_settings.updates == PORT_UPDATES_AUTO
+                          ? "it is installed at the next start"
+                          : "Options, Updates to restart");
+    } else if (view.status == PORT_UPDATE_FAILED) {
+        port_ToastSay(FALSE, "The update did not download");
+    }
 }
 
 /* The toasts whose time is over let go. */
@@ -120,6 +142,7 @@ s32 port_ToastPixels(
 
     (void)area_w;
     (void)area_h;
+    port_ToastWatchUpdate();
     port_ToastsAge(now);
     if (g_toasts.count == 0 || !port_FontStart()) {
         return FALSE;
