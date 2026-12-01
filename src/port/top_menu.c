@@ -211,6 +211,10 @@ void port_TopMenuTakeOptions(void) {
 
 s32 port_TopMenuIsCovered(void) { return g_port_top_menu.covered; }
 
+s32 port_TopMenuPageHasPanel(void) {
+    return g_port_top_menu.covered == PORT_TOP_COVER_OWN_PANEL;
+}
+
 /* The place of a sheet's line (its cells' left, top and width) and the
  * frame, for the window (port_top_menu.h). */
 void port_TopMenuNoteLine(s32 line, const void *of, s32 x, s32 y, s32 is_lit) {

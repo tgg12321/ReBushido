@@ -16,6 +16,10 @@
     0xC4121422U                   /* a panel's wash: the game's slate, darker  \
                                    */
 #define PORT_UI_STRIP 0x99121422U /* ... a HUD strip's, lighter */
+/* a page's wash while a picture setting's change is seen through it
+ * (45%), and the darkening under it then */
+#define PORT_UI_PANEL_LIGHT 0x73121422U
+#define PORT_UI_INK_LIGHT 0x400A0C14U
 #define PORT_UI_GOLD_LINE                                                      \
     0x99D6BA70U                    /* a panel's hairline, its ticks, rules     \
                                     */
@@ -65,7 +69,8 @@ enum {
     PORT_UI_PANEL_PAGE = 0,  /* a page: the wash, its shadow, hairline, ticks */
     PORT_UI_PANEL_CARD = 1,  /* a card over the fight: the same */
     PORT_UI_PANEL_STRIP = 2, /* a HUD strip: a lighter wash, no shadow */
-    PORT_UI_PANEL_TOAST = 3  /* a toast: a page's, its ticks shorter */
+    PORT_UI_PANEL_TOAST = 3, /* a toast: a page's, its ticks shorter */
+    PORT_UI_PANEL_LIGHT_PAGE = 4 /* a page a picture setting is seen through */
 };
 
 #define PORT_UI_PANEL_SHADOW_X 6

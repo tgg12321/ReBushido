@@ -91,11 +91,15 @@ s32 port_TakeMenuSound(void) {
     return sound;
 }
 
-/* Whether a page of the window's covers the top menu, as the window last
- * asked (port_top_menu.h): -1 before it asks. */
+/* What covers the top menu, as the window last asked (port_top_menu.h,
+ * PORT_TOP_COVER_...): -1 before it asks. */
 static s32 g_port_cover_asked = -1;
 
-void port_AskTopMenuCover(s32 on) { g_port_cover_asked = on != 0; }
+void port_AskTopMenuCover(s32 on) {
+    g_port_cover_asked = on == PORT_TOP_COVER_OWN_PANEL ? on
+                         : on != 0 ? PORT_TOP_COVER_GAME_PANEL
+                                   : PORT_TOP_COVER_NONE;
+}
 
 s32 port_AskedTopMenuCover(void) { return g_port_cover_asked; }
 

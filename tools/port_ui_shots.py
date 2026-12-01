@@ -55,6 +55,7 @@ disc_mods = off
 '''
 
 FIGHT = ['--fight', 'tatara-shrine', 'kannuki', 'mikado:nodachi']
+MENU = FIGHT + ['--match', 'stock:3', '--escape-at', '700', '--menu-at', '800']
 
 # name: (the run's words, the blank shot, more of rebushido.cfg)
 SCENARIOS = {
@@ -77,6 +78,20 @@ SCENARIOS = {
     # every piece of the one look over a fight (docs/UI.md, chunk 2)
     'test_page': (FIGHT + ['--ui-test-page'], 600, ''),
     'test_page_ps': (FIGHT + ['--ui-test-page'], 600, 'prompts = playstation\n'),
+    # the settings menu over the pause (docs/UI.md, 7.6), its presses
+    # (--menu-keys) and a wait past the picture, as the words' end closes it
+    'settings': (MENU + ['--menu-keys', 'wait:200'], 880, ''),
+    'settings_group': (MENU + ['--menu-keys', 'wait:4,down,accept,wait:4,down,wait:200'], 880, ''),
+    'settings_preview': (MENU + ['--menu-keys', 'wait:4,down,down,accept,wait:200'], 880, ''),
+    'settings_buttons': (MENU + ['--menu-keys', 'wait:4,down,down,down,accept,up,up,accept,wait:4,down,wait:200'],
+                         880, ''),
+    'settings_replays': (MENU + ['--menu-keys', 'wait:4,up,up,up,up,up,up,accept,wait:200'], 880, ''),
+    'settings_stats': (MENU + ['--menu-keys', 'wait:4,up,up,up,up,up,accept,wait:200'], 880, ''),
+    # ... opened by Options on ReBushido's main menu, which the game draws
+    # under it: a plan to the top page and Options, the page's picture
+    # its own (--menu-shots); its blank the run's length
+    'settings_top': (['--menu', 'rebushido', '--menu-keys', 'wait:40,shot,wait:60'], 1500, ''),
+    'settings_ps': (MENU + ['--menu-keys', 'wait:4,down,accept,wait:200'], 880, 'prompts = playstation\n'),
     # the software GPU's picture, the same run after run: what --against
     # holds a change that is to move nothing to
     'menu_original': (FIGHT + ['--match', 'stock:3', '--graphics', 'original', '--escape-at', '700',
@@ -84,6 +99,9 @@ SCENARIOS = {
     'duo_original': (FIGHT + ['--teams', 'cpu', '--partners', 'tatsumi:nodachi', 'utsusemi:yari', '--graphics',
                               'original'], 900, ''),
 }
+
+# ReBushido's top page: down to Multiplayer, down to Options, Options
+TOP_OPTIONS = ['menu+60 DOWN', 'menu+80 DOWN', 'menu+100 CROSS']
 
 # the bench's case whose plan the training scenario plays, and how many
 # blanks before its end the picture is taken
@@ -149,6 +167,14 @@ def run(name, size, out, bin_dir, with_boxes=True):
         port_bench.write_plan(plan, case=TRAINING)
         shot = port_bench.frames_of(TRAINING) - TRAINING_BEFORE_END
         words = ['--plan', plan, '--out', folder] + words
+    menu_shots = None
+    if name == 'settings_top':
+        import port_menus_test
+        menu_shots = os.path.join(folder, 'menu-shots')
+        shutil.rmtree(menu_shots, ignore_errors=True)
+        plan = port_menus_test.write_plan(os.path.join(bin_dir, 'rebushido.exe'), folder,
+                                          port_menus_test.BOOT + TOP_OPTIONS, port_menus_test.TOP, 300)
+        words = ['--plan', plan, '--menu-shots', menu_shots] + words
     cfg = os.path.join(folder, 'rebushido.cfg')
     with open(cfg, 'w', encoding='utf-8', newline='\n') as f:
         f.write(CFG + extra)
@@ -166,7 +192,7 @@ def run(name, size, out, bin_dir, with_boxes=True):
     with open(os.path.join(folder, 'out.txt'), 'wb') as said:
         code = subprocess.call(cmd, stdout=said, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
                                cwd=folder, timeout=600)
-    got = sorted(glob.glob(os.path.join(shots, '*.png')))
+    got = sorted(glob.glob(os.path.join(menu_shots or shots, '*.png')))
     picture = os.path.join(out, '%s_%s.png' % (name, size))
     if os.path.exists(picture):
         os.remove(picture)

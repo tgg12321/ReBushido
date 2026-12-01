@@ -395,7 +395,12 @@ PORT_SETTING(prompts,
             "shows; auto shows the pad last pressed",
     .read = PORT_READ_WORDS,
     .words = {"auto", "playstation", "xbox", "nintendo", "keyboard"},
-    .is = "auto, playstation, xbox, nintendo or keyboard")
+    .is = "auto, playstation, xbox, nintendo or keyboard",
+    .menu = PORT_MENU_CONTROLS, .rank = 10, .takes = PORT_TAKES_NOW,
+    .label = "Button prompts",
+    .shown = {"Auto", "PlayStation", "Xbox", "Nintendo", "Keyboard"},
+    .help = "The buttons the pages show: the last pad or keys pressed, or "
+            "one kind")
 
 /* ---- the remastered picture ---- */
 

@@ -261,11 +261,10 @@ src/port/window/match_page.c	func-comment	5
 src/port/window/match_page.c	includes	1
 src/port/window/match_page.c	spelling	2
 src/port/window/menu.c	names	1
-src/port/window/menu.c	dec	7
+src/port/window/menu.c	dec	5
 src/port/window/menu.c	c-types	1
 src/port/window/menu.c	func-comment	9
 src/port/window/menu.c	includes	1
-src/port/window/menu.c	spelling	2
 src/port/window/menu.h	c-types	3
 src/port/window/menu.h	guard	1
 src/port/window/menu.h	spelling	2

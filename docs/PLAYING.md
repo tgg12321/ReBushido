@@ -202,38 +202,46 @@ original's unless `--menu rebushido` says otherwise.
 ## The settings menu
 
 Every setting of `rebushido.cfg` below and the buttons of both players
-are in a menu of the program's own, drawn as a page of the game's: the
-look of its Option Menu (the title over a grey rule, the rows in its
-dull gold in its slate panel, the cursor's row in its glowing yellow),
-in the port's typeface at the window's own resolution, and the game's
-own menu sounds as you move, take a row and go back. **Options** on the
-main menu opens it, and **F1** or a controller's **guide button**
-anywhere; **Select** opens it on the screens where the game has no use
-for Select: the main menu, the options page at boot (`menu = original`)
-and the fight's pause menu (Start, then Select).
+are in a menu of the program's own: one panel in the game's slate with
+its gold hairline and corner studs, the rows in the game's dull gold and
+the cursor's in its glowing yellow, in the port's typeface at the
+window's own size (the `ui_scale` setting makes it larger or smaller),
+and the game's own menu sounds as you move, take a row and go back.
+**Options** on the main menu opens it, and **F1** or a controller's
+**guide button** anywhere; **Select** opens it on the screens where the
+game has no use for Select: the main menu, the options page at boot
+(`menu = original`) and the fight's pause menu (Start, then Select).
 
 Over the main menu and over the pause the game goes on under it: the
 main menu's night sky, clouds and moon stay, the music plays on as the
 game plays it, and the game is given no press while it is open (and
 none still held as it closes). Over the pause the fight's picture is
-darkened under the menu's panel, as under a game's own pause page.
+darkened under the menu's panel, as under a game's own pause page;
+while the cursor is on a setting of the picture (its size, pixels,
+monitor, and the remastered picture's), the panel and the darkening are
+lighter, so that its change is seen as it is made.
 
-Its first page is a row for each group of settings -- **The game**,
-**Display**, **The remastered picture**, **Controls**, **Mods**,
-**Training** and **Tournament** (what a tournament's page begins with,
-"Tournament" below) -- then **Replays**, **Stats** (your record, "Stats" below), **Play
-online**, **Updates**, **Back to the game** and **Quit ReBushido**. A
-group's row opens its page: its settings, each with its value, a line
-under them about the one the cursor is on, and beside the cursor's value
-the one built in (`default`, or `default: Hard`); a value that is not
-the one built in is gold.
+The page has two columns. On the left: a row for each group of
+settings -- **The game**, **Display**, **The remastered picture**,
+**Controls**, **Mods**, **Training** and **Tournament** (what a
+tournament's page begins with, "Tournament" below) -- then **Replays**,
+**Stats** (your record, "Stats" below), **Play online**, **Updates**,
+**Back to the game** and **Quit ReBushido**. On the right, the settings
+of the group under the cursor, each with its value; Cross or Right goes
+into them, and Back or Left (on a row with no value) comes out. A value
+that is not the one built in is gold. At the panel's foot a box says
+what the cursor's row does and the value built in ("Built in: Hard");
+under the panel the buttons for what can be done, in the look of the
+pad last pressed (or keys; the `prompts` setting, under Controls, holds
+one kind).
 
 | | The keyboard | A controller |
 |---|---|---|
 | choose a line, change its value | the arrow keys | the direction pad or the left stick |
 | open (a player's buttons), bind | Enter | Cross (the lowest of the four) |
+| the group before or after, from anywhere | Page Up, Page Down | L1, R1 |
 | back, or close | Escape, Backspace | Circle, Triangle |
-| a button back to the layout's own | Delete | Square |
+| a setting to the value built in; a button back to the layout's own | Delete | Square |
 | close | F1 | Start, Back, guide |
 
 The menu's own keys are always these, whatever the players' are. Its

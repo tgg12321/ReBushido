@@ -170,6 +170,9 @@ extern void port_PageChanged(void);
  * over the main menu, which draws its own): the window darkens the whole
  * picture under it. */
 extern s32 port_PageHasOwnBackdrop(void);
+/* The frame the page is laid in (PORT_UI_...): the page frame for the
+ * menu's page in the one look, the console's for the 4:3 pages. */
+extern s32 port_PageFrame(void);
 /* What is laid over the game's 4:3 area for the page open, as
  * port_StagePagePixels: FALSE where none is. */
 extern s32 port_PagePixels(

@@ -368,6 +368,7 @@ enum MenuPanels {
     MENU_PANEL_TOP = 0,  /* the top menu's, on the right */
     MENU_PANEL_WIDE = 1, /* one across the screen */
     MENU_PANEL_PAIR = 2, /* one for each player: the key configuration */
+    MENU_PANEL_NONE = 3, /* none: the backdrop alone, under a window's page */
 };
 
 /* The rows of training mode's page: the two kinds of practice, and back. */
@@ -926,7 +927,7 @@ static void menu_DrawPageFrame(MenuCtx *ctx, s32 panels, GpuDb *db) {
         SetSemiTrans(tile, 1);
         AddPrim(g_disp_ot + MENU_LAYER_PANEL, tile);
         tile++;
-    } else {
+    } else if (panels != MENU_PANEL_NONE) {
         SetTile(tile);
         menu_SetPanelColor(tile);
         tile->x0 = PANEL_TOP_X;
@@ -1683,10 +1684,14 @@ static s32 menu_UpdatePortTop(MenuCtx *ctx, s32 events, u32 pressed) {
 
     if (port_TopMenuIsCovered()) {
         /* a page of the window's over the menu (the settings menu, the
-         * online pages): the backdrop and the wide panel of the game's
-         * Option Menu under it, and nothing else; its music goes on */
+         * online pages): the backdrop of the game's Option Menu under it,
+         * and nothing else, as the page has its own panel (the online
+         * pages, in the game's 4:3, the wide panel still); its music goes
+         * on */
         port_TopMenuTakeOptions();
-        menu_DrawPageFrame(ctx, MENU_PANEL_WIDE, db);
+        menu_DrawPageFrame(
+            ctx, port_TopMenuPageHasPanel() ? MENU_PANEL_NONE : MENU_PANEL_WIDE,
+            db);
         return MENU_TOP_RUNNING;
     }
     if (NUDGE_DOWN(events) == NUDGE_PLUS) {

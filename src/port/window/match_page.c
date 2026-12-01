@@ -992,8 +992,10 @@ static void port_MatchCardTitle(char *out, s32 room, const PortMatch *match) {
 
 /* The card after a fight: the rule, what it came to, each side. */
 static void port_MatchUiCard(PortUiCanvas *canvas, const PortMatch *match) {
-    static const PortUiPrompt g_next[] = {{PORT_UI_ACT_CONFIRM, "Next fight"}};
-    static const PortUiPrompt g_done[] = {{PORT_UI_ACT_CONFIRM, "Continue"}};
+    static const PortUiPrompt g_next[] = {
+        {PORT_UI_ACT_CONFIRM, "Next fight", NULL}};
+    static const PortUiPrompt g_done[] = {
+        {PORT_UI_ACT_CONFIRM, "Continue", NULL}};
     char rule[24];
     char line[96];
     char name[NAME_BYTES];

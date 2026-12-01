@@ -9,7 +9,7 @@
 
 /* Pixels of 0xAARRGGBB, w by h, a row after a row, and the frame whose
  * scale every reference size drawn into them is taken at. */
-typedef struct {
+typedef struct PortUiCanvas {
     u32 *pixels;
     s32 w;
     s32 h;
@@ -17,10 +17,14 @@ typedef struct {
     s32 frame; /* PORT_UI_... */
 } PortUiCanvas;
 
-/* A prompt of a bar: the action's button and its word. */
+/* A prompt of a bar: the action's button and its word ("" for the
+ * first of a pair, L1 of L1 R1, whose word is the second's), and where
+ * the keyboard's set is shown the key's own name when it is not the
+ * pad's binding (the window's pages' keys: Enter, Esc), or NULL. */
 typedef struct {
     s32 action; /* PORT_UI_ACT_... */
     const char *word;
+    const char *key;
 } PortUiPrompt;
 
 /* Reference pixels at the canvas's scale (port_UiPx). */
@@ -65,6 +69,20 @@ extern s32 port_UiGlyphWidth(
  * glyph then word, a gap between each. Its width. */
 extern s32 port_UiPrompts(PortUiCanvas *canvas, const PortRect *box,
                           const PortUiPrompt *prompts, s32 count, s32 set);
+
+/* A filled pointer, `size` canvas pixels tall, its middle on (cx, cy),
+ * pointing left (`is_left`) or right: a value's arrows. */
+extern void port_UiPointer(
+    PortUiCanvas *canvas, s32 cx, s32 cy, s32 size, u32 color, s32 is_left);
+
+/* Everything drawn so far laid `shown` of `of` over what is under: a
+ * page's fade. */
+extern void port_UiFade(PortUiCanvas *canvas, s32 shown, s32 of);
+
+/* `text` cut where it is wider than `room` canvas pixels in a style,
+ * with "..." after it: its width then. */
+extern s32 port_UiFit(
+    const PortUiCanvas *canvas, char *text, s32 type, s32 room);
 
 /* A pip of a match's marks, `size` canvas pixels across about (cx, cy):
  * filled, or a ring. */

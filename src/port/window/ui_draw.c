@@ -401,7 +401,9 @@ void port_UiPanel(PortUiCanvas *canvas, const PortRect *box, s32 kind) {
         }
     }
     port_UiFill(canvas, box->x, box->y, box->w, box->h,
-                kind == PORT_UI_PANEL_STRIP ? PORT_UI_STRIP : PORT_UI_PANEL);
+                kind == PORT_UI_PANEL_STRIP        ? PORT_UI_STRIP
+                : kind == PORT_UI_PANEL_LIGHT_PAGE ? PORT_UI_PANEL_LIGHT
+                                                   : PORT_UI_PANEL);
     /* the gold hairline */
     port_UiFill(canvas, left, top, right - left, line, PORT_UI_GOLD_LINE);
     port_UiFill(
@@ -440,8 +442,15 @@ void port_UiFocus(PortUiCanvas *canvas, const PortRect *box) {
 
 /* ---- the buttons ---- */
 
+/* A key's own name a bar of prompts shows for the one being drawn
+ * (PortUiPrompt's `key`), or NULL. */
+static const char *g_port_ui_key;
+
 /* The letters a glyph shows: its own, or for a key the binding's name. */
 static const char *port_UiGlyphLabel(const PortUiGlyph *glyph) {
+    if (glyph->shape == PORT_UI_SHAPE_KEYCAP && g_port_ui_key != NULL) {
+        return g_port_ui_key;
+    }
     if (glyph->shape == PORT_UI_SHAPE_KEYCAP) {
         const char *name = port_UiKeyFor(glyph->button);
 
@@ -559,18 +568,26 @@ s32 port_UiPrompts(PortUiCanvas *canvas, const PortRect *box,
     s32 i;
 
     for (i = 0; i < count; i++) {
-        total += port_UiGlyphWidth(canvas, size, prompts[i].action, set) + gap +
-                 port_UiTextWidth(canvas, prompts[i].word, PORT_UI_TYPE_SMALL);
-        total += i + 1 < count ? between : 0;
+        g_port_ui_key = prompts[i].key;
+        total += port_UiGlyphWidth(canvas, size, prompts[i].action, set) + gap;
+        if (prompts[i].word[0] != 0) {
+            total +=
+                port_UiTextWidth(canvas, prompts[i].word, PORT_UI_TYPE_SMALL);
+            total += i + 1 < count ? between : 0;
+        }
     }
     x = box->x + box->w - total;
     for (i = 0; i < count; i++) {
+        g_port_ui_key = prompts[i].key;
         x +=
             port_UiGlyph(canvas, x, middle, size, prompts[i].action, set) + gap;
-        x += port_UiText(canvas, x, baseline, prompts[i].word,
-                         PORT_UI_TYPE_SMALL, PORT_UI_GRAY) +
-             between;
+        if (prompts[i].word[0] != 0) {
+            x += port_UiText(canvas, x, baseline, prompts[i].word,
+                             PORT_UI_TYPE_SMALL, PORT_UI_GRAY) +
+                 between;
+        }
     }
+    g_port_ui_key = NULL;
     return total;
 }
 
@@ -633,4 +650,104 @@ void port_UiChevron(PortUiCanvas *canvas, s32 cx, s32 cy, s32 size, u32 color) {
             }
         }
     }
+}
+
+/* ---- a page's pieces ---- */
+
+/* A pointer (ui_draw.h), as pointing right about its middle: its base
+ * and its two slanted edges, the farthest of their distances its own. */
+void port_UiPointer(
+    PortUiCanvas *canvas, s32 cx, s32 cy, s32 size, u32 color, s32 is_left) {
+    float half = (float)size * 0.5f;
+    float deep = (float)size * 0.45f;
+    /* the slanted edges' normal, (half, deep) made one long */
+    float length = port_UiLength(half, deep);
+    float nx = half / length;
+    float ny = deep / length;
+    s32 x0 = port_UiFloor((float)cx - deep) - 1;
+    s32 x1 = port_UiCeil((float)cx + deep) + 1;
+    s32 y0 = port_UiFloor((float)cy - half) - 1;
+    s32 y1 = port_UiCeil((float)cy + half) + 1;
+    s32 i;
+    s32 j;
+
+    x0 = x0 > 0 ? x0 : 0;
+    y0 = y0 > 0 ? y0 : 0;
+    x1 = x1 < canvas->w ? x1 : canvas->w;
+    y1 = y1 < canvas->h ? y1 : canvas->h;
+    for (j = y0; j < y1; j++) {
+        for (i = x0; i < x1; i++) {
+            float x = (float)i + 0.5f - (float)cx;
+            float y = port_UiAbs((float)j + 0.5f - (float)cy);
+            float base;
+            float slant;
+            s32 cover;
+
+            x = is_left ? -x : x;
+            base = -deep * 0.5f - x;
+            slant = (x - deep * 0.5f) * nx + y * ny;
+            cover = port_UiCover(base > slant ? base : slant);
+            if (cover > 0) {
+                port_UiBlend(&canvas->pixels[j * canvas->w + i], color, cover);
+            }
+        }
+    }
+}
+
+/* A page's fade (ui_draw.h): each pixel's alpha `shown` of `of`. */
+void port_UiFade(PortUiCanvas *canvas, s32 shown, s32 of) {
+    s32 count = canvas->w * canvas->h;
+    s32 i;
+
+    if (shown >= of || of <= 0) {
+        return;
+    }
+    shown = shown > 0 ? shown : 0;
+    for (i = 0; i < count; i++) {
+        u32 alpha = (canvas->pixels[i] >> ALPHA_SHIFT) * (u32)shown / (u32)of;
+
+        canvas->pixels[i] =
+            (canvas->pixels[i] & RGB_MASK) | (alpha << ALPHA_SHIFT);
+    }
+}
+
+/* What marks a cut text, and the most of one that is measured. */
+#define FIT_MORE "..."
+#define FIT_MORE_BYTES 4
+#define FIT_BYTES 320
+
+/* A text cut to its room (ui_draw.h): shortened a letter at a time, its
+ * spaces at the cut let go, until it and the mark fit. */
+s32 port_UiFit(const PortUiCanvas *canvas, char *text, s32 type, s32 room) {
+    char tried[FIT_BYTES];
+    s32 more = port_UiTextWidth(canvas, FIT_MORE, type);
+    s32 keep;
+    s32 i;
+
+    if (port_UiTextWidth(canvas, text, type) <= room) {
+        return port_UiTextWidth(canvas, text, type);
+    }
+    for (keep = 0; text[keep] != 0 && keep < FIT_BYTES - FIT_MORE_BYTES;
+         keep++) {
+    }
+    /* (the mark and its end in no more room than the text had) */
+    keep = keep > FIT_MORE_BYTES - 2 ? keep - (FIT_MORE_BYTES - 2) : 0;
+    /* the longest start that fits with the mark after it */
+    while (keep > 0) {
+        keep--;
+        while (keep > 0 && text[keep - 1] == ' ') {
+            keep--;
+        }
+        for (i = 0; i < keep; i++) {
+            tried[i] = text[i];
+        }
+        tried[keep] = 0;
+        if (port_UiTextWidth(canvas, tried, type) + more <= room) {
+            break;
+        }
+    }
+    for (i = 0; i < FIT_MORE_BYTES; i++) {
+        text[keep + i] = FIT_MORE[i];
+    }
+    return port_UiTextWidth(canvas, text, type);
 }

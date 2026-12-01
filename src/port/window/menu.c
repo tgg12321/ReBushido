@@ -1,7 +1,9 @@
 /* The native port's settings menu (menu.h; docs/PLAYING.md, "The settings
  * menu"): its pages, what a press does on each, the settings file kept in
- * step, and the menu drawn in the look of the game's own pages
- * (page_look.c), which the window lays over the game's picture. Only the
+ * step, and the menu drawn in the one look of the window's pages
+ * (docs/UI.md, 7.6; ui_draw.c), the tournament's bracket in the look of
+ * the game's own (page_look.c), which the window lays over the game's
+ * picture. Only the
  * build with a window has this file; it holds nothing of the game's
  * state (sdl_menu.c: beside the running game, or with it stopped). */
 #include <stdio.h>
@@ -14,6 +16,8 @@
 #include "port_tournament.h"
 #include "shared.h"
 #include "sdl_window.h"
+#include "ui_draw.h"
+#include "ui_style.h"
 #include "update.h"
 
 /* The settings file's text is read whole, with this much room beside it
@@ -30,7 +34,7 @@
 #define CHOICES_KEPT 64
 
 /* What marks the value built in, beside the cursor's setting. */
-#define MENU_BUILT_IN "default"
+#define MENU_BUILT_IN "Built in"
 
 enum {
     PAGE_MAIN,    /* the groups, Play online, back to the game, Quit */
@@ -46,6 +50,37 @@ enum {
     PAGE_ENTRANT,
     PAGE_BRACKET,
 };
+
+/* The settings of the picture, by name: a page over the game is seen
+ * through while the cursor is on one (docs/UI.md, 7.6, "Live preview"). */
+static const char * const g_menu_preview_settings[] = {
+    "image",
+    "filter",
+    "monitor",
+    "resolution",
+    "stage_mesh",
+    "stage_props_mesh",
+    "fighter_models",
+    "joints",
+    "shadows",
+    "smooth_light",
+    "lights",
+    "reflections",
+    "ambient_occlusion",
+    "bloom",
+    "tonemap",
+    "effects",
+    "sky",
+    "see_through",
+    "stage_lights",
+    "effect_lights",
+    "dressing",
+    "stage_edge",
+    "stage_kind",
+    "time_of_day"};
+#define PREVIEW_SETTINGS                                                       \
+    ((s32)(sizeof(g_menu_preview_settings) /                                   \
+           sizeof(g_menu_preview_settings[0])))
 
 /* The tournament's page's own settings, by name, above its entrants. */
 static const char * const g_menu_tournament_settings[] = {
@@ -115,7 +150,8 @@ static struct {
     /* the page the next opening is on, and this one's (PORT_MENU_OPEN_...) */
     s32 open_on;
     s32 opened_on;
-    s32 first; /* the first row in view */
+    s32 first;      /* the first row in view */
+    s32 side_first; /* ... of the first page's column beside a page */
     s32 is_capturing;
     /* a row of the Play online page being typed into, and what is typed */
     s32 is_typing;
@@ -180,8 +216,57 @@ static void port_MenuAddRow(s32 kind, s32 index) {
     }
 }
 
-static void port_MenuBuild(s32 page, s32 cursor) {
+/* A row put in a list of `most`, after `count` of them: the count. */
+static s32 port_MenuListRow(
+    MenuRow *rows, s32 count, s32 most, s32 kind, s32 index) {
+    if (count < most) {
+        rows[count].kind = kind;
+        rows[count].index = index;
+        count++;
+    }
+    return count;
+}
+
+/* The first page's rows: the groups, then the other pages and the ways
+ * out. Their count. */
+static s32 port_MenuMainRows(MenuRow *rows, s32 most) {
+    s32 count = 0;
     s32 group;
+
+    for (group = 0; group < PORT_CHOICE_GROUPS; group++) {
+        if (port_FindChoiceGroup(group)->count > 0 ||
+            group == PORT_MENU_CONTROLS - 1) {
+            count = port_MenuListRow(rows, count, most, ROW_GROUP, group);
+        }
+    }
+    /* Replays above Play online: Play online stays the third row up
+     * from the first, where the tests reach it (tools/port_net.py) */
+    count = port_MenuListRow(rows, count, most, ROW_REPLAYS, 0);
+    count = port_MenuListRow(rows, count, most, ROW_STATS, 0);
+    count = port_MenuListRow(rows, count, most, ROW_ONLINE, 0);
+    count = port_MenuListRow(rows, count, most, ROW_UPDATES, 0);
+    count = port_MenuListRow(rows, count, most, ROW_CLOSE, 0);
+    return port_MenuListRow(rows, count, most, ROW_QUIT, 0);
+}
+
+/* A group's rows: its settings, a pad's buttons for Controls, and Back. */
+static s32 port_MenuGroupRows(s32 group, MenuRow *rows, s32 most) {
+    const PortChoiceGroup *of = port_FindChoiceGroup(group);
+    s32 count = 0;
+    s32 i;
+
+    for (i = 0; i < of->count; i++) {
+        count = port_MenuListRow(rows, count, most, ROW_CHOICE, of->first + i);
+    }
+    if (group == PORT_MENU_CONTROLS - 1) {
+        for (i = 0; i < PORT_WINDOW_PADS; i++) {
+            count = port_MenuListRow(rows, count, most, ROW_BUTTONS, i);
+        }
+    }
+    return port_MenuListRow(rows, count, most, ROW_BACK, 0);
+}
+
+static void port_MenuBuild(s32 page, s32 cursor) {
     s32 i;
 
     /* nothing of the updater's while Play online is up (update.h) */
@@ -198,34 +283,10 @@ static void port_MenuBuild(s32 page, s32 cursor) {
     g_menu.pulse = 0;
     g_menu.row_count = 0;
     if (page == PAGE_MAIN) {
-        for (group = 0; group < PORT_CHOICE_GROUPS; group++) {
-            if (port_FindChoiceGroup(group)->count > 0 ||
-                group == PORT_MENU_CONTROLS - 1) {
-                port_MenuAddRow(ROW_GROUP, group);
-            }
-        }
-        /* Replays above Play online: Play online stays the third row up
-         * from the first, where the tests reach it (tools/port_net.py) */
-        port_MenuAddRow(ROW_REPLAYS, 0);
-        port_MenuAddRow(ROW_STATS, 0);
-        port_MenuAddRow(ROW_ONLINE, 0);
-        port_MenuAddRow(ROW_UPDATES, 0);
-        port_MenuAddRow(ROW_CLOSE, 0);
-        port_MenuAddRow(ROW_QUIT, 0);
+        g_menu.row_count = port_MenuMainRows(g_menu.rows, ROWS_MAX);
     } else if (page == PAGE_GROUP) {
-        const PortChoiceGroup *of = port_FindChoiceGroup(g_menu.group);
-
-        for (i = 0; i < of->count; i++) {
-            port_MenuAddRow(ROW_CHOICE, of->first + i);
-        }
-        if (g_menu.group == PORT_MENU_CONTROLS - 1) {
-            s32 pad;
-
-            for (pad = 0; pad < PORT_WINDOW_PADS; pad++) {
-                port_MenuAddRow(ROW_BUTTONS, pad);
-            }
-        }
-        port_MenuAddRow(ROW_BACK, 0);
+        g_menu.row_count =
+            port_MenuGroupRows(g_menu.group, g_menu.rows, ROWS_MAX);
     } else if (page == PAGE_UPDATE) {
         PortUpdateView view;
 
@@ -831,10 +892,10 @@ void port_MenuType(char c) {
 
 /* ---- presses ---- */
 
-static void port_MenuStepChoice(s32 choice, s32 step) {
+/* A setting given a value of its own (`next`), kept in the file and
+ * taken at once where it can be. */
+static void port_MenuSetChoice(s32 choice, s32 next) {
     const PortChoice *of = port_FindChoice(choice);
-    s32 now = port_MenuChoiceValue(choice);
-    s32 next = port_StepChoice(choice, now, step);
 
     if (strcmp(of->name, "graphics") == 0) {
         port_WindowSetRemastered(next == 1);
@@ -851,6 +912,54 @@ static void port_MenuStepChoice(s32 choice, s32 step) {
         /* (more entrants or fewer) */
         port_MenuBuild(PAGE_TOURNAMENT, g_menu.cursor);
     }
+}
+
+static void port_MenuStepChoice(s32 choice, s32 step) {
+    port_MenuSetChoice(
+        choice, port_StepChoice(choice, port_MenuChoiceValue(choice), step));
+}
+
+/* Whether the page is drawn beside the first page's column: opened on
+ * the first page, and one of the pages its rows open (docs/UI.md, 7.6). */
+static s32 port_MenuHasSide(void) {
+    return g_menu.opened_on == PORT_MENU_OPEN_MAIN &&
+           (g_menu.page == PAGE_MAIN || g_menu.page == PAGE_GROUP ||
+            g_menu.page == PAGE_BUTTONS || g_menu.page == PAGE_UPDATE ||
+            g_menu.page == PAGE_REPLAYS || g_menu.page == PAGE_STATS ||
+            g_menu.page == PAGE_ONLINE);
+}
+
+/* L1 or R1 (`step`): the group before or after, from anywhere beside
+ * the first page's column; on the first page the cursor goes to it. */
+static void port_MenuStepGroup(s32 step) {
+    MenuRow rows[ROWS_MAX];
+    s32 count;
+    s32 at;
+    s32 i;
+
+    if (!port_MenuHasSide()) {
+        return;
+    }
+    count = port_MenuMainRows(rows, ROWS_MAX);
+    at = g_menu.page == PAGE_MAIN ? g_menu.cursor : g_menu.main_cursor;
+    for (i = 0; i < count; i++) {
+        at = (at + step + count) % count;
+        if (rows[at].kind == ROW_GROUP) {
+            break;
+        }
+    }
+    if (rows[at].kind != ROW_GROUP) {
+        return;
+    }
+    port_PageSound(PORT_PAGE_SOUND_CURSOR);
+    if (g_menu.page == PAGE_MAIN) {
+        g_menu.cursor = at;
+        g_menu.pulse = 0;
+        return;
+    }
+    g_menu.main_cursor = at;
+    g_menu.group = rows[at].index;
+    port_MenuBuild(PAGE_GROUP, 0);
 }
 
 static void port_MenuMove(s32 step) {
@@ -1089,7 +1198,27 @@ void port_MenuPress(s32 what) {
         break;
     case PORT_MENU_LEFT:
     case PORT_MENU_RIGHT:
-        if (row->kind == ROW_CHOICE) {
+        if (g_menu.page == PAGE_MAIN && what == PORT_MENU_RIGHT &&
+            port_MenuHasSide() &&
+            (row->kind == ROW_GROUP || row->kind == ROW_ONLINE ||
+             row->kind == ROW_REPLAYS || row->kind == ROW_STATS ||
+             row->kind == ROW_UPDATES)) {
+            /* into the column beside, as Cross */
+            port_PageSound(PORT_PAGE_SOUND_CONFIRM);
+            port_MenuAccept();
+        } else if (
+            g_menu.page != PAGE_MAIN && g_menu.page != PAGE_BUTTONS &&
+            what == PORT_MENU_LEFT && port_MenuHasSide() &&
+            (row->kind == ROW_BACK || row->kind == ROW_BUTTONS ||
+             row->kind == ROW_REPLAY || row->kind == ROW_FILM ||
+             row->kind == ROW_STATS_VIEW || row->kind == ROW_STAT_FIGHT ||
+             row->kind == ROW_UPDATE_CHECK || row->kind == ROW_UPDATE_NOW ||
+             row->kind == ROW_UPDATE_LATER || row->kind == ROW_UPDATE_NOTE)) {
+            /* a row with no value to change: back to the first page's
+             * column */
+            port_PageSound(PORT_PAGE_SOUND_CANCEL);
+            port_MenuBack();
+        } else if (row->kind == ROW_CHOICE) {
             port_MenuStepChoice(row->index, what == PORT_MENU_LEFT ? -1 : 1);
         } else if (row->kind == ROW_STAT_LINE) {
             if (port_StatsPageStep(g_menu.stats_view, row->index,
@@ -1124,8 +1253,19 @@ void port_MenuPress(s32 what) {
         port_PageSound(PORT_PAGE_SOUND_CANCEL);
         port_MenuClose();
         break;
+    case PORT_MENU_GROUP_BEFORE:
+    case PORT_MENU_GROUP_AFTER:
+        port_MenuStepGroup(what == PORT_MENU_GROUP_BEFORE ? -1 : 1);
+        break;
     case PORT_MENU_CLEAR:
-        if (row->kind == ROW_REPLAY) {
+        if (row->kind == ROW_CHOICE &&
+            port_FindChoice(row->index)->built_in >= 0 &&
+            port_MenuChoiceValue(row->index) !=
+                port_FindChoice(row->index)->built_in) {
+            /* the value built in again */
+            port_MenuSetChoice(
+                row->index, port_FindChoice(row->index)->built_in);
+        } else if (row->kind == ROW_REPLAY) {
             /* a film of it, made beside the game by another run
              * (sdl_export.c), which reads the settings as they are now */
             port_MenuWriteFile();
@@ -1271,7 +1411,8 @@ s32 port_MenuIsOpen(void) { return g_menu.is_open; }
 
 s32 port_MenuWord(const char *word) {
     static const char * const g_words[] = {
-        "up", "down", "left", "right", "accept", "back", "close", "clear"};
+        "up",   "down",  "left",  "right", "accept",
+        "back", "close", "clear", "l1",    "r1"};
     u32 i;
 
     if (strncmp(word, "type:", 5) == 0) {
@@ -1319,36 +1460,6 @@ s32 port_MenuWord(const char *word) {
 
 /* ---- drawing ---- */
 
-/* The page's places, in the game's screen (menu.h, PORT_LOOK_...): the
- * rows' names at the left of the game's wide panel, their values at its
- * right, the first row's baseline and the rows' pitch, the help under
- * them and the keys under the panel. */
-#define LOOK_LABEL_X 84
-#define LOOK_VALUE_X 556
-#define LOOK_ROW_Y 67
-#define LOOK_ROW_PITCH 12
-#define LOOK_ROWS_HIGH 120
-/* the Replays page's rows are two lines each: the fighters, and under
- * them in smaller letters when, the mode and the stage */
-#define LOOK_TWO_LINE_PITCH 20
-#define LOOK_DETAIL_DROP 9
-/* the least between a row's name and its value, and the share of the
- * row a name keeps however long the value is (in hundredths) */
-#define LOOK_VALUE_GAP 12
-#define LOOK_LABEL_KEEPS 45
-#define LOOK_RESTART_GAP 8
-#define LOOK_AFTER_RESTART "(after a restart)"
-/* the line about the cursor's row, when it is too long for one: two of
- * the smaller letters, the second beside the version */
-#define LOOK_HELP_UP 2
-#define LOOK_HELP_SECOND 9
-#define LOOK_HELP_BYTES 320
-#define LOOK_HELP_Y 204
-#define LOOK_NOTE_Y 215
-#define LOOK_KEYS_Y 236
-#define LOOK_HEAD_Y 57
-
-/* The page's title, as the game's Option Menu has its own. */
 static void port_MenuTitle(char *out, u32 room) {
     if (g_menu.page == PAGE_GROUP) {
         snprintf(out, room, "%s", port_FindChoiceGroup(g_menu.group)->title);
@@ -1376,111 +1487,6 @@ static void port_MenuTitle(char *out, u32 room) {
                                           : "Replays");
 }
 
-/* The rows' pitch on this page, and how many of them are shown. */
-static s32 port_MenuPitch(void) {
-    return g_menu.page == PAGE_REPLAYS ||
-                   (g_menu.page == PAGE_STATS &&
-                    g_menu.stats_view == PORT_STATS_VIEW_HISTORY)
-               ? LOOK_TWO_LINE_PITCH
-               : LOOK_ROW_PITCH;
-}
-
-static s32 port_MenuRowsShown(void) {
-    return LOOK_ROWS_HIGH / port_MenuPitch();
-}
-
-/* A row's name and value in the panel's width, cut where the two would
- * run into each other: the value first to what the name leaves it (the
- * name keeps LOOK_LABEL_KEEPS of the row), then the name to what the value
- * leaves. `shown` is the value as drawn (`is_arrows`: between "<" and
- * ">"); `after` the room the name's note after it takes. Its width. */
-static s32 port_MenuFitRow(PortLook *look, char *label, const char *value,
-                           s32 is_arrows, s32 after, char *shown, u32 room) {
-    s32 whole = LOOK_VALUE_X - LOOK_LABEL_X;
-    s32 label_w =
-        port_LookMeasure(look, PORT_LOOK_SIZE_ROW, PORT_FACE_BOLD, label) +
-        after;
-    s32 value_w = 0;
-
-    shown[0] = 0;
-    if (value[0] != 0) {
-        char cut[VALUE_BYTES];
-        s32 keeps = whole * LOOK_LABEL_KEEPS / 100;
-        s32 arrows = is_arrows ? port_LookMeasure(look, PORT_LOOK_SIZE_TEXT + 1,
-                                                  PORT_FACE_TEXT, "<    >")
-                               : 0;
-
-        snprintf(cut, sizeof(cut), "%s", value);
-        port_LookFit(look, PORT_LOOK_SIZE_TEXT + 1, PORT_FACE_TEXT, cut,
-                     whole - LOOK_VALUE_GAP - arrows -
-                         (label_w < keeps ? label_w : keeps));
-        if (is_arrows) {
-            snprintf(shown, room, "<  %s  >", cut);
-        } else {
-            snprintf(shown, room, "%s", cut);
-        }
-        value_w = port_LookMeasure(
-                      look, PORT_LOOK_SIZE_TEXT + 1, PORT_FACE_TEXT, shown) +
-                  LOOK_VALUE_GAP;
-    }
-    return port_LookFit(look, PORT_LOOK_SIZE_ROW, PORT_FACE_BOLD, label,
-                        whole - value_w - after);
-}
-
-/* The line about the cursor's row under the rows: one line where it fits,
- * else two in smaller letters, the second short of the version beside it
- * (`version_w`), or the one cut where a note takes the second's place. */
-static void port_MenuDrawHelp(PortLook *look, s32 version_w) {
-    s32 whole = LOOK_VALUE_X - LOOK_LABEL_X;
-    char text[LOOK_HELP_BYTES];
-    char second[LOOK_HELP_BYTES];
-    u32 split = 0;
-    u32 i;
-
-    snprintf(text, sizeof(text), "%s", port_MenuHelp());
-    if (port_LookMeasure(look, PORT_LOOK_SIZE_TEXT, PORT_FACE_TEXT, text) <=
-        whole) {
-        port_LookText(look, LOOK_LABEL_X, LOOK_HELP_Y, PORT_LOOK_SIZE_TEXT,
-                      PORT_FACE_TEXT, text, PORT_LOOK_WHITE, PORT_LOOK_LEFT);
-        return;
-    }
-    if (g_menu.note[0] != 0) {
-        port_LookFit(look, PORT_LOOK_SIZE_TEXT, PORT_FACE_TEXT, text, whole);
-        port_LookText(look, LOOK_LABEL_X, LOOK_HELP_Y, PORT_LOOK_SIZE_TEXT,
-                      PORT_FACE_TEXT, text, PORT_LOOK_WHITE, PORT_LOOK_LEFT);
-        return;
-    }
-    /* the last space before which the first line fits */
-    for (i = 1; text[i] != 0; i++) {
-        if (text[i] == ' ') {
-            text[i] = 0;
-            if (port_LookMeasure(
-                    look, PORT_LOOK_SIZE_NOTE, PORT_FACE_TEXT, text) > whole) {
-                text[i] = ' ';
-                break;
-            }
-            text[i] = ' ';
-            split = i;
-        }
-    }
-    if (split == 0) {
-        port_LookFit(look, PORT_LOOK_SIZE_NOTE, PORT_FACE_TEXT, text, whole);
-        second[0] = 0;
-    } else {
-        text[split] = 0;
-        snprintf(second, sizeof(second), "%s", text + split + 1);
-        port_LookFit(look, PORT_LOOK_SIZE_NOTE, PORT_FACE_TEXT, second,
-                     whole - version_w - LOOK_VALUE_GAP);
-    }
-    port_LookText(
-        look, LOOK_LABEL_X, LOOK_HELP_Y - LOOK_HELP_UP, PORT_LOOK_SIZE_NOTE,
-        PORT_FACE_TEXT, text, PORT_LOOK_WHITE, PORT_LOOK_LEFT);
-    port_LookText(
-        look, LOOK_LABEL_X, LOOK_HELP_Y - LOOK_HELP_UP + LOOK_HELP_SECOND,
-        PORT_LOOK_SIZE_NOTE, PORT_FACE_TEXT, second, PORT_LOOK_WHITE,
-        PORT_LOOK_LEFT);
-}
-
 void port_MenuTick(void) {
     if (!g_menu.is_open) {
         return;
@@ -1494,21 +1500,14 @@ void port_MenuTick(void) {
     }
 }
 
-void port_MenuDrawLook(PortLook *look, s32 is_own) {
-    char label[LABEL_BYTES];
-    char value[VALUE_BYTES];
-    s32 i;
-    s32 y;
-    s32 pitch;
-    s32 shown_rows;
-    s32 version_w;
-
+/* The page built again where what it shows moved on while it is up: a
+ * film made or ended, a fight counted, the updater's news, the bracket. */
+static void port_MenuFollow(void) {
     if (g_menu.page == PAGE_REPLAYS) {
         port_MenuFollowFilm();
     }
     if (g_menu.page == PAGE_STATS &&
         port_StatsGeneration() != g_menu.stats_generation) {
-        /* a fight counted while the page is up */
         port_MenuBuild(PAGE_STATS, g_menu.cursor);
     }
     if (g_menu.page == PAGE_UPDATE) {
@@ -1524,141 +1523,567 @@ void port_MenuDrawLook(PortLook *look, s32 is_own) {
         /* the bracket moved on (begun, a match decided, over) */
         port_MenuBuild(g_menu.page, g_menu.cursor);
     }
+}
+
+/* The tournament's bracket, in the game's 4:3 (tournament_page.c). */
+void port_MenuDrawLook(PortLook *look, s32 is_own) {
+    s32 items[ROWS_MAX];
+    s32 i;
+
+    port_MenuFollow();
     port_LookPanel(look, is_own);
-    if (g_menu.page == PAGE_BRACKET) {
-        s32 items[ROWS_MAX];
+    for (i = 0; i < g_menu.row_count; i++) {
+        items[i] = g_menu.rows[i].index;
+    }
+    port_TournamentDrawBracket(look, items, g_menu.row_count, g_menu.cursor,
+                               g_menu.pulse, g_menu.note);
+    port_LookFade(look, g_menu.fade, PORT_LOOK_FADE_FRAMES);
+}
 
-        for (i = 0; i < g_menu.row_count; i++) {
-            items[i] = g_menu.rows[i].index;
-        }
-        port_TournamentDrawBracket(look, items, g_menu.row_count, g_menu.cursor,
-                                   g_menu.pulse, g_menu.note);
-        port_LookFade(look, g_menu.fade, PORT_LOOK_FADE_FRAMES);
-        return;
-    }
-    port_MenuTitle(label, sizeof(label));
-    port_LookTitle(look, label);
-    if (g_menu.page == PAGE_BUTTONS) {
-        port_LookText(look, LOOK_VALUE_X, LOOK_HEAD_Y, PORT_LOOK_SIZE_NOTE,
-                      PORT_FACE_TEXT, "keys   |   controller", PORT_LOOK_GREY,
-                      PORT_LOOK_RIGHT);
-    }
-    /* the rows, scrolled to keep the cursor's in view */
-    pitch = port_MenuPitch();
-    shown_rows = port_MenuRowsShown();
-    if (g_menu.cursor < g_menu.first) {
-        g_menu.first = g_menu.cursor;
-    }
-    if (g_menu.cursor >= g_menu.first + shown_rows) {
-        g_menu.first = g_menu.cursor - shown_rows + 1;
-    }
-    if (g_menu.first > 0) {
-        port_LookText(
-            look, PORT_LOOK_GAME_W / 2, LOOK_HEAD_Y, PORT_LOOK_SIZE_NOTE,
-            PORT_FACE_TEXT, "more above", PORT_LOOK_GREY, PORT_LOOK_CENTRE);
-    }
-    y = LOOK_ROW_Y;
-    for (i = g_menu.first;
-         i < g_menu.row_count && i < g_menu.first + shown_rows; i++) {
-        const MenuRow *row = &g_menu.rows[i];
-        s32 is_cursor = i == g_menu.cursor;
-        s32 is_arrows;
-        s32 width;
-        s32 restart_w = 0;
-        char shown[VALUE_BYTES + 8];
-        u32 color = is_cursor ? port_LookPulse(g_menu.pulse) : PORT_LOOK_ROW;
-        /* a setting's value: white as the game's set value is, or gold
-         * where it is not the one built in */
-        s32 built_in = row->kind == ROW_CHOICE
-                           ? port_FindChoice(row->index)->built_in
-                           : -1;
-        u32 value_color =
-            built_in >= 0 && port_MenuChoiceValue(row->index) != built_in
-                ? PORT_LOOK_GOLD
-                : PORT_LOOK_WHITE;
+s32 port_MenuIsUi(void) { return g_menu.page != PAGE_BRACKET; }
 
-        port_MenuDescribe(row, label, value, &is_arrows);
-        if (g_menu.page == PAGE_MAIN && row->kind == ROW_ONLINE) {
-            /* the groups above, the rest below a rule */
-            port_LookBox(look, LOOK_LABEL_X, y - LOOK_ROW_PITCH + 3,
-                         LOOK_VALUE_X - LOOK_LABEL_X, 1, PORT_LOOK_RULE_FAINT);
-            y += LOOK_ROW_PITCH / 3;
+s32 port_MenuIsPreviewing(void) {
+    const MenuRow *row = &g_menu.rows[g_menu.cursor];
+    s32 i;
+
+    if (!g_menu.is_open || g_menu.page != PAGE_GROUP ||
+        row->kind != ROW_CHOICE) {
+        return FALSE;
+    }
+    for (i = 0; i < PREVIEW_SETTINGS; i++) {
+        if (strcmp(port_FindChoice(row->index)->name,
+                   g_menu_preview_settings[i]) == 0) {
+            return TRUE;
         }
-        if (row->kind == ROW_CHOICE &&
-            port_FindChoice(row->index)->takes == PORT_TAKES_RESTART &&
-            row->index < CHOICES_KEPT &&
-            port_MenuChoiceValue(row->index) != g_menu.start[row->index]) {
-            /* changed, and waiting on the program's next start */
-            restart_w = LOOK_RESTART_GAP +
-                        port_LookMeasure(look, PORT_LOOK_SIZE_NOTE,
-                                         PORT_FACE_TEXT, LOOK_AFTER_RESTART);
+    }
+    return FALSE;
+}
+
+/* The page's measures in reference pixels (docs/UI.md, 7.6): the panel
+ * at its largest, the title's room over it and its baseline's height
+ * above it, the prompts' bar under it and the gap before it; the
+ * panel's margin, the first page's column and the gap between the two
+ * columns; a row's pitch (two lines: a replay, a fight of the history),
+ * the gap under its band, its second line's drop; the rows kept in view
+ * either side of the cursor, and how much of a faded row is drawn at an
+ * edge with more beyond and next to it, and of a column without the
+ * cursor (per cent); the description's box,
+ * the gap over it and between its lines; the room before a value and
+ * after a row's name for its note; a value's pointers and their gap; the
+ * way a page rises as it fades in. */
+#define PAGE_PANEL_W_MOST 1500
+#define PAGE_PANEL_H_MOST 820
+#define PAGE_TITLE_ROOM 100
+#define PAGE_TITLE_UP 22
+#define PAGE_BAR_ROOM 64
+#define PAGE_BAR_GAP 12
+#define PAGE_PAD 40
+#define PAGE_SIDE_W 380
+#define PAGE_COLUMN_GAP 56
+#define PAGE_ROW_PITCH 44
+#define PAGE_TWO_LINE_PITCH 78
+#define PAGE_ROW_GAP 6
+#define PAGE_DETAIL_DROP 30
+#define PAGE_ROWS_KEEP 3
+#define PAGE_EDGE_FADE 40
+#define PAGE_NEAR_FADE 75
+#define PAGE_QUIET_FADE 70
+#define PAGE_WHOLE 100
+/* a pointer's middle above the baseline, and the most of the panel's
+ * width the title takes (per cent of the letters' height, of the panel) */
+#define PAGE_POINTER_UP 40
+#define PAGE_TITLE_SHARE 60
+#define PAGE_DESC_ROOM 132
+#define PAGE_DESC_TOP 18
+#define PAGE_DESC_LINE 38
+#define PAGE_HEAD_ROOM 40
+#define PAGE_VALUE_GAP 28
+#define PAGE_VALUE_IN 8
+#define PAGE_RESTART_GAP 14
+#define PAGE_POINTER 16
+#define PAGE_POINTER_GAP 12
+#define PAGE_RISE 6
+/* the most of a row's width its name keeps however long its value
+ * (per cent) */
+#define PAGE_LABEL_KEEPS 45
+#define PAGE_AFTER_RESTART "(after a restart)"
+#define PAGE_CAPTURING "press a key or a button..."
+#define PAGE_HELP_BYTES 320
+#define PAGE_RGB 0xFFFFFFU
+#define PAGE_ALPHA_SHIFT 24
+#define PAGE_PROMPTS_MOST 6
+
+static s32 port_MenuPx(const PortUiCanvas *canvas, s32 ref) {
+    return port_UiCanvasPx(canvas, ref);
+}
+
+/* A colour `fade` per cent as strong. */
+static u32 port_MenuFaded(u32 color, s32 fade) {
+    return (color & PAGE_RGB) |
+           ((((color >> PAGE_ALPHA_SHIFT) * (u32)fade) / PAGE_WHOLE)
+            << PAGE_ALPHA_SHIFT);
+}
+
+/* A row of a column (`box` the column, `top` the row's top): the band and
+ * glow of the cursor's where `is_focus`, or the gold bar of the row the
+ * other column is of where not; the name, and where `has_values` the
+ * value right-aligned (its pointers on the cursor's row), a pointer for a
+ * page of its own, a note that waits on a restart, a second line. */
+static void port_MenuDrawRow(
+    PortUiCanvas *canvas, const PortRect *box, const MenuRow *row, s32 top,
+    s32 pitch, s32 is_cursor, s32 is_focus, s32 has_values, s32 fade) {
+    char label[LABEL_BYTES];
+    char value[VALUE_BYTES];
+    s32 is_arrows;
+    s32 is_more;
+    s32 is_two = row->kind == ROW_REPLAY || row->kind == ROW_STAT_FIGHT;
+    s32 band_h = pitch - port_MenuPx(canvas, PAGE_ROW_GAP);
+    s32 ascent = port_UiTextAscent(canvas, PORT_UI_TYPE_BODY);
+    s32 baseline = is_two ? top + port_MenuPx(canvas, PAGE_ROW_GAP) + ascent
+                          : top + (band_h + ascent) / 2;
+    s32 pointer = port_MenuPx(canvas, PAGE_POINTER);
+    s32 pointer_gap = port_MenuPx(canvas, PAGE_POINTER_GAP);
+    s32 right = box->x + box->w - port_MenuPx(canvas, PAGE_VALUE_IN);
+    s32 restart_w = 0;
+    s32 label_w;
+    s32 value_w = 0;
+    s32 taken = 0;
+    s32 built_in =
+        row->kind == ROW_CHOICE ? port_FindChoice(row->index)->built_in : -1;
+    u32 color = is_cursor && is_focus ? port_LookPulse(g_menu.pulse)
+                : is_cursor           ? PORT_UI_WHITE
+                                      : PORT_UI_ROW;
+    u32 value_color =
+        built_in >= 0 && port_MenuChoiceValue(row->index) != built_in
+            ? PORT_UI_GOLD
+            : PORT_UI_WHITE;
+
+    port_MenuDescribe(row, label, value, &is_arrows);
+    is_more = strcmp(value, "...") == 0;
+    if (is_more || !has_values) {
+        value[0] = 0;
+    }
+    is_more = is_more && has_values;
+    is_arrows = is_arrows && is_cursor && is_focus && value[0] != 0;
+    if (is_cursor) {
+        PortRect band;
+
+        band.x = box->x - port_MenuPx(canvas, PAGE_PAD) / 2;
+        band.y = top;
+        band.w = box->w + port_MenuPx(canvas, PAGE_PAD);
+        band.h = band_h;
+        if (is_focus) {
+            port_UiFocus(canvas, &band);
+        } else {
+            port_UiFill(
+                canvas, band.x, band.y, port_MenuPx(canvas, PORT_UI_FOCUS_BAR),
+                band.h, port_MenuFaded(PORT_UI_GOLD, fade));
         }
-        if (is_cursor && g_menu.is_capturing && value[0] != 0) {
-            snprintf(value, VALUE_BYTES, "press a key or a button...");
-            value_color = PORT_LOOK_WARN;
-            is_arrows = FALSE;
+    }
+    if (is_cursor && is_focus && g_menu.is_capturing && value[0] != 0) {
+        snprintf(value, VALUE_BYTES, PAGE_CAPTURING);
+        value_color = PORT_UI_WARN;
+        is_arrows = FALSE;
+    }
+    if (row->kind == ROW_CHOICE &&
+        port_FindChoice(row->index)->takes == PORT_TAKES_RESTART &&
+        row->index < CHOICES_KEPT &&
+        port_MenuChoiceValue(row->index) != g_menu.start[row->index]) {
+        /* changed, and waiting on the program's next start */
+        restart_w =
+            port_MenuPx(canvas, PAGE_RESTART_GAP) +
+            port_UiTextWidth(canvas, PAGE_AFTER_RESTART, PORT_UI_TYPE_SMALL);
+    }
+    if (is_more) {
+        /* a page of its own: a pointer where a value would be */
+        port_UiPointer(canvas, right - pointer / 2,
+                       baseline - ascent * PAGE_POINTER_UP / PAGE_WHOLE,
+                       pointer, port_MenuFaded(PORT_UI_DIM, fade), FALSE);
+        taken = pointer + port_MenuPx(canvas, PAGE_VALUE_GAP);
+    }
+    label_w = port_UiTextWidth(canvas, label, PORT_UI_TYPE_BODY) + restart_w;
+    if (value[0] != 0) {
+        s32 arrows = is_arrows ? 2 * (pointer + pointer_gap) : 0;
+        s32 keeps = box->w * PAGE_LABEL_KEEPS / PAGE_WHOLE;
+        s32 end = right - (is_arrows ? pointer + pointer_gap : 0);
+
+        value_w = port_UiFit(canvas, value, PORT_UI_TYPE_TEXT,
+                             box->w - port_MenuPx(canvas, PAGE_VALUE_GAP) -
+                                 arrows - (label_w < keeps ? label_w : keeps));
+        port_UiText(canvas, end - value_w, baseline, value, PORT_UI_TYPE_TEXT,
+                    port_MenuFaded(value_color, fade));
+        if (is_arrows) {
+            port_UiPointer(canvas, end - value_w - pointer_gap - pointer / 2,
+                           baseline - ascent * PAGE_POINTER_UP / PAGE_WHOLE,
+                           pointer, color, TRUE);
+            port_UiPointer(canvas, right - pointer / 2,
+                           baseline - ascent * PAGE_POINTER_UP / PAGE_WHOLE,
+                           pointer, color, FALSE);
         }
-        port_MenuFitRow(look, label, value, is_cursor && is_arrows, restart_w,
-                        shown, sizeof(shown));
-        width = port_LookText(look, LOOK_LABEL_X, y, PORT_LOOK_SIZE_ROW,
-                              PORT_FACE_BOLD, label, color, PORT_LOOK_LEFT);
-        if (restart_w != 0) {
-            port_LookText(look, LOOK_LABEL_X + width + LOOK_RESTART_GAP, y,
-                          PORT_LOOK_SIZE_NOTE, PORT_FACE_TEXT,
-                          LOOK_AFTER_RESTART, PORT_LOOK_WARN, PORT_LOOK_LEFT);
+        taken = value_w + arrows + port_MenuPx(canvas, PAGE_VALUE_GAP);
+    }
+    port_UiFit(canvas, label, PORT_UI_TYPE_BODY, box->w - taken - restart_w);
+    label_w = port_UiText(canvas, box->x, baseline, label, PORT_UI_TYPE_BODY,
+                          port_MenuFaded(color, fade));
+    if (restart_w != 0) {
+        port_UiText(
+            canvas, box->x + label_w + port_MenuPx(canvas, PAGE_RESTART_GAP),
+            baseline, PAGE_AFTER_RESTART, PORT_UI_TYPE_SMALL,
+            port_MenuFaded(PORT_UI_WARN, fade));
+    }
+    if (is_two && has_values) {
+        if (row->kind == ROW_REPLAY) {
+            port_ReplaysDetail(row->index, label, LABEL_BYTES);
+        } else {
+            port_StatsPageDetail(row->index, label, LABEL_BYTES);
         }
-        if (shown[0] != 0) {
-            port_LookText(look, LOOK_VALUE_X, y, PORT_LOOK_SIZE_TEXT + 1,
-                          PORT_FACE_TEXT, shown, value_color, PORT_LOOK_RIGHT);
+        port_UiFit(canvas, label, PORT_UI_TYPE_SMALL, box->w);
+        port_UiText(
+            canvas, box->x, baseline + port_MenuPx(canvas, PAGE_DETAIL_DROP),
+            label, PORT_UI_TYPE_SMALL, port_MenuFaded(PORT_UI_GRAY, fade));
+    }
+}
+
+/* A row's height in a column: two lines for a replay or a fight of the
+ * history, one for the rest. */
+static s32 port_MenuRowPitch(const PortUiCanvas *canvas, const MenuRow *row) {
+    return port_MenuPx(
+        canvas, row->kind == ROW_REPLAY || row->kind == ROW_STAT_FIGHT
+                    ? PAGE_TWO_LINE_PITCH
+                    : PAGE_ROW_PITCH);
+}
+
+/* How many rows from `from` fit in `room` pixels. */
+static s32 port_MenuRowsIn(const PortUiCanvas *canvas, const MenuRow *rows,
+                           s32 count, s32 from, s32 room) {
+    s32 used = 0;
+    s32 i;
+
+    for (i = from; i < count; i++) {
+        used += port_MenuRowPitch(canvas, &rows[i]);
+        if (used > room) {
+            break;
         }
-        if (row->kind == ROW_REPLAY || row->kind == ROW_STAT_FIGHT) {
-            if (row->kind == ROW_REPLAY) {
-                port_ReplaysDetail(row->index, label, LABEL_BYTES);
-            } else {
-                port_StatsPageDetail(row->index, label, LABEL_BYTES);
+    }
+    return i - from;
+}
+
+/* A column of rows in `box`, scrolled from `*first` to keep the cursor's
+ * (`cursor`, -1 for none) PAGE_ROWS_KEEP rows from either end where the
+ * column has room; the rows at an edge with more beyond it faded. A rule
+ * over the first page's Replays, the groups above it. */
+static void port_MenuDrawRows(
+    PortUiCanvas *canvas, const PortRect *box, const MenuRow *rows, s32 count,
+    s32 cursor, s32 is_focus, s32 has_values, s32 *first) {
+    s32 keep = PAGE_ROWS_KEEP;
+    s32 shown;
+    s32 top = box->y;
+    s32 i;
+
+    shown = port_MenuRowsIn(canvas, rows, count, *first, box->h);
+    if (keep * 2 >= shown) {
+        keep = shown > 0 ? (shown - 1) / 2 : 0;
+    }
+    if (cursor >= 0) {
+        s32 last = cursor + keep < count ? cursor + keep : count - 1;
+
+        if (cursor - keep < *first) {
+            *first = cursor - keep > 0 ? cursor - keep : 0;
+        }
+        /* down until the rows to `last` fit */
+        while (*first < cursor && port_MenuRowsIn(canvas, rows, count, *first,
+                                                  box->h) < last - *first + 1) {
+            (*first)++;
+        }
+    }
+    /* no room left under the last row while rows above are out of view */
+    while (*first > 0 && port_MenuRowsIn(canvas, rows, count, *first - 1,
+                                         box->h) >= count - *first + 1) {
+        (*first)--;
+    }
+    if (*first < 0 || *first >= count) {
+        *first = 0;
+    }
+    shown = port_MenuRowsIn(canvas, rows, count, *first, box->h);
+    for (i = *first; i < *first + shown; i++) {
+        s32 pitch = port_MenuRowPitch(canvas, &rows[i]);
+        /* a column without the cursor quieter than the one with it */
+        s32 fade = is_focus || i == cursor ? PAGE_WHOLE : PAGE_QUIET_FADE;
+
+        if (*first > 0 && i - *first < 2) {
+            fade = (i == *first ? PAGE_EDGE_FADE : PAGE_NEAR_FADE) * fade /
+                   PAGE_WHOLE;
+        }
+        if (*first + shown < count && *first + shown - 1 - i < 2) {
+            fade = (i == *first + shown - 1 ? PAGE_EDGE_FADE : PAGE_NEAR_FADE) *
+                   fade / PAGE_WHOLE;
+        }
+        if (rows[i].kind == ROW_REPLAYS && i > *first) {
+            port_UiRule(canvas, box->x, box->x + box->w,
+                        top - port_MenuPx(canvas, PAGE_ROW_GAP) / 2);
+        }
+        port_MenuDrawRow(canvas, box, &rows[i], top, pitch, i == cursor,
+                         is_focus, has_values, fade);
+        top += pitch;
+    }
+}
+
+/* The description's box: what the cursor's row is about in two lines at
+ * most, cut where longer, and under it a note, or the value built in of
+ * a setting; the version on the first page. */
+static void port_MenuDrawAbout(PortUiCanvas *canvas, const PortRect *box) {
+    char text[PAGE_HELP_BYTES];
+    char second[PAGE_HELP_BYTES];
+    s32 line = port_MenuPx(canvas, PAGE_DESC_LINE);
+    s32 y = box->y + port_MenuPx(canvas, PAGE_DESC_TOP) +
+            port_UiTextAscent(canvas, PORT_UI_TYPE_TEXT);
+    s32 last = y + 2 * line;
+    u32 split = 0;
+    u32 i;
+
+    port_UiRule(canvas, box->x, box->x + box->w, box->y);
+    snprintf(text, sizeof(text), "%s", port_MenuHelp());
+    second[0] = 0;
+    if (port_UiTextWidth(canvas, text, PORT_UI_TYPE_TEXT) > box->w) {
+        /* the last space before which the first line fits */
+        for (i = 1; text[i] != 0; i++) {
+            if (text[i] == ' ') {
+                text[i] = 0;
+                if (port_UiTextWidth(canvas, text, PORT_UI_TYPE_TEXT) >
+                    box->w) {
+                    text[i] = ' ';
+                    break;
+                }
+                text[i] = ' ';
+                split = i;
             }
-            port_LookFit(look, PORT_LOOK_SIZE_NOTE, PORT_FACE_TEXT, label,
-                         LOOK_VALUE_X - LOOK_LABEL_X);
-            port_LookText(
-                look, LOOK_LABEL_X, y + LOOK_DETAIL_DROP, PORT_LOOK_SIZE_NOTE,
-                PORT_FACE_TEXT, label, PORT_LOOK_GREY, PORT_LOOK_LEFT);
         }
-        y += pitch;
+        if (split != 0) {
+            text[split] = 0;
+            snprintf(second, sizeof(second), "%s", text + split + 1);
+        }
     }
-    if (g_menu.first + shown_rows < g_menu.row_count) {
-        port_LookText(
-            look, PORT_LOOK_GAME_W / 2, y, PORT_LOOK_SIZE_NOTE, PORT_FACE_TEXT,
-            "more below", PORT_LOOK_GREY, PORT_LOOK_CENTRE);
+    port_UiFit(canvas, text, PORT_UI_TYPE_TEXT, box->w);
+    port_UiText(canvas, box->x, y, text, PORT_UI_TYPE_TEXT, PORT_UI_GRAY);
+    if (second[0] != 0) {
+        port_UiFit(canvas, second, PORT_UI_TYPE_TEXT, box->w);
+        port_UiText(
+            canvas, box->x, y + line, second, PORT_UI_TYPE_TEXT, PORT_UI_GRAY);
     }
-    /* the line about the cursor's row, and a note or the value built in */
-    port_LookBox(look, LOOK_LABEL_X, LOOK_HELP_Y - 11,
-                 LOOK_VALUE_X - LOOK_LABEL_X, 1, PORT_LOOK_RULE_FAINT);
-    version_w = port_LookMeasure(
-        look, PORT_LOOK_SIZE_NOTE, PORT_FACE_TEXT, port_GetVersionText());
-    port_MenuDrawHelp(look, version_w);
     if (g_menu.note[0] != 0) {
-        port_LookText(
-            look, LOOK_LABEL_X, LOOK_NOTE_Y, PORT_LOOK_SIZE_TEXT,
-            PORT_FACE_TEXT, g_menu.note, PORT_LOOK_WARN, PORT_LOOK_LEFT);
+        snprintf(text, sizeof(text), "%s", g_menu.note);
+        port_UiFit(canvas, text, PORT_UI_TYPE_SMALL, box->w);
+        port_UiText(
+            canvas, box->x, last, text, PORT_UI_TYPE_SMALL, PORT_UI_WARN);
     } else if (g_menu.rows[g_menu.cursor].kind == ROW_CHOICE) {
         const PortChoice *of =
             port_FindChoice(g_menu.rows[g_menu.cursor].index);
 
         if (of->built_in >= 0) {
-            snprintf(label, sizeof(label), "%s: %s", MENU_BUILT_IN,
+            snprintf(text, sizeof(text), "%s: %s", MENU_BUILT_IN,
                      of->shown[of->built_in]);
-            port_LookText(
-                look, LOOK_LABEL_X, LOOK_NOTE_Y, PORT_LOOK_SIZE_TEXT,
-                PORT_FACE_TEXT, label, PORT_LOOK_GREY, PORT_LOOK_LEFT);
+            port_UiText(
+                canvas, box->x, last, text, PORT_UI_TYPE_SMALL, PORT_UI_DIM);
         }
     }
-    port_LookText(
-        look, LOOK_VALUE_X, LOOK_NOTE_Y, PORT_LOOK_SIZE_NOTE, PORT_FACE_TEXT,
-        port_GetVersionText(), PORT_LOOK_OFF, PORT_LOOK_RIGHT);
-    port_LookText(look, PORT_LOOK_GAME_W / 2, LOOK_KEYS_Y, PORT_LOOK_SIZE_NOTE,
-                  PORT_FACE_TEXT,
-                  "Cross / Enter: choose    Left, Right: change    "
-                  "Circle / Escape: back    F1: close",
-                  PORT_LOOK_GREY, PORT_LOOK_CENTRE);
-    port_LookFade(look, g_menu.fade, PORT_LOOK_FADE_FRAMES);
+    if (g_menu.page == PAGE_MAIN) {
+        const char *version = port_GetVersionText();
+
+        port_UiText(canvas,
+                    box->x + box->w -
+                        port_UiTextWidth(canvas, version, PORT_UI_TYPE_SMALL),
+                    last, version, PORT_UI_TYPE_SMALL, PORT_UI_DIM);
+    }
+}
+
+/* The prompts under the panel, for the row under the cursor; the keys
+ * named are the menu's own (sdl_menu.c). */
+static void port_MenuDrawPrompts(PortUiCanvas *canvas, const PortRect *box) {
+    PortUiPrompt prompts[PAGE_PROMPTS_MOST];
+    const MenuRow *row = &g_menu.rows[g_menu.cursor];
+    s32 count = 0;
+    s32 i;
+
+    for (i = 0; i < PAGE_PROMPTS_MOST; i++) {
+        prompts[i].key = NULL;
+    }
+    if (g_menu.is_capturing) {
+        prompts[0].action = PORT_UI_ACT_BACK;
+        prompts[0].word = "Leave it";
+        prompts[0].key = "Esc";
+        count = 1;
+    } else if (g_menu.is_typing) {
+        prompts[0].action = PORT_UI_ACT_CONFIRM;
+        prompts[0].word = "Keep";
+        prompts[0].key = "Enter";
+        prompts[1].action = PORT_UI_ACT_BACK;
+        prompts[1].word = "Leave it";
+        prompts[1].key = "Esc";
+        count = 2;
+    } else {
+        prompts[count].action = PORT_UI_ACT_CONFIRM;
+        prompts[count].word = row->kind == ROW_CHOICE ? "Change" : "Choose";
+        prompts[count++].key = "Enter";
+        if (port_MenuHasSide()) {
+            prompts[count].action = PORT_UI_ACT_L1;
+            prompts[count].word = "";
+            prompts[count++].key = "PgUp";
+            prompts[count].action = PORT_UI_ACT_R1;
+            prompts[count].word = "Group";
+            prompts[count++].key = "PgDn";
+        }
+        if (row->kind == ROW_BUTTON ||
+            (row->kind == ROW_REPLAY && row->index >= 0) ||
+            (row->kind == ROW_CHOICE &&
+             port_FindChoice(row->index)->built_in >= 0)) {
+            prompts[count].action = PORT_UI_ACT_ALTERNATE;
+            prompts[count].word = row->kind == ROW_BUTTON   ? "Clear"
+                                  : row->kind == ROW_REPLAY ? "Make a film"
+                                                            : "Built in";
+            prompts[count++].key = "Del";
+        }
+        prompts[count].action = PORT_UI_ACT_BACK;
+        prompts[count].word = "Back";
+        prompts[count++].key = "Esc";
+        prompts[count].action = PORT_UI_ACT_CLOSE;
+        prompts[count].word = "Close";
+        prompts[count++].key = "F1";
+    }
+    port_UiPrompts(canvas, box, prompts, count, port_UiPromptSetNow());
+}
+
+/* The page in the one look, in the page frame (docs/UI.md, 7.6): the
+ * title over the panel at its left and the group's name at its right in
+ * gold; in the panel the first page's rows in a column at the left and
+ * the page they open at the right (on the first page, the group under
+ * the cursor's settings), or the page alone where it was opened by
+ * itself; the description's box at the panel's foot, the prompts under
+ * it. It fades in, rising, as the game's pages come up. */
+void port_MenuDrawUi(PortUiCanvas *canvas) {
+    MenuRow side[ROWS_MAX];
+    char title[LABEL_BYTES];
+    char heading[LABEL_BYTES];
+    char value[VALUE_BYTES];
+    s32 scale = port_UiScaleOf(canvas->ui, canvas->frame);
+    s32 room_w =
+        (s32)(((s64)canvas->w * PORT_UI_ONE) / (scale > 0 ? scale : 1));
+    s32 room_h =
+        (s32)(((s64)canvas->h * PORT_UI_ONE) / (scale > 0 ? scale : 1));
+    s32 has_side = port_MenuHasSide();
+    s32 fade = g_menu.fade < PORT_LOOK_FADE_FRAMES ? g_menu.fade
+                                                   : PORT_LOOK_FADE_FRAMES;
+    s32 pad = port_MenuPx(canvas, PAGE_PAD);
+    s32 is_arrows;
+    s32 title_w;
+    PortRect panel;
+    PortRect list;
+    PortRect column;
+    PortRect about;
+    PortRect bar;
+
+    port_MenuFollow();
+    port_UiClear(canvas);
+    panel.w = port_MenuPx(
+        canvas, room_w < PAGE_PANEL_W_MOST ? room_w : PAGE_PANEL_W_MOST);
+    panel.h = port_MenuPx(
+        canvas, room_h - PAGE_TITLE_ROOM - PAGE_BAR_ROOM < PAGE_PANEL_H_MOST
+                    ? room_h - PAGE_TITLE_ROOM - PAGE_BAR_ROOM
+                    : PAGE_PANEL_H_MOST);
+    panel.x = (canvas->w - panel.w) / 2;
+    panel.y = (canvas->h - port_MenuPx(canvas, PAGE_TITLE_ROOM) - panel.h -
+               port_MenuPx(canvas, PAGE_BAR_ROOM)) /
+                  2 +
+              port_MenuPx(canvas, PAGE_TITLE_ROOM) +
+              port_MenuPx(canvas, PAGE_RISE) * (PORT_LOOK_FADE_FRAMES - fade) /
+                  PORT_LOOK_FADE_FRAMES;
+    /* the title, and the group's name or the page's */
+    port_MenuTitle(heading, sizeof(heading));
+    if (has_side) {
+        snprintf(title, sizeof(title), "Options");
+        if (g_menu.page == PAGE_MAIN) {
+            port_MenuDescribe(
+                &g_menu.rows[g_menu.cursor], heading, value, &is_arrows);
+        }
+    } else {
+        snprintf(title, sizeof(title), "%s", heading);
+        heading[0] = 0;
+    }
+    title_w = port_UiFit(canvas, title, PORT_UI_TYPE_DISPLAY,
+                         panel.w * PAGE_TITLE_SHARE / PAGE_WHOLE);
+    port_UiText(canvas, panel.x, panel.y - port_MenuPx(canvas, PAGE_TITLE_UP),
+                title, PORT_UI_TYPE_DISPLAY, PORT_UI_WHITE);
+    if (heading[0] != 0) {
+        s32 heading_w = port_UiFit(
+            canvas, heading, PORT_UI_TYPE_HEADING, panel.w - title_w - pad);
+
+        port_UiText(canvas, panel.x + panel.w - heading_w,
+                    panel.y - port_MenuPx(canvas, PAGE_TITLE_UP), heading,
+                    PORT_UI_TYPE_HEADING, PORT_UI_GOLD);
+    }
+    port_UiPanel(canvas, &panel,
+                 port_MenuIsPreviewing() ? PORT_UI_PANEL_LIGHT_PAGE
+                                         : PORT_UI_PANEL_PAGE);
+    /* inside it: the rows, and the description at its foot */
+    about.x = panel.x + pad;
+    about.w = panel.w - 2 * pad;
+    about.h = port_MenuPx(canvas, PAGE_DESC_ROOM);
+    about.y = panel.y + panel.h - pad - about.h;
+    list.x = panel.x + pad;
+    list.y = panel.y + pad;
+    list.w = panel.w - 2 * pad;
+    list.h = about.y - pad / 2 - list.y;
+    column = list;
+    if (has_side) {
+        s32 count = port_MenuMainRows(side, ROWS_MAX);
+        PortRect left = list;
+        s32 gap = port_MenuPx(canvas, PAGE_COLUMN_GAP);
+
+        left.x += pad / 2;
+        left.w = port_MenuPx(canvas, PAGE_SIDE_W);
+        port_UiFill(canvas, left.x + left.w + gap / 2, list.y,
+                    port_MenuPx(canvas, 1) > 0 ? port_MenuPx(canvas, 1) : 1,
+                    list.h, PORT_UI_GOLD_LINE);
+        column.x = left.x + left.w + gap;
+        column.w = list.x + list.w - pad / 2 - column.x;
+        port_MenuDrawRows(
+            canvas, &left, side, count,
+            g_menu.page == PAGE_MAIN ? g_menu.cursor : g_menu.main_cursor,
+            g_menu.page == PAGE_MAIN, FALSE, &g_menu.side_first);
+    } else {
+        column.x += pad / 2;
+        column.w -= pad;
+    }
+    if (g_menu.page == PAGE_BUTTONS) {
+        port_UiText(canvas,
+                    column.x + column.w - port_MenuPx(canvas, PAGE_VALUE_IN) -
+                        port_UiTextWidth(canvas, "keys   |   controller",
+                                         PORT_UI_TYPE_SMALL),
+                    column.y + port_UiTextAscent(canvas, PORT_UI_TYPE_SMALL),
+                    "keys   |   controller", PORT_UI_TYPE_SMALL, PORT_UI_GRAY);
+        column.y += port_MenuPx(canvas, PAGE_HEAD_ROOM);
+        column.h -= port_MenuPx(canvas, PAGE_HEAD_ROOM);
+    }
+    if (g_menu.page == PAGE_MAIN) {
+        const MenuRow *row = &g_menu.rows[g_menu.cursor];
+
+        if (row->kind == ROW_GROUP) {
+            /* the group's settings as they are, its Back left out */
+            MenuRow beside[ROWS_MAX];
+            s32 count = port_MenuGroupRows(row->index, beside, ROWS_MAX);
+            s32 first = 0;
+
+            port_MenuDrawRows(
+                canvas, &column, beside, count - 1, -1, FALSE, TRUE, &first);
+        }
+    } else {
+        port_MenuDrawRows(canvas, &column, g_menu.rows, g_menu.row_count,
+                          g_menu.cursor, TRUE, TRUE, &g_menu.first);
+    }
+    port_MenuDrawAbout(canvas, &about);
+    bar.x = panel.x;
+    bar.y = panel.y + panel.h + port_MenuPx(canvas, PAGE_BAR_GAP);
+    bar.w = panel.w;
+    bar.h = port_MenuPx(canvas, PAGE_BAR_ROOM - PAGE_BAR_GAP);
+    port_MenuDrawPrompts(canvas, &bar);
+    port_UiFade(canvas, fade, PORT_LOOK_FADE_FRAMES);
 }

@@ -183,10 +183,12 @@ enum {
     PORT_MENU_DOWN,
     PORT_MENU_LEFT,
     PORT_MENU_RIGHT,
-    PORT_MENU_ACCEPT, /* Enter, Cross */
-    PORT_MENU_BACK,   /* Escape, Backspace, Circle, Triangle */
-    PORT_MENU_CLOSE,  /* F1, Start, the controller's guide button */
-    PORT_MENU_CLEAR,  /* Delete, Square: a button back to the layout's */
+    PORT_MENU_ACCEPT,       /* Enter, Cross */
+    PORT_MENU_BACK,         /* Escape, Backspace, Circle, Triangle */
+    PORT_MENU_CLOSE,        /* F1, Start, the controller's guide button */
+    PORT_MENU_CLEAR,        /* Delete, Square: a button back to the layout's */
+    PORT_MENU_GROUP_BEFORE, /* Page Up, L1: the group before */
+    PORT_MENU_GROUP_AFTER,  /* Page Down, R1: the group after */
 };
 
 /* Opens it on its first page, or on the page port_MenuOpenOn said last
@@ -225,6 +227,14 @@ extern void port_MenuType(char c);
  * picture darkened and the game's panel where `is_own`, its text alone
  * where the game's own menu page is under it. */
 extern void port_MenuDrawLook(PortLook *look, s32 is_own);
+/* Whether the page up is drawn in the one look (docs/UI.md, 7.6) in the
+ * page frame, by port_MenuDrawUi, rather than port_MenuDrawLook's 4:3. */
+extern s32 port_MenuIsUi(void);
+/* Whether the cursor is on a picture's setting that takes at once, seen
+ * through a lighter wash and darkening as it is changed. */
+extern s32 port_MenuIsPreviewing(void);
+struct PortUiCanvas;
+extern void port_MenuDrawUi(struct PortUiCanvas *canvas);
 /* A frame of the menu's: its cursor's glow and its fade move on. */
 extern void port_MenuTick(void);
 /* A run's test (--menu-keys): what the menu is told, a word at a time. */

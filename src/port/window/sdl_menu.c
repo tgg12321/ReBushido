@@ -39,6 +39,7 @@
 #include "port_top_menu.h"
 #include "shared.h"
 #include "sdl_window.h"
+#include "ui_draw.h"
 
 /* The menu opens at the first blank where the game has shown a new
  * frame, or after this many where it shows none (a load, the options
@@ -93,6 +94,13 @@ static struct {
     s32 drawn_w;
     s32 drawn_h;
     s32 drawn_menu;
+    /* the menu's page in the one look (port_MenuIsUi): its pixels, the
+     * page frame's size, and the scale and the buttons' set it was drawn
+     * at */
+    u32 *ui_pixels;
+    s32 ui_room;
+    s32 ui_drawn_scale;
+    s32 ui_drawn_set;
 } g_port_page;
 
 static void port_MenuEvent(const SDL_Event *event);
@@ -118,14 +126,21 @@ s32 port_PageIsBeside(void) {
            port_OnlinePagesAreBeside();
 }
 
+/* The top menu covered by a page or not (sdl_window.h), with what kind
+ * of page: the game draws its own wide panel under a 4:3 one alone. */
 void port_PageCover(s32 on) {
     PortGameState now;
+    s32 cover;
 
     port_ReadGameState(&now);
     on = on && now.is_top_menu && now.is_top_menu_ours;
     g_port_page.covered = on;
-    if (on != port_TopMenuIsCovered()) {
-        port_SetTopMenuCovered(on);
+    /* the settings menu's page has its panel; the 4:3 pages the game's */
+    cover = !on                                    ? PORT_TOP_COVER_NONE
+            : port_MenuIsOpen() && port_MenuIsUi() ? PORT_TOP_COVER_OWN_PANEL
+                                                   : PORT_TOP_COVER_GAME_PANEL;
+    if (cover != port_TopMenuIsCovered()) {
+        port_SetTopMenuCovered(cover);
     }
 }
 
@@ -172,16 +187,80 @@ s32 port_PageHasOwnBackdrop(void) {
 
 u32 g_port_page_drawn;
 
+/* What a page is drawn as now: the online pages' or the bracket's 4:3, or
+ * the menu's page in the one look, in the page frame. */
+enum { PAGE_DRAWN_ONLINE = 0, PAGE_DRAWN_LOOK = 1, PAGE_DRAWN_UI = 2 };
+
+s32 port_PageFrame(void) {
+    return port_MenuIsOpen() && port_MenuIsUi() ? PORT_UI_PAGE
+                                                : PORT_UI_CONSOLE;
+}
+
+/* The menu's page in the page frame (box from the console frame's
+ * corner), drawn again only at a change, a new size, scale or set. */
+static s32 port_PageUiPixels(const u32 **pixels, PortRect *box) {
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    const PortRect *page;
+    s32 set = port_UiPromptSetNow();
+
+    port_UiFrameNow(&ui);
+    page = &ui.frame[PORT_UI_PAGE];
+    if (page->w <= 0 || page->h <= 0 || !port_FontStart()) {
+        return FALSE;
+    }
+    if (page->w * page->h > g_port_page.ui_room) {
+        free(g_port_page.ui_pixels);
+        g_port_page.ui_pixels =
+            malloc((size_t)page->w * (size_t)page->h * sizeof(u32));
+        g_port_page.ui_room =
+            g_port_page.ui_pixels != NULL ? page->w * page->h : 0;
+        if (g_port_page.ui_pixels == NULL) {
+            return FALSE;
+        }
+        g_port_page.drawn_w = 0;
+    }
+    if (g_port_page.drawn_changes != g_port_page.changes ||
+        g_port_page.drawn_w != page->w || g_port_page.drawn_h != page->h ||
+        g_port_page.drawn_menu != PAGE_DRAWN_UI ||
+        g_port_page.ui_drawn_scale != ui.page_scale ||
+        g_port_page.ui_drawn_set != set) {
+        canvas.pixels = g_port_page.ui_pixels;
+        canvas.w = page->w;
+        canvas.h = page->h;
+        canvas.ui = &ui;
+        canvas.frame = PORT_UI_PAGE;
+        port_MenuDrawUi(&canvas);
+        g_port_page.drawn_changes = g_port_page.changes;
+        g_port_page_drawn++;
+        g_port_page.drawn_w = page->w;
+        g_port_page.drawn_h = page->h;
+        g_port_page.drawn_menu = PAGE_DRAWN_UI;
+        g_port_page.ui_drawn_scale = ui.page_scale;
+        g_port_page.ui_drawn_set = set;
+    }
+    *pixels = g_port_page.ui_pixels;
+    box->x = page->x - ui.frame[PORT_UI_CONSOLE].x;
+    box->y = page->y - ui.frame[PORT_UI_CONSOLE].y;
+    box->w = page->w;
+    box->h = page->h;
+    return TRUE;
+}
+
 s32 port_PagePixels(s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
     s32 is_menu = port_MenuIsOpen();
+    s32 drawn = is_menu ? PAGE_DRAWN_LOOK : PAGE_DRAWN_ONLINE;
 
     if (!is_menu && !port_OnlinePagesAreOpen()) {
         return FALSE;
     }
+    if (is_menu && port_MenuIsUi()) {
+        return port_PageUiPixels(pixels, box);
+    }
     if (g_port_page.look.pixels == NULL ||
         g_port_page.drawn_changes != g_port_page.changes ||
         g_port_page.drawn_w != area_w || g_port_page.drawn_h != area_h ||
-        g_port_page.drawn_menu != is_menu) {
+        g_port_page.drawn_menu != drawn) {
         if (!port_LookBegin(&g_port_page.look, area_w, area_h)) {
             return FALSE;
         }
@@ -196,7 +275,7 @@ s32 port_PagePixels(s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
         g_port_page_drawn++;
         g_port_page.drawn_w = area_w;
         g_port_page.drawn_h = area_h;
-        g_port_page.drawn_menu = is_menu;
+        g_port_page.drawn_menu = drawn;
     }
     *pixels = g_port_page.look.pixels;
     box->x = 0;
@@ -412,6 +491,12 @@ static void port_MenuKey(const SDL_KeyboardEvent *key) {
     case SDL_SCANCODE_DELETE:
         port_MenuPress(PORT_MENU_CLEAR);
         break;
+    case SDL_SCANCODE_PAGEUP:
+        port_MenuPress(PORT_MENU_GROUP_BEFORE);
+        break;
+    case SDL_SCANCODE_PAGEDOWN:
+        port_MenuPress(PORT_MENU_GROUP_AFTER);
+        break;
     default:
         break;
     }
@@ -455,6 +540,12 @@ static void port_MenuButton(s32 button) {
         break;
     case SDL_CONTROLLER_BUTTON_X:
         port_MenuPress(PORT_MENU_CLEAR);
+        break;
+    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+        port_MenuPress(PORT_MENU_GROUP_BEFORE);
+        break;
+    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+        port_MenuPress(PORT_MENU_GROUP_AFTER);
         break;
     case SDL_CONTROLLER_BUTTON_START:
     case SDL_CONTROLLER_BUTTON_BACK:
@@ -724,6 +815,10 @@ static void port_MenuBesideTurn(u32 blank) {
         return;
     }
     port_MenuTick();
+    if (g_port_page.covered) {
+        /* the page's kind may have changed (the bracket's, 4:3) */
+        port_PageCover(TRUE);
+    }
     if (!port_PageCanBeBeside()) {
         /* the game left the screen under it (it cannot, with no press;
          * a state put back can): the menu goes with it */

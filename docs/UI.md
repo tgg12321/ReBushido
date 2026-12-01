@@ -829,6 +829,37 @@ keys as small triangles under it, the frame on show pulsing.
 place from the log). Still to do: the prompt bar in the strip, photo
 mode's own prompts.
 
+Chunk 5, the settings page (2026-12-01): the menu (`menu.c`) is drawn
+in the page frame in the one look (`port_MenuDrawUi`, given its pixels
+by `sdl_menu.c` at a change, as before): the title, "Options", over the
+panel at its left and the group's name at its right in gold; the panel
+at most 1500 by 820, centred; on the left the first page's rows, on the
+right the group under the cursor's settings (on the first page, quieter,
+as they are), or the page a row opened, which takes the focus; a page
+opened by itself (Online Play, Training Options, the tournament's setup)
+alone in the panel. The cursor's row has the band and gold bar and its
+value's pointers; a list longer than its column keeps the cursor three
+rows from either end and fades the rows at an edge with more beyond.
+The description box at the panel's foot: what the row does in two lines
+at most, then a note or "Built in: ..." in `DIM`, the version on the
+first page (there is no About group). The prompts under the panel name
+the menu's own keys on the keyboard (Enter, Esc, Del, F1, PgUp, PgDn).
+Right goes into a row's page, Left on a row with no value comes back;
+L1 / R1 (Page Up / Down) change group from anywhere; Square (Delete)
+puts a setting back to its built-in value. A picture setting under the
+cursor (by name, `g_menu_preview_settings`) lightens the wash to 45% and
+the darkening under the page. Over ReBushido's main menu the game draws
+its Option Menu's backdrop alone under the page, not its wide panel
+(`PORT_TOP_COVER_OWN_PANEL`, taken in with the input as the cover was);
+the online pages and the bracket keep it. `prompts` is now in the menu
+(Controls).
+`port_ui_shots.py` has the scenarios `settings`, `settings_group`,
+`settings_preview`, `settings_buttons`, `settings_replays`,
+`settings_stats` and `settings_ps`. Still to do: 5b (the online pages,
+rooms, the tournament's bracket in the new look; the bracket is still
+the 4:3 page), a button's glyph on its Controls row, and the pause's
+panel under the page (chunk 8).
+
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every
 chunk is proved headless:

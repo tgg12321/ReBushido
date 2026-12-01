@@ -125,8 +125,9 @@ typedef struct {
      * for the first or second pad, 3 for nobody; 0 while it goes on */
     u8 session_result;
     /* a page of the window's (the settings menu, the online pages) is up
-     * over the menu: the game draws its backdrop and wide panel alone,
-     * takes no press and does not count the time to its movie
+     * over the menu (PORT_TOP_COVER_...): the game draws its backdrop
+     * alone, and its wide panel under a page with none of its own, takes
+     * no press and does not count the time to its movie
      * (port_TopMenuSetCovered) */
     u8 covered;
     u32 session_left;
@@ -188,8 +189,21 @@ extern void port_TopMenuAsk(s32 page);
 /* The game's options as the run's settings have them, into the menus'
  * record and the save's flags (menu_screen.c, menu_pages.c). */
 extern void port_TopMenuTakeOptions(void);
-/* Whether a page of the window's is up over the menu (`covered`). */
+
+/* What covers the top menu (`covered`): nothing, a page of the window's
+ * in the game's 4:3 that the game's wide panel is drawn under (the online
+ * pages, the tournament's bracket), or one with a panel of its own (the
+ * settings menu, docs/UI.md, 7.6). */
+enum {
+    PORT_TOP_COVER_NONE = 0,
+    PORT_TOP_COVER_GAME_PANEL = 1,
+    PORT_TOP_COVER_OWN_PANEL = 2
+};
+
+/* Whether a page of the window's is up over the menu (`covered`): its
+ * PORT_TOP_COVER_..., and whether it has a panel of its own. */
 extern s32 port_TopMenuIsCovered(void);
+extern s32 port_TopMenuPageHasPanel(void);
 /* A row of the pause's or the after-fight menu's that the window letters
  * (`row` 0, back to character select, or 1, to the main menu), drawn at
  * the screen's `y` this frame. */
@@ -222,7 +236,7 @@ extern void port_TopMenuPlaySound(s32 sound);
  * left. */
 extern void port_AskMenuSound(s32 sound);
 extern s32 port_TakeMenuSound(void);
-/* Whether a page of the window's covers the top menu (`covered`), asked
+/* What covers the top menu (`covered`, PORT_TOP_COVER_...), asked
  * likewise and taken in as the game takes its next input, which a
  * replay keeps it with: -1 before the window asks. */
 extern void port_AskTopMenuCover(s32 on);

@@ -2826,11 +2826,11 @@ const char *port_UiKeyFor(u32 button) {
  * the cursor, a rule, and the four sets' prompts. */
 static void port_UiDrawTestPage(PortUiCanvas *canvas, s32 set) {
     static const PortUiPrompt g_prompts[] = {
-        {PORT_UI_ACT_CONFIRM, "Choose"},
-        {PORT_UI_ACT_BACK, "Back"},
-        {PORT_UI_ACT_ALTERNATE, "Default"},
-        {PORT_UI_ACT_MORE, "More"},
-        {PORT_UI_ACT_R2, "Target"}};
+        {PORT_UI_ACT_CONFIRM, "Choose", NULL},
+        {PORT_UI_ACT_BACK, "Back", NULL},
+        {PORT_UI_ACT_ALTERNATE, "Default", NULL},
+        {PORT_UI_ACT_MORE, "More", NULL},
+        {PORT_UI_ACT_R2, "Target", NULL}};
     static const char * const g_lines[] = {
         "Display: the interface",
         "Title: Kannuki takes the fight",
@@ -3005,22 +3005,27 @@ static void port_DrawWindowPage(void) {
     if (port_PageHasOwnBackdrop()) {
         /* the whole picture darkened under the page's panel, the bands of
          * a wider one too, not the console's 4:3 alone */
+        /* lighter while a picture setting is seen through the page */
         static const u32 g_dark = PORT_LOOK_DARKEN;
+        static const u32 g_light = PORT_UI_INK_LIGHT;
+        const u32 *dark =
+            port_MenuIsOpen() && port_MenuIsPreviewing() ? &g_light : &g_dark;
         s32 window_w = 0;
         s32 window_h = 0;
 
         port_WindowSize(&window_w, &window_h);
         if (g_port_has_gl) {
-            port_GlShowPixels(&g_dark, 1, 1, window_w, window_h, 0, 0, window_w,
+            port_GlShowPixels(dark, 1, 1, window_w, window_h, 0, 0, window_w,
                               window_h, FALSE, TRUE);
         } else if (g_port_renderer != NULL) {
             SDL_SetRenderDrawBlendMode(g_port_renderer, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(
-                g_port_renderer, 0, 0, 0, PORT_LOOK_DARKEN >> ALPHA_SHIFT);
+                g_port_renderer, 0, 0, 0, *dark >> ALPHA_SHIFT);
             SDL_RenderFillRect(g_port_renderer, NULL);
         }
     }
-    port_DrawOverlay(&g_port_page, port_PagePixels, &g_port_page_drawn, "page");
+    port_DrawOverlayIn(&g_port_page, port_PagePixels, &g_port_page_drawn,
+                       "page", port_PageFrame(), PORT_UI_TOP_LEFT);
 }
 
 /* The counter in the port's typeface (font.c), at the window's own
