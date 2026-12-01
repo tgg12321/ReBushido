@@ -23,7 +23,10 @@
  *     bulk's nor the run's) that is an address in the core's code, and is
  *     not what this program itself holds there, is the start of a
  *     function (the core is compiled with -fcf-protection=branch, so each
- *     begins with the instruction that says so);
+ *     begins with the instruction that says so); on 64 bits only a whole
+ *     aligned 64-bit word with a zero high half is such an address, as
+ *     every pointer of the program's is: a 32-bit word that is not (the
+ *     game's packed halves, positions and counts) is a number;
  *   - no word outside the stack is an address in the game's stack, where
  *     the game could be led to write over a return address.
  *
@@ -220,6 +223,20 @@ static PortAddress port_CheckGetAddress(const u8 *at) {
     return value;
 }
 
+/* Whether the code's address at `at` of a piece may be a pointer of the
+ * program's. On 64 bits one is a whole 64-bit word, aligned, whose high
+ * half is zero (the program lies below 4 GB): the game's numbers that
+ * look like addresses of the code, two halves of 16 bits in one word,
+ * are not (a spectator's start was refused for its fighters' figures
+ * otherwise). On 32 bits every word may be one. */
+static s32 port_CheckMayBeCode(const u8 *bytes, u32 at, u32 size) {
+    if (sizeof(PortAddress) == CHECK_WORD_BYTES) {
+        return TRUE;
+    }
+    return at % sizeof(PortAddress) == 0 && at + sizeof(PortAddress) <= size &&
+           port_CheckGetWord(bytes + at + CHECK_WORD_BYTES) == 0;
+}
+
 /* The words of a piece other than the stack: each 32 bits, which is all an
  * address of the game's is (and the low half of one of the port's). */
 static void port_CheckPiece(const u8 *bytes, const u8 *own, u32 size,
@@ -240,6 +257,10 @@ static void port_CheckPiece(const u8 *bytes, const u8 *own, u32 size,
             continue;
         }
         kind = port_CheckWord((PortAddress)value, 0, 0);
+        if (kind == WORD_CODE && !port_CheckMayBeCode(bytes, at, size)) {
+            /* a number, not a pointer of the program's */
+            continue;
+        }
         if (kind != WORD_GOOD) {
             port_CheckNote(found, name, at, value, kind);
         }

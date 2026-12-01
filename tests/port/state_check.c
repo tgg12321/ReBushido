@@ -175,7 +175,16 @@ static void test_Copy2(void) {
 static s32 test_Expected(u32 at, PortAddress value, s32 in_stack) {
     PortAddress sp = test_StackTop() - TEST_DEPTH;
     PortAddress text = (PortAddress)TEST_CODE_ADDR;
+    u32 in_piece = (at - TEST_DATA_AT) % TEST_DATA_BYTES;
 
+    if (value >= text && value < text + TEST_CODE_BYTES && !in_stack &&
+        sizeof(PortAddress) == 8 &&
+        (in_piece % 8 != 0 || g_test_try[at + 4] != 0 ||
+         g_test_try[at + 5] != 0 || g_test_try[at + 6] != 0 ||
+         g_test_try[at + 7] != 0)) {
+        /* a number, on 64 bits: no whole pointer */
+        return TRUE;
+    }
     if (value >= text && value < text + TEST_CODE_BYTES) {
         return value == test_Code(TEST_ENTRY) ||
                (in_stack && value == test_Code(TEST_RETURN));
@@ -256,15 +265,27 @@ void test_Main(void) {
     CHECK(test_Check(g_test_try));
     /* a variable that points into the middle of the code, or at a return */
     test_Copy2();
+    test_PutWord(g_test_try + TEST_DATA_AT + 24, (u32)test_Code(TEST_NOWHERE));
+    CHECK(!test_Check(g_test_try));
+    test_PutWord(g_test_try + TEST_DATA_AT + 24, (u32)test_Code(TEST_RETURN));
+    CHECK(!test_Check(g_test_try));
+    /* ... on 64 bits, not a word that is no whole pointer: off the
+     * pointers' alignment, or with a high half (the game's packed
+     * numbers) */
+    test_Copy2();
     test_PutWord(g_test_try + TEST_DATA_AT + 20, (u32)test_Code(TEST_NOWHERE));
-    CHECK(!test_Check(g_test_try));
-    test_PutWord(g_test_try + TEST_DATA_AT + 20, (u32)test_Code(TEST_RETURN));
-    CHECK(!test_Check(g_test_try));
+    CHECK(test_Check(g_test_try) == (sizeof(PortAddress) == 8));
+    test_Copy2();
+    test_PutWord(g_test_try + TEST_DATA_AT + 24, (u32)test_Code(TEST_NOWHERE));
+    test_PutWord(g_test_try + TEST_DATA_AT + 28, 0x01BE);
+    CHECK(test_Check(g_test_try) == (sizeof(PortAddress) == 8));
     /* ... but one this program holds there itself is its own (a table of
      * numbers that look like addresses) */
-    test_PutWord(g_test_own[0] + 20, (u32)test_Code(TEST_RETURN));
+    test_Copy2();
+    test_PutWord(g_test_try + TEST_DATA_AT + 24, (u32)test_Code(TEST_RETURN));
+    test_PutWord(g_test_own[0] + 24, (u32)test_Code(TEST_RETURN));
     CHECK(test_Check(g_test_try));
-    test_PutWord(g_test_own[0] + 20, 0);
+    test_PutWord(g_test_own[0] + 24, 0);
     /* ... one of the bss into the game's stack */
     test_Copy2();
     test_PutWord(g_test_try + TEST_DATA_AT + TEST_DATA_BYTES + 4, (u32)sp);

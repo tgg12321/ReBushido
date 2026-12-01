@@ -3150,7 +3150,13 @@ could be put in:
   the core's code is where a function begins, and none is an address in
   the game's stack. The core is compiled with `-fcf-protection=branch`
   (`tools/port_build.py`), so every function that can be called by its
-  address begins with `endbr`, which says so.
+  address begins with `endbr`, which says so. On 64 bits only a whole
+  64-bit word, aligned, with a zero high half is taken for such an
+  address, as every pointer of the program's is (it lies below 4 GB): the
+  game's variables hold pairs of 16-bit numbers (a fighter's figures) and
+  the XA reader samples that fell among the code's addresses and refused
+  a spectator's start and its resync (2026-12-01). The XA reader is in the
+  state's `bulk` for that reason too (`config/port_state.txt`).
 
 The console's memory and the port's buffers of primitives are not read
 for addresses: they hold the GPU's packets, whose tags (a count of words
