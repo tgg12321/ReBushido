@@ -109,6 +109,13 @@
 #define BAR_RISE 2
 #define BARS_GOOD 3
 #define BARS_WARN 2
+/* the rooms' page's two columns: where the list ends and the room under
+ * the cursor is told, the room in from the panel's right, the gap under
+ * its name and before a warning */
+#define ROOMS_SPLIT 330
+#define ROOMS_DETAIL_X 350
+#define DETAIL_IN 18
+#define DETAIL_GAP 4
 #define ROOMS_MAX 12
 #define TEXT_BYTES 400
 #define WORD_BYTES 64
@@ -1021,6 +1028,51 @@ static void port_PageBars(s32 right, s32 y, u32 ping_ms) {
     }
 }
 
+/* The room under the cursor, in the rooms' page's right column: who
+ * hosts it, how many are in it of how many, its host's ping, how long it
+ * has been open, whether it asks a password, and why it cannot be joined
+ * where it cannot. */
+static void port_PageRoomDetail(const PortRoom *room) {
+    char line[TEXT_BYTES];
+    const char *differs = port_PagesDiffer(room->setup);
+    s32 most = room->group ? PORT_ROOM_MEMBERS : room->seats;
+    s32 y = ROWS_Y;
+
+    port_PageText(
+        ROOMS_DETAIL_X, y, SIZE_ROW, room->name, COLOR_TEXT, ALIGN_LEFT);
+    y += ROW_PITCH + DETAIL_GAP;
+    snprintf(line, sizeof(line), "Host   %s", room->player);
+    port_PageText(ROOMS_DETAIL_X, y, SIZE_TEXT, line, COLOR_DIM, ALIGN_LEFT);
+    y += ROW_PITCH;
+    snprintf(line, sizeof(line), "Players   %d of %d%s", room->players, most,
+             room->group       ? ", a room of several"
+             : room->seats > 2 ? ", four players"
+                               : "");
+    port_PageText(ROOMS_DETAIL_X, y, SIZE_TEXT, line, COLOR_DIM, ALIGN_LEFT);
+    y += ROW_PITCH;
+    snprintf(line, sizeof(line), "Ping   about %u ms", room->ping);
+    port_PageText(ROOMS_DETAIL_X, y, SIZE_TEXT, line, COLOR_DIM, ALIGN_LEFT);
+    y += ROW_PITCH;
+    snprintf(
+        line, sizeof(line), "Open for   %u min", room->age / SECONDS_A_MINUTE);
+    port_PageText(ROOMS_DETAIL_X, y, SIZE_TEXT, line, COLOR_DIM, ALIGN_LEFT);
+    y += ROW_PITCH;
+    port_PageText(ROOMS_DETAIL_X, y, SIZE_TEXT,
+                  room->locked ? "A password is asked for" : "Open to all",
+                  COLOR_DIM, ALIGN_LEFT);
+    if (differs != NULL) {
+        y += ROW_PITCH + DETAIL_GAP;
+        snprintf(line, sizeof(line), "Not for you: %s", differs);
+        port_PageWrapped(
+            ROOMS_DETAIL_X, y, PANEL_X + PANEL_W - ROOMS_DETAIL_X - DETAIL_IN,
+            2, line, COLOR_WARN);
+    } else if (room->players >= most) {
+        y += ROW_PITCH + DETAIL_GAP;
+        port_PageText(
+            ROOMS_DETAIL_X, y, SIZE_TEXT, "Full", COLOR_WARN, ALIGN_LEFT);
+    }
+}
+
 /* The rows of a page with rows, the cursor's lit. */
 static void port_PageDrawRows(void) {
     s32 rows = port_PageRowCount();
@@ -1029,6 +1081,9 @@ static void port_PageDrawRows(void) {
     const char *help = "";
 
     s32 shown = g_pages.page == PAGE_ROOM ? ROOM_ROWS_SHOWN : ROWS_SHOWN;
+    /* the rooms' list is the left column, the room under the cursor told
+     * in the right (docs/UI.md, 7.6 and 7.7) */
+    s32 is_rooms = g_pages.page == PAGE_ROOMS;
 
     if (g_pages.cursor[g_pages.page] >= shown) {
         first = g_pages.cursor[g_pages.page] - shown + 1;
@@ -1055,7 +1110,9 @@ static void port_PageDrawRows(void) {
             help = row_help;
             port_LookFocus(
                 g_pages.look, ROWS_X - FOCUS_OUT, y - ROW_PITCH + FOCUS_UP,
-                PANEL_X + PANEL_W - ROWS_X + FOCUS_OUT - FOCUS_IN, ROW_PITCH);
+                (is_rooms ? ROOMS_SPLIT : PANEL_X + PANEL_W) - ROWS_X +
+                    FOCUS_OUT - FOCUS_IN,
+                ROW_PITCH);
         }
         if (g_pages.page == PAGE_ROOMS && i < g_pages.room_count) {
             /* a room's lock after its name, its host's ping as bars at
@@ -1070,14 +1127,22 @@ static void port_PageDrawRows(void) {
                               y, color);
             }
             if (port_PagesDiffer(room->setup) == NULL) {
-                port_PageBars(PANEL_X + PANEL_W - BARS_IN, y, room->ping);
+                port_PageBars(ROOMS_SPLIT - BARS_IN, y, room->ping);
             }
         }
         port_PageText(ROWS_X, y, SIZE_ROW, name, color, ALIGN_LEFT);
-        if (value[0] != 0) {
+        if (value[0] != 0 && !is_rooms) {
             port_PageText(VALUE_X, y, SIZE_TEXT, value,
                           is_cursor ? COLOR_TEXT : COLOR_DIM, ALIGN_LEFT);
         }
+    }
+    if (is_rooms && g_pages.room_count > 0) {
+        /* the line between the two columns, as the settings page has */
+        port_PageBox(ROOMS_SPLIT + DETAIL_GAP, ROWS_Y - ROW_PITCH, 1,
+                     HELP_Y - ROWS_Y - DETAIL_IN, PORT_LOOK_RULE_FAINT);
+    }
+    if (is_rooms && g_pages.cursor[PAGE_ROOMS] < g_pages.room_count) {
+        port_PageRoomDetail(&g_pages.rooms[g_pages.cursor[PAGE_ROOMS]]);
     }
     if (g_pages.note[0] != 0) {
         port_PageWrapped(ROWS_X, HELP_Y - 12, PANEL_W - 2 * (ROWS_X - PANEL_X),
@@ -1601,7 +1666,7 @@ static void port_PageDraw(void) {
                           COLOR_DIM, ALIGN_CENTRE);
         }
         port_PageDrawRows();
-        port_PageFoot("Name   host   players   open for");
+        port_PageFoot("");
         break;
     case PAGE_ADDRESS:
         port_PageTitle("Join by address");

@@ -945,8 +945,12 @@ colours and steps (`port_NetBars`). Their keys are a prompt bar under the
 panel in the pad's or the keyboard's glyphs (`port_LookPrompts`; the
 keyboard page's Type, Delete, a/A, Done and Leave in place of its
 sentence), and the setup code sits over the panel's right
-(`port_ui_shots.py online_keyboard`). Still to do: their own two-column
-layout in the page frame (7.7).
+(`port_ui_shots.py online_keyboard`). The rooms' page is two columns, as
+7.6 lays a page out: the list on the left (name, lock, bars), the room
+under the cursor told on the right (its host, players, ping, how long
+open, its password, why it cannot be joined), a faint line between.
+Still to do: the online pages laid out in the wider page frame rather
+than the game's 4:3 panel.
 
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every
