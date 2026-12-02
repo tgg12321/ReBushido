@@ -124,6 +124,20 @@ void port_LookPanel(PortLook *look, s32 is_own) {
     port_UiPanel(&canvas, &box, PORT_UI_PANEL_PAGE);
 }
 
+void port_LookPrompts(PortLook *look, s32 x, s32 y, s32 w, s32 h,
+                      const PortUiPrompt *prompts, s32 count) {
+    PortUiFrame ui;
+    PortUiCanvas canvas;
+    PortRect box;
+
+    port_LookCanvas(look, &ui, &canvas);
+    box.x = port_LookX(look, x);
+    box.y = port_LookY(look, y);
+    box.w = port_LookX(look, x + w) - box.x;
+    box.h = port_LookY(look, y + h) - box.y;
+    port_UiPrompts(&canvas, &box, prompts, count, port_UiPromptSetNow());
+}
+
 void port_LookFocus(PortLook *look, s32 x, s32 y, s32 w, s32 h) {
     PortUiFrame ui;
     PortUiCanvas canvas;

@@ -102,6 +102,9 @@ SCENARIOS = {
     'online': (['--menu', 'rebushido', '--online-keys', 'wait:40,shot,wait:60'], 1500, ''),
     'online_rooms': (['--menu', 'rebushido', '--online-keys', 'wait:40,down,accept,wait:60,shot,wait:60'], 1500,
                      ''),
+    # the keyboard of a name (Host a room, Room's name)
+    'online_keyboard': (['--menu', 'rebushido', '--online-keys',
+                         'wait:40,down,accept,wait:30,accept,wait:30,shot,wait:30'], 1500, ''),
     'settings_ps': (MENU + ['--menu-keys', 'wait:4,down,accept,wait:200'], 880, 'prompts = playstation\n'),
     # the software GPU's picture, the same run after run: what --against
     # holds a change that is to move nothing to
@@ -181,7 +184,7 @@ def run(name, size, out, bin_dir, with_boxes=True):
         shot = port_bench.frames_of(TRAINING) - TRAINING_BEFORE_END
         words = ['--plan', plan, '--out', folder] + words
     menu_shots = None
-    if name in ('settings_top', 'online', 'online_rooms'):
+    if name in ('settings_top', 'online', 'online_rooms', 'online_keyboard'):
         import port_menus_test
         menu_shots = os.path.join(folder, 'menu-shots')
         shutil.rmtree(menu_shots, ignore_errors=True)

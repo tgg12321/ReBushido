@@ -67,6 +67,11 @@ extern s32 port_UiGlyphWidth(
 
 /* A bar of prompts, right-aligned in `box`, its middle on the box's:
  * glyph then word, a gap between each. Its width. */
+/* A bar of prompts right-aligned in a box of a 4:3 page's places
+ * (page_look.c, the game's look's pages). */
+struct PortLook;
+extern void port_LookPrompts(struct PortLook *look, s32 x, s32 y, s32 w, s32 h,
+                             const PortUiPrompt *prompts, s32 count);
 extern s32 port_UiPrompts(PortUiCanvas *canvas, const PortRect *box,
                           const PortUiPrompt *prompts, s32 count, s32 set);
 

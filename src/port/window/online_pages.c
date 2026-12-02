@@ -41,6 +41,7 @@
 #include "port_room.h"
 #include "shared.h"
 #include "sdl_window.h"
+#include "ui_draw.h"
 #include "ui_style.h"
 #include "update.h"
 
@@ -67,6 +68,10 @@
 #define HELP_Y 202
 #define FOOT_Y 236
 #define ROWS_SHOWN 9
+/* the prompt bar under the panel, its height; the setup code over the
+ * panel's right, this far up */
+#define BAR_H 12
+#define SETUP_UP 4
 /* the cursor's band: from this far left of a row's name, this far over
  * its baseline, to this far in from the panel's right */
 #define FOCUS_OUT 8
@@ -940,13 +945,49 @@ static void port_PageTitle(const char *title) {
     port_LookTitle(g_pages.look, title);
 }
 
+/* The page's buttons, as the prompt bar under the panel shows them: the
+ * pad's by place (Cross, Circle as port_PagesButton reads them), the
+ * keyboard's own keys (port_PagesKey). */
+static const PortUiPrompt *port_PagePrompts(s32 *count) {
+    static const PortUiPrompt rows[] = {
+        {PORT_UI_ACT_CONFIRM, "Choose", "Enter"},
+        {PORT_UI_ACT_CANCEL, "Back", "Esc"}};
+    static const PortUiPrompt message[] = {
+        {PORT_UI_ACT_CONFIRM, "OK", "Enter"}};
+    static const PortUiPrompt keyboard[] = {
+        {PORT_UI_ACT_CONFIRM, "Type", "Keys"},
+        {PORT_UI_ACT_ALTERNATE, "Delete", "Backspace"},
+        {PORT_UI_ACT_BACK, "a/A", "Shift"},
+        {PORT_UI_ACT_CLOSE, "Done", "Enter"},
+        {PORT_UI_ACT_CANCEL, "Leave", "Esc"}};
+
+    if (g_pages.page == PAGE_KEYBOARD) {
+        *count = (s32)(sizeof(keyboard) / sizeof(keyboard[0]));
+        return keyboard;
+    }
+    if (g_pages.page == PAGE_MESSAGE) {
+        *count = 1;
+        return message;
+    }
+    *count = (s32)(sizeof(rows) / sizeof(rows[0]));
+    return rows;
+}
+
+/* Under the panel: a note at the left (`left`), the page's prompts at the
+ * right in the pad's or the keyboard's glyphs; the setup code over the
+ * panel's right, as the settings page has its group's name there. */
 static void port_PageFoot(const char *left) {
     char line[TEXT_BYTES];
+    const PortUiPrompt *prompts;
+    s32 count;
 
     snprintf(line, sizeof(line), "Your setup code %s", port_PagesSetup());
+    port_PageText(PANEL_X + PANEL_W, PANEL_Y - SETUP_UP, SIZE_NOTE, line,
+                  COLOR_DIM, ALIGN_RIGHT);
     port_PageText(PANEL_X + 18, FOOT_Y, SIZE_NOTE, left, COLOR_DIM, ALIGN_LEFT);
-    port_PageText(PANEL_X + PANEL_W - 18, FOOT_Y, SIZE_NOTE, line, COLOR_DIM,
-                  ALIGN_RIGHT);
+    prompts = port_PagePrompts(&count);
+    port_LookPrompts(g_pages.look, PANEL_X + PANEL_W / 2, FOOT_Y - BAR_H + 2,
+                     PANEL_W / 2, BAR_H, prompts, count);
 }
 
 /* A padlock whose foot is at the baseline `y`, from `x` (the game's
@@ -1113,10 +1154,7 @@ static void port_PageKeyboard(void) {
                           is_on ? COLOR_CURSOR : COLOR_TEXT, ALIGN_CENTRE);
         }
     }
-    port_PageText(ROWS_X, HELP_Y, SIZE_TEXT,
-                  "Type, or Cross a key.  Square: delete.  Triangle: a/A.  "
-                  "Start: done.  Circle: leave",
-                  COLOR_DIM, ALIGN_LEFT);
+    port_PageFoot("");
 }
 
 /* The room of several: its name and code, its members (who plays, who

@@ -941,7 +941,11 @@ menu the game draws its backdrop alone under any page
 (`PORT_TOP_COVER_OWN_PANEL`). `port_ui_shots.py` has `online` and
 `online_rooms`. The rooms' list: a padlock after a locked room's name
 and its host's ping as four bars at the row's end, in the net mark's
-colours and steps (`port_NetBars`). Still to do: their own two-column
+colours and steps (`port_NetBars`). Their keys are a prompt bar under the
+panel in the pad's or the keyboard's glyphs (`port_LookPrompts`; the
+keyboard page's Type, Delete, a/A, Done and Leave in place of its
+sentence), and the setup code sits over the panel's right
+(`port_ui_shots.py online_keyboard`). Still to do: their own two-column
 layout in the page frame (7.7).
 
 Each chunk below is a branch of its own, and names the files it owns.
