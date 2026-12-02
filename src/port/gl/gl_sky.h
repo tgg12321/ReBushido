@@ -79,5 +79,9 @@ extern s32 port_GlSkyIsOpen(s32 stage);
 
 /* How many pictures the sky was painted in, for the prover. */
 extern u32 port_GlSkyDrawn(void);
+/* The night over the game's menus for a window `w` by `h` (docs/UI.md,
+ * 7.10): a texture of the sky's clouds and stars, its lines running up,
+ * drawn once for the size; 0 where the sky has not started. */
+extern u32 port_GlSkyMenuPicture(s32 w, s32 h);
 
 #endif /* PORT_GL_SKY_H */

@@ -1335,6 +1335,10 @@ static struct {
     s32 kind;
     GLuint array;
     GLuint work; /* a framebuffer for the textures this file draws into */
+    /* the menus' night (port_GlSkyMenuPicture), and its size */
+    GLuint menu;
+    s32 menu_w;
+    s32 menu_h;
     /* the frame's program */
     GLuint program;
     SkyViewAt view;
@@ -2162,6 +2166,260 @@ s32 port_GlSkyIsStageFrame(void) { return g_sky.is_stage_frame; }
 
 void port_GlSkySetStageFrame(s32 is_stage_frame) {
     g_sky.is_stage_frame = is_stage_frame;
+}
+
+/* ---- the menus' night ---- */
+
+/* The night over the game's menus (docs/UI.md, 7.10): the sky's clouds,
+ * stars and Milky Way under a still moon, seen from a fixed eye looking a
+ * little up at the horizon, for the bands beside the game's 4:3 backdrop.
+ * Its look is the night's of g_sky_looks with the backdrop's own deep
+ * blue as the colour of the distance; the moon's disc is left out, the
+ * backdrop has its own. Drawn once for a window's size, into a picture
+ * of its own (port_GlSkyMenuPicture), and nothing of a fight's sky is
+ * kept from it. */
+#define MENU_FAR_R 0.03f
+#define MENU_FAR_G 0.03f
+#define MENU_FAR_B 0.28f
+#define MENU_AMBIENT 0.12f
+#define MENU_PITCH 0.32f /* the eye's look up, as a sine */
+#define MENU_SPAN 0.85f  /* the projection's distance, of the height */
+/* the eye's turn's places, a column after a column: x's, y's and z's */
+#define TURN_XX 0
+#define TURN_YY 4
+#define TURN_YZ 5
+#define TURN_ZY 7
+#define TURN_ZZ 8
+/* the low picture's quarters, each marched once; the frame's unit of
+ * the weather's texture */
+#define MENU_QUARTERS 4
+#define UNIT_WEATHER 5
+
+/* The menus' night's look: the night's of g_sky_looks, the backdrop's
+ * blue its distance, its moon (not drawn) up and to the right. */
+static void port_GlSkyMenuLook(SkyLookNow *now) {
+    const SkyLook *at = &g_sky_looks[PORT_TIME_NIGHT];
+    static const float moon[3] = {0.80f, 0.84f, 0.92f};
+    s32 i;
+
+    memset(now, 0, sizeof(*now));
+    now->night = TRUE;
+    now->far[0] = MENU_FAR_R;
+    now->far[1] = MENU_FAR_G;
+    now->far[2] = MENU_FAR_B;
+    /* the moon up and to the right, as the backdrop has it */
+    now->light_way[0] = 0.45f;
+    now->light_way[1] = 0.35f;
+    now->light_way[2] = 0.82f;
+    port_SkyUnit(now->light_way);
+    now->clearing = at->clearing;
+    now->cover = at->cover;
+    now->cirrus = at->cirrus;
+    now->horizon = at->horizon;
+    now->milky = at->milky;
+    now->shade = at->shade;
+    now->layer[0] = at->tops;
+    now->layer[1] = at->far_haze;
+    now->layer[2] = at->thin_far;
+    now->look[0] = at->vivid;
+    now->look[1] = at->scattered;
+    now->look[2] = at->rays;
+    now->stars = 1.0f;
+    for (i = 0; i < 3; i++) {
+        now->moon_light[i] = moon[i] * 1.05f;
+        now->light[i] = moon[i] * at->light * 0.18f;
+        now->glow[i] = moon[i] * 0.09f * at->glow;
+        now->air.low[i] = now->far[i] + MENU_AMBIENT * 0.30f;
+        now->air.high[i] = now->far[i] * 0.5f + MENU_AMBIENT * 0.06f;
+        now->air.moon_light[i] = moon[i] * 0.02f;
+        now->air.sun[i] = now->light_way[i];
+        now->air.sun_air[i] = now->light_way[i];
+    }
+    now->air.night = TRUE;
+    now->air.haze = 1.0f;
+}
+
+/* (gl_sky.h) The menus' night, drawn once for a window's size. */
+u32 port_GlSkyMenuPicture(s32 w, s32 h) {
+    SkyLookNow now;
+    GLfloat turn[MATRIX_ELEMENTS];
+    GLfloat middle[2];
+    GLfloat span;
+    GLfloat down;
+    s32 step;
+    s32 low_w;
+    s32 low_h;
+    s32 pass;
+
+    if (!g_sky.is_started || w <= 0 || h <= 0) {
+        return 0;
+    }
+    if (g_sky.menu != 0 && g_sky.menu_w == w && g_sky.menu_h == h) {
+        return g_sky.menu;
+    }
+    if (g_sky.menu == 0) {
+        glGenTextures(1, &g_sky.menu);
+    }
+    glBindTexture(GL_TEXTURE_2D, g_sky.menu);
+    glTexImage2D(
+        GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    g_sky.menu_w = w;
+    g_sky.menu_h = h;
+    port_GlSkyMenuLook(&now);
+    port_GlSkyMakeNoise();
+    port_GlSkyAir(&now.air);
+    port_GlSkyMakeLow();
+    /* the eye: level, looking a little up; the picture's lines run up
+     * here, so the view's y (down) is turned over; the pixels square (a
+     * line is one of the view's units, not two) */
+    memset(turn, 0, sizeof(turn));
+    down = port_GlRoot(1.0f - MENU_PITCH * MENU_PITCH);
+    turn[TURN_XX] = 1.0f;
+    turn[TURN_YY] = -down;
+    turn[TURN_YZ] = -MENU_PITCH;
+    turn[TURN_ZY] = -MENU_PITCH;
+    turn[TURN_ZZ] = down;
+    span = (GLfloat)h * MENU_SPAN;
+    middle[0] = (GLfloat)w / 2.0f;
+    middle[1] = (GLfloat)h / 4.0f;
+    step = (h + LOW_LINES / 2) / LOW_LINES;
+    step = step < 1 ? 1 : step;
+    if ((w + step - 1) / step > LOW_W_MOST) {
+        step = (w + LOW_W_MOST - 1) / LOW_W_MOST;
+    }
+    if ((h + step - 1) / step > LOW_H_MOST) {
+        step = (h + LOW_H_MOST - 1) / LOW_H_MOST;
+    }
+    low_w = (w + step - 1) / step;
+    low_h = (h + step - 1) / step;
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_SCISSOR_TEST);
+    /* the clouds: every quarter of the low picture marched, each mixed
+     * over the last */
+    for (pass = 0; pass < MENU_QUARTERS; pass++) {
+        s32 quarter = g_sky_quarters[pass];
+
+        g_sky.low_now ^= 1;
+        glBindFramebuffer(GL_FRAMEBUFFER, g_sky.work);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                               GL_TEXTURE_2D, g_sky.march, 0);
+        glViewport(0, 0, (low_w + 1) / 2, (low_h + 1) / 2);
+        glUseProgram(g_sky.low_program);
+        glBindVertexArray(g_sky.array);
+        glUniformMatrix3fv(g_sky.low_view.turn, 1, GL_FALSE, turn);
+        glUniform2f(g_sky.low_view.middle, middle[0], middle[1]);
+        glUniform1f(g_sky.low_view.h, span);
+        glUniform2f(g_sky.low_view.scale, 1.0f, 2.0f);
+        glUniform2f(g_sky.low_at_origin, 0.0f, 0.0f);
+        glUniform1f(g_sky.low_at_low, (GLfloat)step);
+        glUniform1f(g_sky.low_at_spread, 2.0f);
+        glUniform1f(g_sky.low_at_footprint, (GLfloat)(step * 2) / span);
+        glUniform2f(g_sky.low_at_offset, (GLfloat)(quarter & 1),
+                    (GLfloat)(quarter >> 1));
+        glUniform3fv(g_sky.low_at_light_way, 1, now.light_way);
+        glUniform3fv(g_sky.low_at_light, 1, now.light);
+        glUniform3fv(g_sky.low_at_glow, 1, now.glow);
+        glUniform1f(g_sky.low_at_cover, now.cover);
+        glUniform1f(g_sky.low_at_clearing, now.clearing);
+        glUniform1f(g_sky.low_at_cirrus, now.cirrus);
+        glUniform1f(g_sky.low_at_dark, now.dark);
+        glUniform2f(g_sky.low_at_drift, now.drift[0], now.drift[1]);
+        glUniform3fv(g_sky.low_at_far, 1, now.far);
+        glUniform1f(g_sky.low_at_horizon, now.horizon);
+        glUniform1f(g_sky.low_at_milky, now.milky);
+        glUniform1f(g_sky.low_at_shade, now.shade);
+        glUniform1i(g_sky.low_at_steps, CLOUD_STEPS);
+        glUniform4fv(g_sky.low_at_look, 1, now.look);
+        glUniform3fv(g_sky.low_at_under, 1, now.under);
+        glUniform3fv(g_sky.low_at_layer, 1, now.layer);
+        port_GlSkyBind(GL_TEXTURE_2D, 0, g_sky.air, g_sky.low_at_air);
+        port_GlSkyBind(GL_TEXTURE_3D, 1, g_sky.shape, g_sky.low_at_shape);
+        port_GlSkyBind(GL_TEXTURE_3D, 2, g_sky.detail, g_sky.low_at_detail);
+        port_GlSkyBind(GL_TEXTURE_2D, 3, g_sky.weather, g_sky.low_at_weather);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                               GL_TEXTURE_2D, g_sky.low[g_sky.low_now], 0);
+        glViewport(0, 0, low_w, low_h);
+        glUseProgram(g_sky.mix_program);
+        glUniformMatrix3fv(g_sky.mix_view.turn, 1, GL_FALSE, turn);
+        glUniform2f(g_sky.mix_view.middle, middle[0], middle[1]);
+        glUniform1f(g_sky.mix_view.h, span);
+        glUniform2f(g_sky.mix_view.scale, 1.0f, 2.0f);
+        glUniform2f(g_sky.mix_at_origin, 0.0f, 0.0f);
+        glUniform1f(g_sky.mix_at_low, (GLfloat)step);
+        glUniform2f(g_sky.mix_at_offset, (GLfloat)(quarter & 1),
+                    (GLfloat)(quarter >> 1));
+        glUniformMatrix3fv(g_sky.mix_at_prev_turn, 1, GL_FALSE, turn);
+        glUniform2f(g_sky.mix_at_prev_middle, middle[0], middle[1]);
+        glUniform1f(g_sky.mix_at_prev_h, span);
+        glUniform2f(g_sky.mix_at_prev_origin, 0.0f, 0.0f);
+        glUniform2f(g_sky.mix_at_prev_span, (GLfloat)(low_w * step),
+                    (GLfloat)(low_h * step));
+        glUniform2f(g_sky.mix_at_prev_fit, (GLfloat)low_w / (GLfloat)LOW_W_MOST,
+                    (GLfloat)low_h / (GLfloat)LOW_H_MOST);
+        glUniform1i(g_sky.mix_at_has_history, pass > 0);
+        glUniform2f(g_sky.mix_at_march_most, (GLfloat)((low_w + 1) / 2 - 1),
+                    (GLfloat)((low_h + 1) / 2 - 1));
+        port_GlSkyBind(GL_TEXTURE_2D, 0, g_sky.march, g_sky.mix_at_march);
+        port_GlSkyBind(GL_TEXTURE_2D, 4, g_sky.low[g_sky.low_now ^ 1],
+                       g_sky.mix_at_history);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    /* the picture: the clouds' low picture and the stars, the Milky Way
+     * and the glow over it at the picture's own size */
+    glFramebufferTexture2D(
+        GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_sky.menu, 0);
+    glViewport(0, 0, w, h);
+    glUseProgram(g_sky.program);
+    glBindVertexArray(g_sky.array);
+    glUniformMatrix3fv(g_sky.view.turn, 1, GL_FALSE, turn);
+    glUniform2f(g_sky.view.middle, middle[0], middle[1]);
+    glUniform1f(g_sky.view.h, span);
+    glUniform2f(g_sky.view.scale, 1.0f, 2.0f);
+    glUniform2f(g_sky.at_origin, 0.0f, 0.0f);
+    glUniform2f(
+        g_sky.at_span, (GLfloat)(low_w * step), (GLfloat)(low_h * step));
+    glUniform2f(g_sky.at_fit, (GLfloat)low_w / (GLfloat)LOW_W_MOST,
+                (GLfloat)low_h / (GLfloat)LOW_H_MOST);
+    glUniform2f(
+        g_sky.at_fit_most, ((GLfloat)low_w - 0.5f) / (GLfloat)LOW_W_MOST,
+        ((GLfloat)low_h - 0.5f) / (GLfloat)LOW_H_MOST);
+    glUniform1f(g_sky.at_stars, now.stars);
+    glUniform3fv(g_sky.at_sun, 1, now.light_way);
+    glUniform3fv(g_sky.at_sun_light, 1, now.sun_light);
+    glUniform1i(g_sky.at_has_sun, 0);
+    glUniform3fv(g_sky.at_moon, 1, now.light_way);
+    glUniform3fv(g_sky.at_moon_light, 1, now.moon_light);
+    glUniform1i(g_sky.at_has_moon, 0);
+    glUniform1f(g_sky.at_moon_size, 0.058f);
+    glUniform3fv(g_sky.at_light_way, 1, now.light_way);
+    glUniform3fv(g_sky.at_light, 1, now.light);
+    glUniform3fv(g_sky.at_glow, 1, now.glow);
+    glUniform3fv(g_sky.at_far, 1, now.far);
+    glUniform1f(g_sky.at_horizon, now.horizon);
+    glUniform4fv(g_sky.at_look, 1, now.look);
+    glUniform3fv(g_sky.at_glint, 1, now.glint);
+    glUniform1f(g_sky.at_time, 0.0f);
+    glUniform1i(g_sky.at_has_picture, 0);
+    port_GlSkyBind(GL_TEXTURE_2D, 0, 0, g_sky.at_picture);
+    port_GlSkyBind(
+        GL_TEXTURE_2D, 1, g_sky.low[g_sky.low_now], g_sky.at_low_sky);
+    port_GlSkyBind(GL_TEXTURE_3D, 2, g_sky.shape, g_sky.at_shape);
+    port_GlSkyBind(GL_TEXTURE_3D, 3, g_sky.detail, g_sky.at_detail);
+    port_GlSkyBind(GL_TEXTURE_2D, 4, g_sky.air, g_sky.at_air);
+    port_GlSkyBind(
+        GL_TEXTURE_2D, UNIT_WEATHER, g_sky.weather, g_sky.at_weather);
+    glActiveTexture(GL_TEXTURE0);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    /* a fight's sky begins its clouds again, its air made again */
+    g_sky.has_history = FALSE;
+    port_GlForgetState();
+    return g_sky.menu;
 }
 
 void port_GlSkyCleared(s32 x, s32 y, s32 w, s32 h, u32 color) {

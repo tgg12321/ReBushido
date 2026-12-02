@@ -885,8 +885,14 @@ is on, each band carries the game's backdrop out from its edge (the
 edge's colour row by row, smoothed and going into the night's dark over
 the band) with small still stars where the sky is dark
 (`g_gl_band_fragment_text`, `port_GlShowBands`); the original picture's
-bands stay plain. Still to do: its clouds and moon drawn wide by
-`gl_sky`'s night, which needs it with no stage's camera.
+bands stay plain. Second part: past the edge the band is `gl_sky`'s own
+night (`port_GlSkyMenuPicture`): its clouds lit by a moon up and to the
+right, its stars and Milky Way, the horizon low, from a fixed eye looking
+a little up, the backdrop's deep blue as the distance; the moon's disc is
+left out (the backdrop has its own). It is drawn once for a window's
+size, all its quarters marched at once, and a fight's sky starts its
+clouds afresh after it; the renderer's and the stages' provers are
+unchanged by it.
 
 Chunk 9, the first start (2026-12-01): `prepare.c` draws its screen
 with `ui_draw.c` into its own pixels (960 by 540, the interface at 150%):
