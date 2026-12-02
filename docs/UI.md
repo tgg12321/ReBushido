@@ -949,8 +949,10 @@ sentence), and the setup code sits over the panel's right
 7.6 lays a page out: the list on the left (name, lock, bars), the room
 under the cursor told on the right (its host, players, ping, how long
 open, its password, why it cannot be joined), a faint line between.
-Still to do: the online pages laid out in the wider page frame rather
-than the game's 4:3 panel.
+The online pages are laid in the `page` frame, as the settings page is:
+their places of the game spread across the frame's width and their
+letters as tall as its height (`port_PagePixels`, `port_PageFrame`), so
+the panel is the settings panel's width on a wide window.
 
 Each chunk below is a branch of its own, and names the files it owns.
 Where two chunks touch the same file it says which goes first. Every

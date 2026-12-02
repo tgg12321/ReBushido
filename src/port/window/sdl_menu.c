@@ -195,8 +195,10 @@ u32 g_port_page_drawn;
 enum { PAGE_DRAWN_ONLINE = 0, PAGE_DRAWN_LOOK = 1, PAGE_DRAWN_UI = 2 };
 
 s32 port_PageFrame(void) {
-    return port_MenuIsOpen() && port_MenuIsUi() ? PORT_UI_PAGE
-                                                : PORT_UI_CONSOLE;
+    return (port_MenuIsOpen() && port_MenuIsUi()) ||
+                   (!port_MenuIsOpen() && port_OnlinePagesAreOpen())
+               ? PORT_UI_PAGE
+               : PORT_UI_CONSOLE;
 }
 
 /* The menu's page in the page frame (box from the console frame's
@@ -253,12 +255,28 @@ static s32 port_PageUiPixels(const u32 **pixels, PortRect *box) {
 s32 port_PagePixels(s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
     s32 is_menu = port_MenuIsOpen();
     s32 drawn = is_menu ? PAGE_DRAWN_LOOK : PAGE_DRAWN_ONLINE;
+    s32 offset_x = 0;
+    s32 offset_y = 0;
 
     if (!is_menu && !port_OnlinePagesAreOpen()) {
         return FALSE;
     }
     if (is_menu && port_MenuIsUi()) {
         return port_PageUiPixels(pixels, box);
+    }
+    if (!is_menu) {
+        /* the online pages are laid in the page frame, wider than the
+         * game's 4:3 (docs/UI.md, 7.6 and 7.7): their places of the game
+         * spread across it, their letters as tall as the frame is */
+        PortUiFrame ui;
+
+        port_UiFrameNow(&ui);
+        if (ui.frame[PORT_UI_PAGE].w > 0 && ui.frame[PORT_UI_PAGE].h > 0) {
+            offset_x = ui.frame[PORT_UI_PAGE].x - ui.frame[PORT_UI_CONSOLE].x;
+            offset_y = ui.frame[PORT_UI_PAGE].y - ui.frame[PORT_UI_CONSOLE].y;
+            area_w = ui.frame[PORT_UI_PAGE].w;
+            area_h = ui.frame[PORT_UI_PAGE].h;
+        }
     }
     if (g_port_page.look.pixels == NULL ||
         g_port_page.drawn_changes != g_port_page.changes ||
@@ -281,8 +299,8 @@ s32 port_PagePixels(s32 area_w, s32 area_h, const u32 **pixels, PortRect *box) {
         g_port_page.drawn_menu = drawn;
     }
     *pixels = g_port_page.look.pixels;
-    box->x = 0;
-    box->y = 0;
+    box->x = offset_x;
+    box->y = offset_y;
     box->w = area_w;
     box->h = area_h;
     return TRUE;
