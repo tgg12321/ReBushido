@@ -75,6 +75,8 @@ SCENARIOS = {
     'card': (FIGHT + ['--match', 'stock:3', '--fight-cpu'], 6000, ''),
     # a Crew match's card between its fights
     'card_crew': (FIGHT + ['--match', 'crew:3', '--fight-cpu'], 4420, ''),
+    # a versus match's result: Rematch, Character select, Main menu
+    'result': (FIGHT + ['--match', 'stock:1', '--fight-cpu'], 4420, ''),
     'duo_hud': (FIGHT + ['--match', 'stock:2', '--teams', 'cpu', '--partners', 'tatsumi:nodachi',
                          'utsusemi:yari'], 900, ''),
     # every piece of the one look over a fight (docs/UI.md, chunk 2)
