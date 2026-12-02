@@ -8,6 +8,14 @@
 #include "src/port/gl/gl_edge.c"
 #include "runtime/runtime.h"
 
+/* No dressing here: every stage's edge is gl_edge.c's own (port_dressing.h,
+ * `[stage]`). */
+const PortDressDef *port_DressingStageSays(s32 stage, s32 what) {
+    (void)stage;
+    (void)what;
+    return NULL;
+}
+
 /* a vertex as the mesh keeps it, as far as the skirt reads it */
 typedef struct {
     float x, y, z, u, v;
