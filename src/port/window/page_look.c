@@ -124,6 +124,7 @@ void port_LookPanel(PortLook *look, s32 is_own) {
     port_UiPanel(&canvas, &box, PORT_UI_PANEL_PAGE);
 }
 
+/* A bar of prompts in a box of the game's places (ui_draw.h). */
 void port_LookPrompts(PortLook *look, s32 x, s32 y, s32 w, s32 h,
                       const PortUiPrompt *prompts, s32 count) {
     PortUiFrame ui;
