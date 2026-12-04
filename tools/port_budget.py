@@ -101,6 +101,9 @@ AHEAD_OVER_MAX = 4.0
 # colour tables sent in the run (here: 0; once a drawing: thousands).
 HOLDS_A_FRAME_MAX = 1.0
 PALETTES_MAX = 64
+# the first checks are times (a busy machine lengthens them), the rest
+# counts (tools/budget_ab.py)
+TIMING_CHECKS = 5
 # The mod whose models wear the smooth cloth (tools/port_models/), as the
 # owner plays with it since 2026-11-19.
 FIGHTERS_MOD = 'fighters'
@@ -190,7 +193,7 @@ def run(run_ahead, image, mods, plan):
     for name in ('RB_HD_CLOTH', 'RB_HD_CLOTH_HOLD'):
         env.pop(name, None)
     profile = os.path.join(folder, 'profile.txt')
-    cmd = ['./' + PROGRAM, '--image', image, '--config', config, '--mods', mods,
+    cmd = [PROGRAM if os.path.isabs(PROGRAM) else './' + PROGRAM, '--image', image, '--config', config, '--mods', mods,
            '--plan', plan, '--out', folder, '--no-cards', '--fast', '--run-ahead', str(run_ahead),
            '--window', '320x240', '--frames', str(FRAMES), '--profile', profile,
            '--log', os.path.join(folder, 'log.txt')]
@@ -276,7 +279,12 @@ def counts(output):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--reuse', action='store_true', help='measure the runs already in build/budget/')
+    ap.add_argument('--program', help="another build of the window to measure (tools/budget_ab.py: the last push's)")
+    ap.add_argument('--json', help='the checks written here too, for tools/budget_ab.py')
     args = ap.parse_args()
+    global PROGRAM
+    if args.program:
+        PROGRAM = os.path.abspath(args.program)
     os.chdir(REPO)
     main_repo = main_checkout()
     image = find(os.environ.get('REBUSHIDO_RETAIL'),
@@ -335,7 +343,9 @@ def main():
     two, _, _, cost2, said2 = runs[2]
     checks = []
     # the processor's own work of a fight frame, with nothing run ahead:
-    # a number of milliseconds, not a ratio
+    # a number of milliseconds, not a ratio (the first five checks are
+    # times, which a busy machine lengthens; the last two counts:
+    # tools/budget_ab.py holds them so)
     own = sum(zero.get(p, 0.0) for p in OWN_PARTS)
     checks.append(('run_ahead 0: the game, the software GPU, the sound and the cloth',
                    own, OWN_MAX, 'ms'))
@@ -362,6 +372,13 @@ def main():
         bad = value > most
         failed = failed or bad
         print('  %-66s %8.2f%s (at most %.2f)%s' % (what, value, unit, most, '  FAILED' if bad else ''))
+    if args.json:
+        import json
+
+        with open(args.json, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump({'checks': [{'what': what, 'value': value, 'most': most, 'unit': unit,
+                                   'timing': n < TIMING_CHECKS} for n, (what, value, most, unit) in enumerate(checks)]},
+                      f, indent=1)
     print('port-budget: %s' % ('FAILED' if failed else 'OK'))
     return 1 if failed else 0
 

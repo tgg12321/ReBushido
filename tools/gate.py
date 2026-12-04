@@ -33,11 +33,17 @@ port-menus (tools/port_menus_test.py: the window's pages beside the
 running game, the settings menu and the online pages over the main menu
 and the pause, held to the game's music and menu sounds, and a fight
 paused with them kept and played back as a replay);
-port-budget (tools/port_budget.py: the window's processor time for a
-fight with run-ahead, held to a budget); port-bench (tools/port_bench.py:
-the Windows build on the real graphics card, the processor's and the
-card's time held to the 144 Hz budget, reported only until the targets
-are met); port-pause (tools/port_pause_prove.py: the pause menu on the
+bench-ref (tools/bench_ref.py origin/main: the last push's window, both
+builds, made once a commit in build/ref/); port-budget
+(tools/budget_ab.py over tools/port_budget.py: the window's processor
+time for a fight with run-ahead) and port-bench (tools/bench_ab.py over
+tools/port_bench.py: the Windows build on the real graphics card, the
+processor's and the card's time of every case of the budget), each
+measuring this checkout's window and the last push's turn about in the
+same run and failing only where this checkout's is worse past the noise
+measured on one program against itself, the absolute limits printed as
+warnings (the owner's PC is never quiet: BUILD.md, "The bench against
+the last push"); port-pause (tools/port_pause_prove.py: the pause menu on the
 card at every run-ahead); and the play tests (tools/playtest.py -j). Each waits only for the
 steps whose outputs it reads, and never runs beside one that writes
 what it writes (WAITS).
@@ -121,11 +127,14 @@ WAITS = {
     # build/tests/port_menus/: the Windows program from Windows, the
     # Linux one elsewhere
     'port-menus': ['port-sdl', 'port-sdl-windows'],
+    # the last push's window, both builds, in build/ref/ (tools/bench_ref.py),
+    # which the two timed steps measure this checkout's against
+    'bench-ref': [],
     # the window's build timed: after every other step, alone on the
     # machine, so that its milliseconds are its own (ALONE)
-    'port-budget': ['port-sdl'],
+    'port-budget': ['port-sdl', 'bench-ref'],
     # the Windows build on the card, alone as well
-    'port-bench': ['port-sdl-windows'],
+    'port-bench': ['port-sdl-windows', 'bench-ref'],
     # the pause menu on the card at every run-ahead: on the card the bench
     # measures, so after it and alone too
     'port-pause': ['port-sdl-windows'],
@@ -169,10 +178,14 @@ OWN = [
     # skips itself off Windows
     ('port-update', [None, 'tools/port_update_test.py'], 'host'),
     ('port-menus', [None, 'tools/port_menus_test.py'], 'host'),
-    ('port-budget', ['python3', 'tools/port_budget.py'], 'wsl'),
-    # --report-only until the owner's targets are met (docs/PORT.md,
-    # "Measuring on the card"); skips itself where there is no card
-    ('port-bench', [None, 'tools/port_bench.py', '--budget', '--report-only'], 'host'),
+    ('bench-ref', [None, 'tools/bench_ref.py', 'origin/main'], 'host'),
+    # the two timed steps held to the last push's numbers measured beside
+    # theirs, turn about, not to fixed limits, which the owner's busy PC
+    # is over whatever the code (BUILD.md, "The bench against the last
+    # push"); the limits printed as warnings
+    ('port-budget', ['python3', 'tools/budget_ab.py', 'origin/main'], 'wsl'),
+    # skips itself where there is no card
+    ('port-bench', [None, 'tools/bench_ab.py', 'origin/main'], 'host'),
     # skips itself where there is no card
     ('port-pause', [None, 'tools/port_pause_prove.py'], 'host'),
     ('playtest', None, 'host'),  # with its runs at once

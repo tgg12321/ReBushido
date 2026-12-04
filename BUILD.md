@@ -493,12 +493,13 @@ replay with them; docs/PORT.md, "The window's pages in the game's
 look"), the window's budget
 (`tools/port_budget.py`: a fight's processor time, both threads', with
 `run_ahead` 0, 1 and 2, with the owner's mods and the fighters' models;
-docs/PORT.md, "The budget"), the bench on the graphics card (`tools/port_bench.py --budget
---report-only`: the Windows build at 2560 by 1440 on the PC's own card,
+docs/PORT.md, "The budget"), the bench on the graphics card (`tools/bench_ab.py`, over
+`tools/port_bench.py`: the Windows build at 2560 by 1440 on the PC's own card,
 the processor's and the card's time of a fight held to 144 pictures a
-second; docs/PORT.md, "Measuring on the card"; it reports what is over
-and passes until the targets are met, and skips itself where there is
-no card, as in CI), the pause menu on the card at every run-ahead
+second; docs/PORT.md, "Measuring on the card"; in the gate both it and
+the budget are held to the last push measured beside them, "The bench
+against the last push", and skip themselves where there is no card, as
+in CI), the pause menu on the card at every run-ahead
 (`tools/port_pause_prove.py`; docs/PORT.md, "The pause and the frames
 ahead"; it skips itself where there is no card) and the play tests. One
 command runs
@@ -626,6 +627,77 @@ the window's thread was in (docs/PORT.md, "Stalls"):
 python tools/port_stalls.py                     # every session; build/stalls/report.txt
 python tools/port_stalls.py --session game      # one (--list: the sessions)
 python tools/port_stalls.py --reuse             # the runs already made, read again
+```
+
+### The bench against the last push
+
+The owner's PC is never quiet (the owner plays while agents work), and on
+it the bench's absolute limits (`LIMITS`, `MET_LIMITS` of
+`tools/port_bench.py`) and the budget's (`tools/port_budget.py`) are over
+whatever the code: the paced run's missed refreshes at 20 to 29 per cent
+against 15, and `run_ahead 1 over 0` at 2.33 ms against 2.0, on a commit
+the last push measured the same beside it. So the gate's `port-bench`
+and `port-budget` hold this checkout's window to the last push's,
+measured in the same run on the same machine, turn about, and fail only
+where it is worse past the noise measured on one program against
+itself; the absolute limits are printed as warnings, which fail nothing.
+
+- `bench-ref` (`tools/bench_ref.py origin/main`, from the gate's start,
+  beside the other steps) writes the last push out of git (`git
+  archive`) into `build/ref/<commit>/`, links the main checkout's
+  toolchain into it, and builds its window there, Windows' and Linux's,
+  once a commit (stamps beside them; another commit's copy is removed
+  first). Where the checkout is `origin/main` itself, unchanged (a gate
+  run again after its push), it is held to the commit before.
+- `port-bench` (`tools/bench_ab.py origin/main`) runs every case of the
+  budget with both programs, one after the other, the order turned
+  about each case and each round (ABBA), three rounds: 54 runs, about
+  35 minutes. A load only adds time, so each side's measure is its
+  least of three. The verdict is held on the measures that stay put
+  under load: the medians of the step's thread, the window's thread and
+  the card, and the step's 95th centile (`VERDICT`). A measure fails
+  where this checkout's least over the last push's, all the cases
+  together (their ratios' geometric mean), is over x1.10 (the card
+  x1.15), or in one case over x1.35 (the window's thread x1.40, the
+  card x1.45) and by more than a floor in milliseconds; and the gate
+  fails where this checkout has more than two runs more with a stall
+  over 50 ms. Training's card is left out (it moved by 48 per cent on
+  one program). The tails (95th and 99th centiles, the worst blanks,
+  the hitches, the paced run's lag and missed refreshes) are printed
+  beside the last push's and not held: on one program they moved by
+  half again to six times.
+- `port-budget` (`tools/budget_ab.py origin/main`, in WSL) runs the
+  budget, `run_ahead` 0, 1 and 2, for both programs turn about, three
+  rounds, and holds the mean of each time check to the last push's plus
+  the larger of a fifth of it and 1 ms (0.10 for the ratio); the counts
+  (the cloth kept out a frame, the colour tables), which the load does
+  not move, keep their limits.
+
+The margins were set on 2026-12-03, 8 to 15 per cent of the processors
+busy with the owner's game on the card: `--self` measures this
+checkout's program against itself (all the bench's cases together
+within 5 per cent, the card 8; one case within 17, the card 22; the
+budget's means within 0.5 ms, its single runs of `run_ahead 1 over 0`
+from 0.92 to 2.30 ms). Proved the same night: the pushed 0dea1d7a1
+against ea6e630f2 passes (every measure all together within x0.98 to
+x1.01), and the same build with a 1 ms sleep in the step's thread fails
+(the step x1.41 all together, and in six cases alone); the budget of
+0dea1d7a1 against ea6e630f2 passes (within 0.4 ms), and a Linux build
+with a 1 ms busy wait in each step fails it (`run_ahead 1 over 0` 2.22
+against 1.13 ms, `run_ahead 2 / 0` 1.53 against 1.39; a sleep does not
+move the budget, which counts processor time, and is the bench's to
+find). A regression of
+the step of a third of a millisecond fails; the bench's tails do not
+fail the gate any more, so a stall or a slow card is seen in the
+warnings and the printed tails, and a regression of the tails alone
+(not of the medians) by the eye on them.
+
+```bash
+python tools/bench_ab.py                         # this checkout against origin/main
+python tools/bench_ab.py ea6e630f2 --case ra1    # against a commit, one case
+python tools/bench_ab.py --self --rounds 3       # against itself: the noise
+python3 tools/budget_ab.py --self                # the budget's, in WSL
+python tools/bench_ref.py origin/main            # the reference's builds alone
 ```
 
 ## How a file is built
