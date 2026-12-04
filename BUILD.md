@@ -552,7 +552,11 @@ Windows' Python alone, after `port-sdl-windows`) runs the same between
 the Windows programs, with the window's: a session, the Play online
 page's restart by `_spawnv`, a room hosted and browsed from the page,
 the router's port mapped by a fake router, and every refusal said on the
-screen, about a minute and a half, 10000 below the base. Every window
+screen, about a minute and a half, 38000 below the base (9000 to 26999
+over the forty-five bases: under the lobby cases' 27000 to 44999, and
+under Windows' dynamic ports, 49152 up, which any program's socket of the
+moment may hold; a precaution, not a proven cause of the room cases'
+flakes of 2026-12-03, which ran 10000 below). Every window
 program these start has `--hidden` (SDL's dummy sound device whatever
 the environment says), SDL's dummy video and every controller backend
 off; the harnesses refuse to start one otherwise and fail a run whose
