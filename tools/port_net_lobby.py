@@ -3156,6 +3156,15 @@ def run(cases, base):
     for case in results:
         print('port_net_lobby: %s: %s (%.0f s)' % (case.name, 'FAILED' if case.problems else 'ok', case.seconds),
               flush=True)
+        if case.problems:
+            # a failed run's files kept apart, so that the case run again
+            # alone (which empties its folder first) does not lose them
+            kept = os.path.join(OUT, 'failed', '%s-%s' % (case.name, time.strftime('%Y%m%d-%H%M%S')))
+            try:
+                shutil.copytree(case.folder, kept)
+                print('    its files kept in %s' % kept)
+            except OSError as e:
+                print('    its files could not be kept: %s' % e)
         for line in case.said:
             print('    ' + line)
         problems += case.problems
