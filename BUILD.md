@@ -665,7 +665,19 @@ itself; the absolute limits are printed as warnings, which fail nothing.
   one program). The tails (95th and 99th centiles, the worst blanks,
   the hitches, the paced run's lag and missed refreshes) are printed
   beside the last push's and not held: on one program they moved by
-  half again to six times.
+  half again to six times. Two guards keep stutter one can feel a
+  failure (the owner's rule: it is a regression). On a loaded machine,
+  a gross stutter against the last push in the same run: a case's
+  `step_p99` over x1.60 and 1.5 ms more, or the paced run's missed
+  refreshes over x1.75 and 10 points more (`TAIL_GUARD`; on one
+  program the least of three within x1.09 and x1.03, single runs within
+  x1.36 and, on 2026-12-03, x1.72). On a quiet machine (every run under
+  6 per cent of the processors busy and nothing else of ours running,
+  `QUIET_BUSY`), the budget's met limits and stalls fail as `port_bench.py
+  --budget --report-only` failed them before (`MET_LIMITS` past
+  `MET_SLACK`, `HARD_LIMITS`), on the median of this checkout's three
+  runs. Every run's numbers are kept in
+  `build/bench/ab-runs/<time>.json`.
 - `port-budget` (`tools/budget_ab.py origin/main`, in WSL) runs the
   budget, `run_ahead` 0, 1 and 2, for both programs turn about, three
   rounds, and holds the mean of each time check to the last push's plus

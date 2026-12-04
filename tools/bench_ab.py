@@ -30,7 +30,15 @@ to 15% of the processors busy with the owner's game on the card: all the
 cases together within 5% (the card 8%); one case within 17% (the card
 22%, but training's card, which moved by 48% and is left out).
 
-The tails (the 95th and 99th centiles, the worst blanks, the hitches, the
+Stutter one can feel stays a failure (the owner's rule): on any
+machine, a case's step_p99 or the paced run's missed refreshes grossly
+over REV's in the same run (TAIL_GUARD, far past --self's spread); on a
+quiet machine (every run under QUIET_BUSY per cent busy, nothing else of
+ours running) the budget's met limits and stalls as port_bench.py
+--budget --report-only held them, on the median of this checkout's
+runs. Every run's numbers are kept in build/bench/ab-runs/.
+
+Otherwise the tails (the 95th and 99th centiles, the worst blanks, the hitches, the
 paced run's lag and missed refreshes, the first frame) move with the
 machine's load by half again to six times on one program, and are
 printed beside REV's, as is every absolute limit of the budget this
@@ -46,6 +54,7 @@ import math
 import os
 import subprocess
 import sys
+import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, 'tools'))
@@ -74,6 +83,20 @@ NOT_HELD = {('ra1-training', 'gpu_p50'), ('ra1-training-guard', 'gpu_p50')}
 # the runs with a stall over 50 ms, all the cases together, this checkout
 # may have more of than REV (--self: one more)
 STALLS_MORE = 2
+# The tail guard on a loaded machine (the owner: stutter one can feel is
+# a regression): a case's measure fails where this checkout's least is
+# over REV's by this ratio and by the floor, far past --self's widest
+# gap, so that only a gross stutter trips it: (ratio, floor).
+TAIL_GUARD = {
+    'step_p99': (1.60, 1.50),
+    'missed_refreshes': (1.75, 10.0),
+}
+TAIL_GUARD_CASES = {'missed_refreshes': port_bench.PACED_CASES}
+# On a quiet machine (every run under QUIET_BUSY per cent of the
+# processors busy, nothing else of ours running) the budget's met limits
+# and stalls are held as port_bench.py --budget --report-only held them,
+# on the median of this checkout's runs.
+QUIET_BUSY = 6.0
 # the tails, said beside REV's and not held
 SAID = ('cpu_p95', 'gpu_p95', 'settled_p99', 'worst', 'settled_worst', 'hitches', 'lag_shown_mean',
         'missed_refreshes', 'first_blank', 'dress_p95', 'light_p95')
@@ -102,6 +125,11 @@ def run_case(program, case, label):
 def least(runs, case, key):
     values = [m[key] for m in runs[case] if isinstance(m.get(key), (int, float))]
     return min(values) if values else None
+
+
+def median(runs, case, key):
+    values = sorted(m[key] for m in runs[case] if isinstance(m.get(key), (int, float)))
+    return values[len(values) // 2] if values else None
 
 
 def main(argv):
@@ -146,6 +174,11 @@ def main(argv):
                 busy = (numbers.get('load') or {}).get('busy')
                 print('  round %d %-18s %-4s load %s' % (r + 1, case, side, '?' if busy is None else '%.0f%%' % busy),
                       flush=True)
+    kept = os.path.join(port_bench.cache_dir('ab-runs'), time.strftime('%Y%m%d-%H%M%S') + '.json')
+    os.makedirs(os.path.dirname(kept), exist_ok=True)
+    with open(kept, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'ref': ref_name, 'cand': cand, 'runs': runs}, f, indent=1)
+    print("bench_ab: every run's numbers in %s" % kept)
     worse = []
     print('bench_ab: held: the least of %d runs of each, this checkout against %s (ratio)' % (args.rounds,
                                                                                             ref_name))
@@ -175,6 +208,47 @@ def main(argv):
         port_bench.STALL_HARD_MS, mine, ref_name, theirs, STALLS_MORE, '  WORSE' if bad else ''))
     if bad:
         worse.append('stalls')
+    print('bench_ab: the tail guard: a gross stutter against %s, a case at a time' % ref_name)
+    for key, (ratio, floor) in TAIL_GUARD.items():
+        for case in cases:
+            if key in TAIL_GUARD_CASES and case not in TAIL_GUARD_CASES[key]:
+                continue
+            now, was = least(runs['cand'], case, key), least(runs['ref'], case, key)
+            if now is None or was is None or not was:
+                continue
+            bad = now > was * ratio and now - was > floor
+            print('  %-18s %-16s %7.2f against %7.2f  x%.2f (most x%.2f and %.1f more)%s' % (
+                case, key, now, was, now / was, ratio, floor, '  WORSE' if bad else ''))
+            if bad:
+                worse.append('%s %s (stutter)' % (case, key))
+    busy = [(m.get('load') or {}) for side in runs.values() for case in cases for m in side[case]]
+    quiet = bool(busy) and all(b.get('busy') is not None and b['busy'] < QUIET_BUSY and not b.get('others')
+                               for b in busy)
+    most_busy = max((b.get('busy') or 0) for b in busy) if busy else 0
+    if quiet:
+        print('bench_ab: a quiet machine (every run under %.0f%% busy, at most %.1f%%): the met limits and the '
+              "stalls held, on the median of this checkout's runs" % (QUIET_BUSY, most_busy))
+        for case, key, most, what in port_bench.MET_LIMITS:
+            value = median(runs['cand'], case, key)
+            if value is None:
+                continue
+            bad = value > most * port_bench.MET_SLACK
+            print('  %-18s %-16s %7.2f (at most %.2f, x%.2f slack)%s' % (case, key, value, most,
+                                                                       port_bench.MET_SLACK,
+                                                                       '  OVER' if bad else ''))
+            if bad:
+                worse.append('%s %s over its limit, on a quiet machine' % (case, key))
+        for case, key, most, what in port_bench.HARD_LIMITS:
+            value = median(runs['cand'], case, key)
+            if value is None:
+                continue
+            bad = value > most
+            print('  %-18s %-16s %7.0f (at most %d)%s' % (case, key, value, most, '  OVER' if bad else ''))
+            if bad:
+                worse.append('%s %s, on a quiet machine' % (case, key))
+    else:
+        print('bench_ab: a loaded machine (the busiest run %.1f%%, quiet under %.0f%%): the absolute limits '
+              'are warnings' % (most_busy, QUIET_BUSY))
     print('bench_ab: said, not held (they move with the load): the least of each')
     for case in cases:
         line = []
@@ -193,7 +267,7 @@ def main(argv):
         for case, key, value, most, what, kind in over:
             print('  WARNING %-18s %-16s %8.2f over %s %.2f: %s' % (case, key, value, kind, most, what))
     if worse:
-        print('bench_ab: FAILED: worse than %s past the noise: %s' % (ref_name, ', '.join(worse)))
+        print('bench_ab: FAILED (against %s): %s' % (ref_name, ', '.join(worse)))
         return 1
     print('bench_ab: OK: nothing worse than %s past the noise' % ref_name)
     return 0

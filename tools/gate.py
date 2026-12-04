@@ -42,7 +42,8 @@ processor's and the card's time of every case of the budget), each
 measuring this checkout's window and the last push's turn about in the
 same run and failing only where this checkout's is worse past the noise
 measured on one program against itself, the absolute limits printed as
-warnings (the owner's PC is never quiet: BUILD.md, "The bench against
+warnings but for a gross stutter against the last push, and on a quiet
+machine the met limits and stalls as before (the owner's PC is never quiet: BUILD.md, "The bench against
 the last push"); port-pause (tools/port_pause_prove.py: the pause menu on the
 card at every run-ahead); and the play tests (tools/playtest.py -j). Each waits only for the
 steps whose outputs it reads, and never runs beside one that writes
