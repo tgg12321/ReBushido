@@ -192,8 +192,14 @@ def checks_of(path=CHECKS):
 
 
 # port-net-windows takes its ports this far below port-net's base (and
-# tools/port_net.py's lobby cases LOBBY_BELOW, 20000).
-WINDOWS_BELOW = 10000
+# tools/port_net.py's lobby cases LOBBY_BELOW, 20000): 9000 to 26999 for
+# the forty-five bases, below the lobby cases' 27000 to 44999 and
+# port-net's own 47000 to 64999, and below Windows' dynamic ports (49152
+# up), which any program's socket of the moment may hold. (It was 10000
+# below, 37000 to 54999: the main checkout's 54200 in the dynamic range.
+# A precaution, not a proven cause of the Windows room cases' flakes of
+# 2026-12-03.)
+WINDOWS_BELOW = 38000
 
 
 def reserved_ports():
